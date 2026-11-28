@@ -48,6 +48,7 @@
     "prepublishOnly": "npm run build:skills && npm run build",
     "test": "npm run build && node --test test/",
     "verify:live": "node scripts/verify-live.mjs",
+    "verify:all": "node scripts/verify-live-all.mjs",
     "lint": "eslint src/ --ext .ts",
     "typecheck": "tsc --noEmit"
   },

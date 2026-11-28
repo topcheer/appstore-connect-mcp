@@ -27,6 +27,6 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 ## Pitfalls
 
-- Internal groups: testers must already be App Store Connect users with access to the app. External groups: testers can be any email, but the build must pass beta review once per version.
+- Internal groups: testers must already be App Store Connect users with access to the app - linking any other email answers 409 'Tester(s) cannot be assigned'. External groups: testers can be any email, but the build must pass beta review once per version.
 - Beta review is required for the first build of each version; later builds of the same version usually do not need another review.
-- Export compliance must be resolved before external distribution; missing declarations block review.
+- Export compliance must be resolved before external distribution; missing declarations block review. Live-verified creation rule: a declaration needs containsProprietaryCryptography=true OR (containsThirdPartyCryptography=true AND availableOnFrenchStore=true) - anything else is 409.

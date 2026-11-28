@@ -25,5 +25,5 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 ## Pitfalls
 
 - PATCH only the attributes you change; sending empty strings clears fields.
-- whatsNew is required for every new version except the first; missing it leaves the version not submittable.
+- whatsNew is required for every new version except the first; missing it leaves the version not submittable. One localization per locale per version: creating a locale that exists answers 409 'Entity with locale: <code> already exists. Try updating.' - PATCH instead.
 - Keywords are shared across locales? No - each locale has its own; the primary locale carries the most weight.

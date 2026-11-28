@@ -30,4 +30,4 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 - Relationship names differ per endpoint: create/get/localize/submit use `inAppPurchases` / `inAppPurchaseV2`; the price schedule uses `inAppPurchase` and its manualPrices are `inAppPurchasePrices` (ids from pricePoints). Copy them exactly from get_tool_details.
 - productId and inAppPurchaseType are immutable after creation.
 - A review screenshot per localization is required before the first submission for some IAP types.
-- Only one submission can be in flight at a time.
+- Only one submission can be in flight at a time. Live-verified: inAppPurchaseSubmissions_createInstance answers 409 'InAppPurchase has no pending version for submission' until a localization AND a price schedule exist; the first review also needs a review image per localization.

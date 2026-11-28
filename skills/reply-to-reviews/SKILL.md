@@ -22,5 +22,5 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 ## Pitfalls
 
-- Publishing is asynchronous; the response may stay PENDING for a while.
+- Publishing is asynchronous; the response may stay PENDING for a while. Not live-verified (the test app has no reviews) - customerReviewResponses_createInstance takes attributes { responseBody } and relationships.review per the catalog.
 - Apple allows one response per review; to change it, delete and recreate.

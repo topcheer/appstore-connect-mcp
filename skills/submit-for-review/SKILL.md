@@ -26,7 +26,7 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 ## Pitfalls
 
-- Only one review submission per platform can be open at a time; always check step 2 before creating.
-- Items can only be added while the submission is READY_FOR_REVIEW or UNRESOLVED_ISSUES.
+- Only one review submission per platform can be open at a time; always check step 2 before creating. Live-verified nuance: multiple EMPTY submissions in READY_FOR_REVIEW can coexist (they are created freely), but once submitted the app has one active review - and an empty READY_FOR_REVIEW submission can neither be canceled (canceled=true -> 409 ENTITY_STATE_INVALID) nor deleted, so never create one speculatively.
+- Items can only be added while the submission is READY_FOR_REVIEW or UNRESOLVED_ISSUES. Live-verified: adding a version that lacks metadata/build fails with 409 STATE_ERROR.ENTITY_STATE_INVALID 'This resource cannot be reviewed, please check associated errors' - read appStoreVersions_getInstance + appStoreReviewDetail, fix the listed items, then retry the item.
 - The version must have a build attached and all required metadata; if appStoreState is not submittable, fix metadata first (see update-store-listing) or attach a build (see replace-build-on-version).
 - Platform attribute must match the version's platform; MAC_OS vs IOS mismatch is rejected.

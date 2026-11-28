@@ -25,4 +25,4 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 ## Pitfalls
 
 - Tester emails are Apple IDs; duplicates across groups of the same app are the same betaTester resource - link, do not recreate.
-- Deleting a betaTester removes them from all groups of the app.
+- Deleting a betaTester removes them from all groups of the app. Internal (isInternalGroup) groups only accept existing App Store Connect users - create external groups for email invites.

@@ -24,6 +24,6 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 ## Pitfalls
 
-- PENDING_DEVELOPER_RELEASE means approved and waiting for the developer - that is when step 4 applies, not before.
-- Phased release must be enabled before the version is approved; it cannot be started retroactively.
+- PENDING_DEVELOPER_RELEASE means approved and waiting for the developer - that is when step 4 applies. Live-verified: before approval, appStoreVersionReleaseRequests_createInstance answers 409 'You cannot send the latest version of the App live in the current state'.
+- Phased release must be enabled before the version is approved; it cannot be started retroactively. Live-verified: only ONE appStoreVersionPhasedRelease per version - a second create answers 409 DUPLICATE; use updateInstance to change phasedReleaseState.
 - Changing releaseType is a PATCH of attributes only - never send relationships unless you intend to change the build.

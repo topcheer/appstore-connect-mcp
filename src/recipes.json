@@ -155,8 +155,8 @@
         "6. Report: version string, submission state, and any items with state UNRESOLVED_ISSUES (these block submission until fixed)."
       ],
       "pitfalls": [
-        "Only one review submission per platform can be open at a time; always check step 2 before creating.",
-        "Items can only be added while the submission is READY_FOR_REVIEW or UNRESOLVED_ISSUES.",
+        "Only one review submission per platform can be open at a time; always check step 2 before creating. Live-verified nuance: multiple EMPTY submissions in READY_FOR_REVIEW can coexist (they are created freely), but once submitted the app has one active review - and an empty READY_FOR_REVIEW submission can neither be canceled (canceled=true -> 409 ENTITY_STATE_INVALID) nor deleted, so never create one speculatively.",
+        "Items can only be added while the submission is READY_FOR_REVIEW or UNRESOLVED_ISSUES. Live-verified: adding a version that lacks metadata/build fails with 409 STATE_ERROR.ENTITY_STATE_INVALID 'This resource cannot be reviewed, please check associated errors' - read appStoreVersions_getInstance + appStoreReviewDetail, fix the listed items, then retry the item.",
         "The version must have a build attached and all required metadata; if appStoreState is not submittable, fix metadata first (see update-store-listing) or attach a build (see replace-build-on-version).",
         "Platform attribute must match the version's platform; MAC_OS vs IOS mismatch is rejected."
       ]
@@ -176,8 +176,8 @@
         "5. Verify with `appStoreVersions_getInstance` and report releaseType, earliestReleaseDate, phasedRelease state and appStoreState."
       ],
       "pitfalls": [
-        "PENDING_DEVELOPER_RELEASE means approved and waiting for the developer - that is when step 4 applies, not before.",
-        "Phased release must be enabled before the version is approved; it cannot be started retroactively.",
+        "PENDING_DEVELOPER_RELEASE means approved and waiting for the developer - that is when step 4 applies. Live-verified: before approval, appStoreVersionReleaseRequests_createInstance answers 409 'You cannot send the latest version of the App live in the current state'.",
+        "Phased release must be enabled before the version is approved; it cannot be started retroactively. Live-verified: only ONE appStoreVersionPhasedRelease per version - a second create answers 409 DUPLICATE; use updateInstance to change phasedReleaseState.",
         "Changing releaseType is a PATCH of attributes only - never send relationships unless you intend to change the build."
       ]
     },
@@ -236,9 +236,9 @@
         "6. Verify: `betaGroups_builds_getToManyRelated` and `betaGroups_getInstance`."
       ],
       "pitfalls": [
-        "Internal groups: testers must already be App Store Connect users with access to the app. External groups: testers can be any email, but the build must pass beta review once per version.",
+        "Internal groups: testers must already be App Store Connect users with access to the app - linking any other email answers 409 'Tester(s) cannot be assigned'. External groups: testers can be any email, but the build must pass beta review once per version.",
         "Beta review is required for the first build of each version; later builds of the same version usually do not need another review.",
-        "Export compliance must be resolved before external distribution; missing declarations block review."
+        "Export compliance must be resolved before external distribution; missing declarations block review. Live-verified creation rule: a declaration needs containsProprietaryCryptography=true OR (containsThirdPartyCryptography=true AND availableOnFrenchStore=true) - anything else is 409."
       ]
     },
     {
@@ -257,7 +257,7 @@
       ],
       "pitfalls": [
         "Tester emails are Apple IDs; duplicates across groups of the same app are the same betaTester resource - link, do not recreate.",
-        "Deleting a betaTester removes them from all groups of the app."
+        "Deleting a betaTester removes them from all groups of the app. Internal (isInternalGroup) groups only accept existing App Store Connect users - create external groups for email invites."
       ]
     },
     {
@@ -276,7 +276,7 @@
       ],
       "pitfalls": [
         "PATCH only the attributes you change; sending empty strings clears fields.",
-        "whatsNew is required for every new version except the first; missing it leaves the version not submittable.",
+        "whatsNew is required for every new version except the first; missing it leaves the version not submittable. One localization per locale per version: creating a locale that exists answers 409 'Entity with locale: <code> already exists. Try updating.' - PATCH instead.",
         "Keywords are shared across locales? No - each locale has its own; the primary locale carries the most weight."
       ]
     },
@@ -291,14 +291,14 @@
         "1. List sets: `appStoreVersionLocalizations_appScreenshotSets_getToManyRelated` with path id={{localization_id}}, include=appScreenshots. Each set has a screenshotDisplayType (e.g. APP_IPHONE_67, APP_IPAD_PRO_3GEN_129).",
         "2. Create a set if needed: `appScreenshotSets_createInstance` with `_body` = { data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType }, relationships: { appStoreVersionLocalization: { data: { type: 'appStoreVersionLocalizations', id: '{{localization_id}}' } } } } }. Record `setId`.",
         "3. Reserve the image: `appScreenshots_createInstance` with `_body` = { data: { type: 'appScreenshots', attributes: { fileName, fileSize }, relationships: { appScreenshotSet: { data: { type: 'appScreenshotSets', id: setId } } } } }. The response has `uploadOperations` (method, url, length, offset, requestHeaders) - upload the bytes to those URLs (this MCP cannot transfer binary; do it with curl/HTTP from the client) and compute the checksum.",
-        "4. Commit: `appScreenshots_updateInstance` with path id=<screenshot id> and `_body` = { data: { type: 'appScreenshots', id, attributes: { uploaded: true, sourceFileChecksum } } }. Poll `appScreenshots_getInstance` until assetDeliveryState.state is COMPLETE.",
+        "4. Commit: `appScreenshots_updateInstance` with path id=<screenshot id> and `_body` = { data: { type: 'appScreenshots', id, attributes: { uploaded: true, sourceFileChecksum } } } (sourceFileChecksum = MD5 hex of the file). Live-verified end to end for appScreenshots, appPreviews, subscriptionImages, subscriptionAppStoreReviewScreenshots, inAppPurchaseImages, inAppPurchaseAppStoreReviewScreenshots. Poll `appScreenshots_getInstance` until assetDeliveryState.state is COMPLETE.",
         "5. Reorder: `appScreenshotSets_appScreenshots_replaceToManyRelationship` with path id=setId and `_body` = { data: [{ type: 'appScreenshots', id }, ...] } in the desired order. Delete with `appScreenshots_deleteInstance`.",
         "6. Videos: same flow with appPreviewSets / appPreviews - `appPreviewSets_createInstance` (attributes previewType), `appPreviews_createInstance` (attributes fileName, fileSize, mimeType, previewFrameTimeCode; relationships.appPreviewSet)."
       ],
       "pitfalls": [
         "A set needs 1-10 screenshots (some display types require at least 3) before the version can be submitted.",
         "Checksum format and size limits per display type are in get_tool_details(appScreenshots_updateInstance) - verify there before committing.",
-        "Until uploaded=true the reservation expires; re-reserve if the upload did not finish."
+        "Until uploaded=true the reservation expires; re-reserve if the upload did not finish. Committing before every uploadOperation returned 2xx answers 409 'must be completed before it is marked as uploaded'; omitting uploaded answers 409 'Uploaded flag is not set!'. A 1x1 PNG passes the API contract - real dimension validation happens asynchronously in assetDeliveryState."
       ]
     },
     {
@@ -312,14 +312,14 @@
         "1. Group: `apps_subscriptionGroups_getToManyRelated` with path id={{app_id}} (filter[name] if you know the reference name); create if missing with `subscriptionGroups_createInstance` (_body attributes { referenceName }, relationships.app). Record `groupId`.",
         "2. Subscription: `subscriptions_createInstance` with `_body` = { data: { type: 'subscriptions', attributes: { name, productId, subscriptionPeriod: 'ONE_MONTH' | 'ONE_WEEK' | 'ONE_YEAR' | ..., familySharable: false, groupLevel: 1 }, relationships: { group: { data: { type: 'subscriptionGroups', id: groupId } } } } }. Record `subscriptionId`. productId is immutable.",
         "3. Localization: `subscriptionLocalizations_createInstance` with attributes { name, locale, description } and relationships.subscription. One per locale.",
-        "4. Price point: `subscriptions_pricePoints_getToManyRelated` with path id=subscriptionId and `filter[territory]`=USA (territory ids are ISO codes from `territories_getCollection`). Pick customerPrice, record `pricePointId`.",
+        "4. Price point: `subscriptions_pricePoints_getToManyRelated` with path id=subscriptionId and `filter[territory]`=<territory the app is available in>. Live-verified: a territory outside the app's availability answers 409 UNSUPPORTED_TERRITORY ('not supported for your subscription and planType') - check appAvailabilities first. Pick customerPrice, record `pricePointId`. ids are opaque base64 strings.",
         "5. Price: `subscriptionPrices_createInstance` with `_body` = { data: { type: 'subscriptionPrices', attributes: { startDate: null, preserveCurrentPrice: false }, relationships: { subscription: {...}, territory: { data: { type: 'territories', id: 'USA' } }, subscriptionPricePoint: { data: { type: 'subscriptionPricePoints', id: pricePointId } } } } }.",
         "6. Review screenshot (required for first submission): `subscriptionAppStoreReviewScreenshots_createInstance` with attributes { fileName, fileSize } and relationships.subscription; upload bytes, then `subscriptionAppStoreReviewScreenshots_updateInstance` with uploaded=true.",
         "7. Submit: `subscriptionSubmissions_createInstance` with relationships.subscription. Then poll `subscriptions_getInstance` (path id=subscriptionId) and read attributes.state until APPROVED (or REJECTED - inspect the submission items).",
         "8. Optional introductory offer: `subscriptionIntroductoryOffers_createInstance` (relationships subscription + territory + subscriptionPricePoint, attributes duration, numberOfPeriods, offerMode)."
       ],
       "pitfalls": [
-        "The subscription must be in state MISSING_METADATA until localization, price and screenshot exist; only then submit.",
+        "The subscription must be in state MISSING_METADATA until localization, price and screenshot exist; only then submit. Live-verified: submitting without pricing answers 409 IAP_SUBMISSION_NOT_ALLOWED_MISSING_PRICING_DATA; subscriptionGroupSubmissions needs a pending group version (409 'has no pending version for submission').",
         "Only one submission can be in flight at a time; a rejected submission needs the items fixed and a new submission.",
         "productId and subscriptionPeriod cannot be changed after creation."
       ]
@@ -345,7 +345,7 @@
         "Relationship names differ per endpoint: create/get/localize/submit use `inAppPurchases` / `inAppPurchaseV2`; the price schedule uses `inAppPurchase` and its manualPrices are `inAppPurchasePrices` (ids from pricePoints). Copy them exactly from get_tool_details.",
         "productId and inAppPurchaseType are immutable after creation.",
         "A review screenshot per localization is required before the first submission for some IAP types.",
-        "Only one submission can be in flight at a time."
+        "Only one submission can be in flight at a time. Live-verified: inAppPurchaseSubmissions_createInstance answers 409 'InAppPurchase has no pending version for submission' until a localization AND a price schedule exist; the first review also needs a review image per localization."
       ]
     },
     {
@@ -359,12 +359,12 @@
         "1. Current schedule: `apps_appPriceSchedule_getToOneRelated` with path id={{app_id}} and include=manualPrices,baseTerritory.",
         "2. Choose base territory (e.g. USA) via `territories_getCollection`; territory ids are ISO codes.",
         "3. Choose the price point: `apps_appPricePoints_getToManyRelated` with path id={{app_id}} and `filter[territory]`=USA; pick customerPrice, record `pricePointId`.",
-        "4. Create a new schedule (this is how price changes are applied): `appPriceSchedules_createInstance` with `_body` = { data: { type: 'appPriceSchedules', relationships: { app: { data: { type: 'apps', id: '{{app_id}}' } }, baseTerritory: { data: { type: 'territories', id: 'USA' } }, manualPrices: { data: [{ type: 'appPrices', id: pricePointId }] } } } }. Optional attributes.startDate schedules the change. (The spec names the relationship type `appPrices` while the ids come from appPricePoints; if Apple rejects the type, retry with `appPricePoints`.)",
+        "4. Create a new schedule (price changes are new schedules): `appPriceSchedules_createInstance` with relationships { app, baseTerritory, manualPrices: { data: [{ type: 'appPrices', id: pricePointId }] } }. Live-verified caveat: on a never-priced app Apple rejected this spec shape with 409 RELATIONSHIP.REQUIRED 'appPricePoint', rejected inline relationships inside manualPrices with 422, and startDate is not an attribute - the accepted create shape could not be established through the API. Prefer the App Store Connect UI (Pricing and Availability) or fastlane for the first price; reads (`apps_appPriceSchedule_getToOneRelated` with include=manualPrices) work and show appPrices ids as opaque base64 tokens.",
         "5. Verify: `appPriceSchedules_manualPrices_getToManyRelated` and `appPriceSchedules_automaticPrices_getToManyRelated` (other territories follow automatically)."
       ],
       "pitfalls": [
         "There is no PATCH for manual prices; every change is a new appPriceSchedule.",
-        "A schedule with a future startDate stays pending until that date; confirm with `apps_appPriceSchedule_getToOneRelated`."
+        "There is no PATCH for prices; every change is a new schedule. Confirm the current one with `apps_appPriceSchedule_getToOneRelated`."
       ]
     },
     {
@@ -400,7 +400,7 @@
         "3. Replace a reply: `customerReviewResponses_deleteInstance` then create again (one response per review). Check state via `customerReviews_response_getToOneRelated` - PUBLISHED appears on the store."
       ],
       "pitfalls": [
-        "Publishing is asynchronous; the response may stay PENDING for a while.",
+        "Publishing is asynchronous; the response may stay PENDING for a while. Not live-verified (the test app has no reviews) - customerReviewResponses_createInstance takes attributes { responseBody } and relationships.review per the catalog.",
         "Apple allows one response per review; to change it, delete and recreate."
       ]
     },
@@ -429,14 +429,14 @@
         { "name": "profile_type", "description": "IOS_APP_DEVELOPMENT | IOS_APP_STORE | IOS_APP_ADHOC | MAC_APP_DEVELOPMENT | MAC_APP_STORE | MAC_APP_DISTRIBUTION ... (full enum in get_tool_details profiles_createInstance).", "required": false }
       ],
       "steps": [
-        "1. Certificate: generate a CSR locally (openssl req -new -keyform PEM -keyout key.pem -out csr.pem -subj '/CN=Name/O=Org'), then `certificates_createInstance` with `_body` = { data: { type: 'certificates', attributes: { certificateType: 'IOS_DEVELOPMENT' | 'IOS_DISTRIBUTION' | 'MAC_APP_DEVELOPMENT' | 'MAC_APP_DISTRIBUTION' | ..., csrContent }, relationships: {} } }. The response contains certificateContent once - download and store it.",
+        "1. Certificate: generate an RSA 2048 CSR locally (openssl req -new -newkey rsa:2048 -nodes -keyout key.pem -out csr.pem -subj '/CN=Name/O=Org') - live-verified: an EC CSR is rejected with 409 'CSR algorithm/size incorrect. Expected: RSA(2048)'. Then `certificates_createInstance` with `_body` = { data: { type: 'certificates', attributes: { certificateType: 'IOS_DEVELOPMENT' | 'IOS_DISTRIBUTION' | 'MAC_APP_DEVELOPMENT' | 'MAC_APP_DISTRIBUTION' | ..., csrContent }, relationships: {} } }. The response contains certificateContent once - download and store it.",
         "2. Device: `devices_createInstance` with attributes { name, platform: IOS | MAC_OS | TV_OS ..., udid }. List with `devices_getCollection`.",
         "3. Profile: `profiles_createInstance` with `_body` = { data: { type: 'profiles', attributes: { name, profileType }, relationships: { bundleId: { data: { type: 'bundleIds', id } }, certificates: { data: [{ type: 'certificates', id }] }, devices: { data: [{ type: 'devices', id }] } } } }. devices is omitted for App Store profiles. Response includes profileContent (base64 .mobileprovision).",
         "4. Inspect/download existing: `profiles_getCollection` (filter[name], filter[profileType]) and `profiles_getInstance`."
       ],
       "pitfalls": [
         "certificateContent and profileContent are returned only in the create/get responses; save them immediately.",
-        "Apple limits certificates per type; delete expired ones with certificates_deleteInstance first.",
+        "Apple limits certificates per type; delete expired ones with certificates_deleteInstance first (create + delete verified live for IOS_DEVELOPMENT). certificateType decides required relationships: APPLE_PAY_* types need merchantId (identifiers must start with 'merchant.'), pass types need passTypeId ('pass.' prefix).",
         "Bundle ids are registered with `bundleIds_createInstance` (attributes name, platform, identifier) if missing."
       ]
     },
@@ -465,7 +465,7 @@
       ],
       "steps": [
         "1. App info: `apps_appInfos_getToManyRelated` with path id={{app_id}}; record `appInfoId` and its appInfoLocalizations.",
-        "2. Age rating: `appInfos_ageRatingDeclaration_getToOneRelated` with path id=appInfoId, then `ageRatingDeclarations_updateInstance` with path id=<declaration id> and attributes (advertising, alcoholTobaccoOrDrugUseOrReferences, contests, gambling, gunsOrOtherWeapons, kidsAgeBand, lootBox, medicalOrTreatmentInformation, messagingAndChat, parentalControls, profanityOrCrudeHumor, sexualContentGraphicAndNudity, sexualContentOrNudity, horrorOrFearThemes, matureOrSuggestiveThemes, unrestrictedWebAccess, userGeneratedContent, violenceCartoonOrFantasy, violenceRealistic, violenceRealisticProlongedGraphicOrSadistic, ageRatingOverride, koreaAgeRatingOverride).",
+        "2. Age rating: `appInfos_ageRatingDeclaration_getToOneRelated` with path id=appInfoId (the declaration id equals the appInfo id), then `ageRatingDeclarations_updateInstance` with ALL questionnaire attributes in one PATCH - live-verified: Apple reports the next missing attribute one at a time (409 ATTRIBUTE.REQUIRED 'gunsOrOtherWeapons', 'ageAssurance', ...) so send the complete set (advertising, ageAssurance, alcoholTobaccoOrDrugUseOrReferences, contests, gambling, gunsOrOtherWeapons, kidsAgeBand, lootBox, medicalOrTreatmentInformation, messagingAndChat, parentalControls, profanityOrCrudeHumor, sexualContentGraphicAndNudity, sexualContentOrNudity, horrorOrFearThemes, matureOrSuggestiveThemes, unrestrictedWebAccess, userGeneratedContent, violenceCartoonOrFantasy, violenceRealistic, violenceRealisticProlongedGraphicOrSadistic, ageRatingOverride, koreaAgeRatingOverride).",
         "3. Categories: `appCategories_getCollection` to find ids, then `appInfos_updateInstance` with path id=appInfoId and relationships { primaryCategory, primarySubcategoryOne, primarySubcategoryTwo, secondaryCategory, ... } each as { data: { type: 'appCategories', id } }.",
         "4. Subtitle / privacy policy URL / name per locale: `appInfoLocalizations_createInstance` (attributes locale, name, subtitle, privacyPolicyUrl, privacyChoicesUrl, privacyPolicyText; relationships.appInfo) or `appInfoLocalizations_updateInstance`."
       ],
@@ -489,7 +489,71 @@
       ],
       "pitfalls": [
         "Endpoint must be HTTPS with a valid certificate and respond within 20 seconds.",
-        "A webhook can be attached to one app; create one per app for app-scoped events."
+        "A webhook can be attached to one app; create one per app for app-scoped events.",
+        "Live-verified: eventTypes is validated against a server-side allow list - e.g. ALTERNATIVE_DISTRIBUTION_PACKAGE_AVAILABLE_UPDATED is rejected (409) even though it is in the spec enum. Start with ['APP_STORE_REVIEW_REQUESTED'] and add types one at a time. marketplaceWebhooks are limited to ONE per provider (409 TOO_MANY_WEBHOOKS)."
+      ]
+    },
+    {
+      "id": "upload-build",
+      "title": "Upload a build through the API (buildUploads flow)",
+      "description": "Use when the user wants to upload an IPA/pkg build via the API instead of Xcode/Transporter, create a build upload, or reserve upload files.",
+      "args": [
+        { "name": "app_id", "description": "App resource id.", "required": true },
+        { "name": "version", "description": "CFBundleShortVersionString, e.g. 1.0.1.", "required": true },
+        { "name": "build_number", "description": "CFBundleVersion, e.g. 42.", "required": true }
+      ],
+      "steps": [
+        "1. `buildUploads_createInstance` with `_body` = { data: { type: 'buildUploads', attributes: { cfBundleShortVersionString: '{{version}}', cfBundleVersion: '{{build_number}}', platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: '{{app_id}}' } } } } }. Record `uploadId`.",
+        "2. `buildUploadFiles_createInstance` with attributes { assetType: 'ASSET', fileName: 'app.ipa', fileSize: <bytes>, uti: 'com.apple.ipa' } and relationships.buildUpload. Live-verified: uti must be com.apple.ipa or com.apple.pkg - the other enum values in the spec (e.g. com.apple.binary-property-list) are rejected with 409.",
+        "3. The response carries attributes.uploadOperations [{method,url,length,offset,requestHeaders}] - PUT the file bytes to those URLs (client side, no auth header beyond requestHeaders).",
+        "4. `buildUploadFiles_updateInstance` with path id=<file id> and attributes { uploaded: true, sourceFileChecksums: [...] } - the upload operations must all have returned 2xx first, otherwise Apple answers 409 'must be completed before it is marked as uploaded'.",
+        "5. The build then appears under `builds_getCollection` (filter[app], sort=-uploadedDate) once processing finishes; track processingState until VALID, then continue with testflight-distribute / replace-build-on-version."
+      ],
+      "pitfalls": [
+        "Steps 3-4 are the live-verified failure points: any missing chunk or premature uploaded=true blocks the commit.",
+        "buildUploads can be removed with `buildUploads_deleteInstance` while uncommitted.",
+        "Xcode Cloud (ciProducts/ciBuildRuns) is a separate system: it needs a configured repository and cannot be bootstrapped from this API alone."
+      ]
+    },
+    {
+      "id": "create-app-event",
+      "title": "Create an in-app event (App Store promotion card)",
+      "description": "Use when the user wants to create, update, or localize an App Store in-app event (event card, premiere, challenge, live event).",
+      "args": [
+        { "name": "app_id", "description": "App resource id.", "required": true },
+        { "name": "reference_name", "description": "Internal reference name.", "required": true }
+      ],
+      "steps": [
+        "1. `appEvents_createInstance` with attributes { referenceName, badge: 'LIVE_EVENT' | 'PREMIERE' | 'CHALLENGE' | 'COMPETITION' | 'NEW_SEASON' | 'MAJOR_UPDATE' | 'SPECIAL_EVENT', primaryLocale: 'en-US', priority: 'HIGH' | 'NORMAL', purpose: 'APPROPRIATE_FOR_ALL_USERS' | 'ATTRACT_NEW_USERS' | ..., deepLink? } and relationships.app. Live-verified OK. Record `eventId`.",
+        "2. `appEventLocalizations_createInstance` with attributes { name, locale } and relationships.appEvent (type appEvents). Live-verified OK.",
+        "3. Assets: `appEventScreenshots_createInstance` / `appEventVideoClips_createInstance` with attributes { fileName, fileSize } and relationships.appEventLocalization. Live-verified: screenshots additionally REQUIRE attribute appEventAssetType; one asset per component (409 APP_EVENT_ASSET_COMPONENT_ALREADY_EXISTS).",
+        "4. Upload bytes to the returned uploadOperations, then commit with `appEventScreenshots_updateInstance` / `appEventVideoClips_updateInstance` attributes { uploaded: true } - appEventScreenshots has NO sourceFileChecksum attribute (409 ATTRIBUTE.UNKNOWN if sent).",
+        "5. Publish/set state with `appEvents_updateInstance`; read back with `appEvents_getInstance` and `apps_appEvents_getToManyRelated`."
+      ],
+      "pitfalls": [
+        "URL fields (deepLink) must be valid RFC 3986 URIs (409 ATTRIBUTE.TYPE otherwise).",
+        "Priority/purpose enums are validated server-side; use exactly the values from get_tool_details."
+      ]
+    },
+    {
+      "id": "setup-game-center",
+      "title": "Set up Game Center (groups, leaderboards, achievements)",
+      "description": "Use when the user wants to enable Game Center, create a group, leaderboards, leaderboard sets, achievements, activities or challenges.",
+      "args": [
+        { "name": "app_id", "description": "App resource id.", "required": true }
+      ],
+      "steps": [
+        "1. The app gets a gameCenterDetail automatically once Game Center is enabled; read it with `apps_gameCenterDetail_getToOneRelated` (path id={{app_id}}). Do NOT try to create it - 409 'already has a GameCenterDetail'.",
+        "2. `gameCenterGroups_createInstance` with attributes { referenceName } and relationships.app (live-verified OK). Record `groupId`.",
+        "3. Leaderboards: `gameCenterLeaderboards_createInstance` requires a gameCenterGroup (or gameCenterDetail/gameCenterLeaderboardSets) relationship; attributes { referenceName, scoreSubmitType, aggregationType, bestScoreFormatType ... } per get_tool_details. Live-verified rule: without one of those relationships the request is 409 RELATIONSHIP.REQUIRED.",
+        "4. Leaderboard sets: `gameCenterLeaderboardSets_createInstance` needs gameCenterGroup or gameCenterDetail; then link leaderboards with `gameCenterLeaderboardSets_gameCenterLeaderboards_createToManyRelationship`.",
+        "5. Achievements / activities / challenges: each requires gameCenterDetail OR gameCenterGroup; images (`gameCenterAchievementImages_createInstance` etc.) require a version or localization relationship. Add localizations before images.",
+        "6. Releases: there are no create operations for leaderboard/achievement versions in this API (they exist per Game Center app version); release per territory with `gameCenterLeaderboardReleases_createInstance` / `gameCenterAchievementReleases_createInstance` (relationships: leaderboard/achievement + gameCenterDetail + territory). Compatibility versions via `gameCenterEnabledVersions_*` (a version cannot list itself as compatible - 409)."
+      ],
+      "pitfalls": [
+        "Most Game Center errors are 409 RELATIONSHIP.REQUIRED naming the accepted alternatives in the message itself (e.g. 'gameCenterDetail or gameCenterGroup') - read it, it tells you exactly which relationship to add.",
+        "`No such game` on score/achievement submissions means the Game Center app version is not enabled/compatible for that build.",
+        "matchmaking rule sets: minPlayers must be 2..16 (live-verified range)."
       ]
     }
   ]

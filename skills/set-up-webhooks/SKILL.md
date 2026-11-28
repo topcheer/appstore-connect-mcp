@@ -25,3 +25,4 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 - Endpoint must be HTTPS with a valid certificate and respond within 20 seconds.
 - A webhook can be attached to one app; create one per app for app-scoped events.
+- Live-verified: eventTypes is validated against a server-side allow list - e.g. ALTERNATIVE_DISTRIBUTION_PACKAGE_AVAILABLE_UPDATED is rejected (409) even though it is in the spec enum. Start with ['APP_STORE_REVIEW_REQUESTED'] and add types one at a time. marketplaceWebhooks are limited to ONE per provider (409 TOO_MANY_WEBHOOKS).

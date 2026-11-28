@@ -16,7 +16,7 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 ## Steps
 
-1. Certificate: generate a CSR locally (openssl req -new -keyform PEM -keyout key.pem -out csr.pem -subj '/CN=Name/O=Org'), then `certificates_createInstance` with `_body` = { data: { type: 'certificates', attributes: { certificateType: 'IOS_DEVELOPMENT' | 'IOS_DISTRIBUTION' | 'MAC_APP_DEVELOPMENT' | 'MAC_APP_DISTRIBUTION' | ..., csrContent }, relationships: {} } }. The response contains certificateContent once - download and store it.
+1. Certificate: generate an RSA 2048 CSR locally (openssl req -new -newkey rsa:2048 -nodes -keyout key.pem -out csr.pem -subj '/CN=Name/O=Org') - live-verified: an EC CSR is rejected with 409 'CSR algorithm/size incorrect. Expected: RSA(2048)'. Then `certificates_createInstance` with `_body` = { data: { type: 'certificates', attributes: { certificateType: 'IOS_DEVELOPMENT' | 'IOS_DISTRIBUTION' | 'MAC_APP_DEVELOPMENT' | 'MAC_APP_DISTRIBUTION' | ..., csrContent }, relationships: {} } }. The response contains certificateContent once - download and store it.
 2. Device: `devices_createInstance` with attributes { name, platform: IOS | MAC_OS | TV_OS ..., udid }. List with `devices_getCollection`.
 3. Profile: `profiles_createInstance` with `_body` = { data: { type: 'profiles', attributes: { name, profileType }, relationships: { bundleId: { data: { type: 'bundleIds', id } }, certificates: { data: [{ type: 'certificates', id }] }, devices: { data: [{ type: 'devices', id }] } } } }. devices is omitted for App Store profiles. Response includes profileContent (base64 .mobileprovision).
 4. Inspect/download existing: `profiles_getCollection` (filter[name], filter[profileType]) and `profiles_getInstance`.
@@ -24,5 +24,5 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 ## Pitfalls
 
 - certificateContent and profileContent are returned only in the create/get responses; save them immediately.
-- Apple limits certificates per type; delete expired ones with certificates_deleteInstance first.
+- Apple limits certificates per type; delete expired ones with certificates_deleteInstance first (create + delete verified live for IOS_DEVELOPMENT). certificateType decides required relationships: APPLE_PAY_* types need merchantId (identifiers must start with 'merchant.'), pass types need passTypeId ('pass.' prefix).
 - Bundle ids are registered with `bundleIds_createInstance` (attributes name, platform, identifier) if missing.

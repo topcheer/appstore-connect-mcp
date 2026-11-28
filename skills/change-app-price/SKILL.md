@@ -19,10 +19,10 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 1. Current schedule: `apps_appPriceSchedule_getToOneRelated` with path id=<app_id> and include=manualPrices,baseTerritory.
 2. Choose base territory (e.g. USA) via `territories_getCollection`; territory ids are ISO codes.
 3. Choose the price point: `apps_appPricePoints_getToManyRelated` with path id=<app_id> and `filter[territory]`=USA; pick customerPrice, record `pricePointId`.
-4. Create a new schedule (this is how price changes are applied): `appPriceSchedules_createInstance` with `_body` = { data: { type: 'appPriceSchedules', relationships: { app: { data: { type: 'apps', id: '<app_id>' } }, baseTerritory: { data: { type: 'territories', id: 'USA' } }, manualPrices: { data: [{ type: 'appPrices', id: pricePointId }] } } } }. Optional attributes.startDate schedules the change. (The spec names the relationship type `appPrices` while the ids come from appPricePoints; if Apple rejects the type, retry with `appPricePoints`.)
+4. Create a new schedule (price changes are new schedules): `appPriceSchedules_createInstance` with relationships { app, baseTerritory, manualPrices: { data: [{ type: 'appPrices', id: pricePointId }] } }. Live-verified caveat: on a never-priced app Apple rejected this spec shape with 409 RELATIONSHIP.REQUIRED 'appPricePoint', rejected inline relationships inside manualPrices with 422, and startDate is not an attribute - the accepted create shape could not be established through the API. Prefer the App Store Connect UI (Pricing and Availability) or fastlane for the first price; reads (`apps_appPriceSchedule_getToOneRelated` with include=manualPrices) work and show appPrices ids as opaque base64 tokens.
 5. Verify: `appPriceSchedules_manualPrices_getToManyRelated` and `appPriceSchedules_automaticPrices_getToManyRelated` (other territories follow automatically).
 
 ## Pitfalls
 
 - There is no PATCH for manual prices; every change is a new appPriceSchedule.
-- A schedule with a future startDate stays pending until that date; confirm with `apps_appPriceSchedule_getToOneRelated`.
+- There is no PATCH for prices; every change is a new schedule. Confirm the current one with `apps_appPriceSchedule_getToOneRelated`.
