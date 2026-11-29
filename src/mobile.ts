@@ -37,6 +37,8 @@ export interface MobileCredentials {
 
 export interface MobileSavedConfig {
   version: 1;
+  /** Stable id for this bridge install (one trusted-client entry per install). */
+  clientId?: string;
   url: string;
   deviceToken: string;
   deviceId: string;
@@ -258,10 +260,14 @@ export class MobileBridge {
     }
 
     log(`pairing with ${phone.name} at ${phone.url} — approve the request on the iPhone`);
+    // One trusted-client entry per bridge install: a stable random id kept in
+    // the config, so two Macs with the same default name never replace each other.
+    const clientId = saved?.clientId ?? randomBytes(9).toString("base64url");
     const paired = await pair(fetchImpl, phone.url, creds, {
       remember: opts.remember ?? true,
       clientName: opts.clientName,
       clientVersion: opts.clientVersion,
+      clientId,
     });
 
     // `device` in the pair response is THIS client's trusted-client record on
@@ -269,6 +275,7 @@ export class MobileBridge {
     // from /v1/info or the TXT record.
     writeConfig(configPath, {
       version: 1,
+      clientId,
       url: phone.url,
       deviceToken: paired.deviceToken,
       deviceId: phone.deviceId,
@@ -435,7 +442,7 @@ export async function pair(
   fetchImpl: typeof fetch,
   url: string,
   creds: MobileCredentials,
-  opts: { remember?: boolean; clientName?: string; clientVersion?: string },
+  opts: { remember?: boolean; clientName?: string; clientVersion?: string; clientId?: string },
 ): Promise<PairResult> {
   const client = new PairingClient();
   const startRes = await fetchImpl(`${url}/v1/pair/start`, {
@@ -443,6 +450,7 @@ export async function pair(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       client: {
+        id: opts.clientId,
         name: opts.clientName ?? "appstore-connect-mcp",
         version: opts.clientVersion ?? SERVER_VERSION,
         platform: process.platform,

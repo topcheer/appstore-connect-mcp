@@ -64,9 +64,25 @@ pub struct Device {
     pub platform: String,
     #[serde(default)]
     pub ip: String,
+    /// Stable id chosen by the client install (one trusted entry per install).
+    #[serde(default)]
+    pub client_id: String,
     pub token_hash: String,
     pub first_paired_ms: u64,
     pub last_used_ms: u64,
+}
+
+/// Insert or replace the trusted record for a client: match on the stable
+/// client id when the bridge provided one, else on name + platform (older
+/// bridges). Two Macs with the same default name therefore keep separate
+/// entries, while a re-pair from the same install replaces its stale record.
+fn upsert_device(devices: &mut Vec<Device>, device: Device) {
+    if device.client_id.is_empty() {
+        devices.retain(|d| !(d.name == device.name && d.platform == device.platform));
+    } else {
+        devices.retain(|d| d.client_id != device.client_id);
+    }
+    devices.push(device);
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -84,6 +100,8 @@ pub struct PendingApproval {
     pub client_version: String,
     pub platform: String,
     pub ip: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub client_id: String,
     pub created_ms: u64,
     pub expires_ms: u64,
 }
@@ -184,7 +202,13 @@ impl MobileState {
         {
             // Collapse duplicates written by older builds (same name + platform).
             let mut seen = std::collections::HashSet::new();
-            file.devices.retain(|d| seen.insert((d.name.clone(), d.platform.clone())));
+            file.devices.retain(|d| {
+                if !d.client_id.is_empty() {
+                    seen.insert(format!("id:{}", d.client_id))
+                } else {
+                    seen.insert(format!("np:{}|{}", d.name, d.platform))
+                }
+            });
             *self.trusted.lock().unwrap_or_else(|e| e.into_inner()) = file.devices;
         }
         *self.state_path.lock().unwrap_or_else(|e| e.into_inner()) = path;
@@ -540,6 +564,12 @@ async fn pair_start(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
+    let client_id = client
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty() && s.len() <= 64)
+        .unwrap_or("")
+        .to_string();
     let (Ok(client_key), Ok(nonce)) = (
         body.get("clientKey")
             .and_then(Value::as_str)
@@ -561,6 +591,7 @@ async fn pair_start(
         client_version: client_version.clone(),
         platform: platform.clone(),
         ip: ip.clone(),
+        client_id,
         created_ms: now,
         expires_ms: now + PAIR_TTL_MS,
     };
@@ -688,16 +719,15 @@ async fn pair_credentials(
         client_version: entry.client.client_version.clone(),
         platform: entry.client.platform.clone(),
         ip: entry.client.ip.clone(),
+        client_id: entry.client.client_id.clone(),
         token_hash: hash,
         first_paired_ms: now,
         last_used_ms: now,
     };
     {
-        // One entry per client (same name + platform): a re-pair replaces the
-        // stale record instead of piling up duplicates.
+        // One trusted entry per client install.
         let mut g = state.trusted.lock().unwrap_or_else(|e| e.into_inner());
-        g.retain(|d| !(d.name == device.name && d.platform == device.platform));
-        g.push(device.clone());
+        upsert_device(&mut g, device.clone());
     }
     state.save_trusted();
     *state.cred_status.lock().unwrap_or_else(|e| e.into_inner()) = CredentialStatus {
@@ -979,6 +1009,7 @@ mod tests {
         // Trust a token directly (simulates a finished pairing).
         let (token, hash) = pairing::new_device_token().unwrap();
         st.trusted.lock().unwrap().push(Device {
+            client_id: String::new(),
             id: "dev-1".into(),
             name: "ggcode-test".into(),
             client_version: "1.0".into(),
@@ -1168,6 +1199,36 @@ mod tests {
     }
 
     #[test]
+    fn upsert_keeps_one_entry_per_client_install() {
+        let mk = |client_id: &str, name: &str, hash: &str| Device {
+            client_id: client_id.into(),
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name.into(),
+            client_version: "1.3.0".into(),
+            platform: "darwin".into(),
+            ip: "127.0.0.1".into(),
+            token_hash: hash.into(),
+            first_paired_ms: 0,
+            last_used_ms: 0,
+        };
+        let mut list = Vec::new();
+        // Two Macs, same default name, different installs → two entries.
+        upsert_device(&mut list, mk("install-a", "appstore-connect-mcp", "h1"));
+        upsert_device(&mut list, mk("install-b", "appstore-connect-mcp", "h2"));
+        assert_eq!(list.len(), 2);
+        // Re-pair from install-a replaces its stale token, keeps install-b.
+        upsert_device(&mut list, mk("install-a", "appstore-connect-mcp", "h3"));
+        assert_eq!(list.len(), 2);
+        assert!(list.iter().any(|d| d.client_id == "install-a" && d.token_hash == "h3"));
+        assert!(list.iter().any(|d| d.client_id == "install-b" && d.token_hash == "h2"));
+        // Older bridges (no id): still dedupe on name + platform.
+        upsert_device(&mut list, mk("", "old-bridge", "h4"));
+        upsert_device(&mut list, mk("", "old-bridge", "h5"));
+        assert_eq!(list.len(), 3);
+        assert!(list.iter().any(|d| d.name == "old-bridge" && d.token_hash == "h5"));
+    }
+
+    #[test]
     fn trusted_devices_round_trip_through_a_file() {
         let st = state();
         let dir = std::env::temp_dir().join(format!("asc-hub-test-{}", uuid::Uuid::new_v4()));
@@ -1176,6 +1237,7 @@ mod tests {
         st2.set_state_path(Some(path.clone()));
         let (_, hash) = pairing::new_device_token().unwrap();
         st.trusted.lock().unwrap().push(Device {
+            client_id: String::new(),
             id: "d1".into(),
             name: "Mac".into(),
             client_version: "1".into(),

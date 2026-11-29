@@ -151,6 +151,7 @@ test("bridge pairs over p256-aesgcm, saves the device token and relays MCP", asy
   const saved = JSON.parse(readFileSync(configPath, "utf8"));
   assert.equal(saved.deviceId, "dev-test-1");
   assert.ok(saved.deviceToken.length > 30);
+  assert.ok((saved.clientId ?? "").length >= 10, "stable client install id saved");
   assert.equal(phone.state.seen.credentials.keyId, "KEYID12345", "phone decrypted the credentials");
   assert.equal(phone.state.seen.credentials.issuerId, "ISSUER");
   assert.equal(phone.state.seen.credentials.remember, true);

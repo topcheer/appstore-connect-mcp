@@ -21,6 +21,7 @@ A [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes
 - **Docker ready** — multi-stage Dockerfile with health checks (TypeScript and Rust images)
 - **Rust port** — feature-parallel implementation in [`rust/`](https://github.com/topcheer/appstore-connect-mcp/blob/main/rust/README.md) sharing the same generated catalog: single 6.6MB binary, no runtime deps
 - **Auto-publish** — push a git tag `v1.x.x` to publish to npm (OIDC, no token needed)
+- **iOS app: ASC Hub** — your .p8 key sealed in the Secure Enclave, serving agents over the LAN with on-phone approvals and a live Activity screen; the npm `--mobile` bridge pairs it with any stdio MCP client (see [ASC Hub](#ios-app-asc-hub--mobile-bridge))
 
 ## Quick Start
 
@@ -221,6 +222,21 @@ AI: get_tool_details("reviewSubmissions_createInstance") → call_api(...)  … 
 > `docker.io/topcheer/appstore-connect-mcp` and
 > `docker.io/topcheer/appstore-connect-mcp-rust` automatically.
 
+## iOS app: ASC Hub + `--mobile` bridge
+
+ASC Hub (`apple/ASC_Hub`) is a SwiftUI app around the same Rust core. The iPhone is the server: it holds the App Store Connect key, signs every JWT on the device and speaks streamable-HTTP MCP on the LAN. The npm package's `--mobile` mode is a stdio ⇄ HTTP bridge, so clients that only speak stdio (ggcode, Claude Desktop, Cursor, VS Code) can use it with one line:
+
+```json
+{ "mcpServers": { "appstore-connect": {
+    "command": "npx", "args": ["-y", "@ggaiteam/appstore-connect-mcp", "--mobile"] } } }
+```
+
+First run: the bridge discovers the phone over Bonjour (`_mcp._tcp`, `vendor=asc-hub`), runs the `p256-aesgcm` handshake (ECDH P-256 → HKDF → AES-256-GCM, HMAC confirms both ways) and you approve on the iPhone with Face ID. The key is sent once, encrypted, sealed with a Secure Enclave key and never leaves the phone. Later runs reuse the saved device token (no re-pairing) and the bridge re-initializes the MCP session automatically after the app restarts.
+
+On the phone you get: **Today** (server, pairing mode, key status, *Next steps* — what your app needs right now), **Activity** (every call live: client, endpoint, HTTP status, latency, Apple error code/detail; tap for the full request), **Reference** (search 1,216 operations + 20 task recipes, copy or AirDrop real Swift/TypeScript/cURL/Python with a client helper that signs the JWT), **Settings** (demo mode, approvals for destructive calls, trusted clients, forget key). A demo mode works without a key.
+
+Build it: `cd apple/ASC_Hub && xcodegen generate && open ASC_Hub.xcodeproj` (Rust core via `rust/build-ios.sh`; `run-sim.sh` builds and installs on a dedicated simulator). See `docs/mobile-app-design.md` for the architecture and protocol.
+
 ## Installing the Rust binary
 
 **From crates.io** (any platform; MSRV Rust 1.85, build needs cmake + perl for aws-lc-rs):
@@ -343,6 +359,11 @@ appstore-connect-mcp --verbose
 | `--issuer-id` | env | App Store Connect issuer ID |
 | `--key-id` | env | API key ID |
 | `--p8-file` | env | Path to .p8 private key file |
+| `--mobile` | off | Bridge to the ASC Hub iPhone app instead of calling Apple directly |
+| `--mobile-url` | Bonjour | Explicit phone URL, e.g. `http://192.168.1.5:47470` (skips discovery) |
+| `--mobile-device` | first | Prefer a phone by name/id when several are visible |
+| `--mobile-config` | `~/.config/appstore-connect-mcp/mobile.json` | Where the device token is saved |
+| `--mobile-session-only` | off | Ask the phone not to remember the key |
 | `--verbose` | off | Enable verbose logging |
 
 ### Environment Variables

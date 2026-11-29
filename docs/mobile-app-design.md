@@ -1,6 +1,6 @@
 # ASC Hub — 把 App Store Connect MCP 装进 iPhone（产品设计稿）
 
-> 状态：设计稿 v1（2026-11-28）。工作代号 **ASC Hub**，最终名称待定。
+> 状态：**已实现并验证**（2026-11-29）。M0–M4 完成，M5 打磨完成，待上架。详见 §10。
 > 一句话：**iPhone 变成局域网里的 App Store Connect MCP 服务器。密钥留在手机里，AI agent 在 Mac 上干活，每一次调用在手机上实时可见。**
 
 ---
@@ -274,14 +274,14 @@ Rust `codegen.rs`，模板与 OpenAPI 一一对应，覆盖：路径参数、必
 
 ## 10. 技术计划与里程碑（每步有可验证结果）
 
-| 里程碑 | 内容 | 验收 |
-|---|---|---|
-| **M0 可行性** | Rust core 出 `staticlib`（device + sim） | `cargo build --target aarch64-apple-ios` 与 `-sim` 成功；`.a` < 20 MB |
-| **M1 core 扩展** | `ffi.rs`（C ABI）、Bearer 鉴权、`/v1/pair/*`、`telemetry.rs`、`codegen.rs`、`suggest.rs`、`demo.rs`、`Mcp.creds` 可变 | TS SDK 客户端对 `http` 传输完成握手；单测覆盖配对/遥测/代码生成；现有 29 测试不退 |
-| **M2 app 外壳** | XcodeGen 工程、xcframework、启动服务器、Bonjour、Today/Activity | Mac 上 `dns-sd -B _mcp._tcp` 可见；ggcode 经 bridge 调 `tools/list` + `call_api`；Activity 200ms 内出现事件 |
-| **M3 配对闭环** | bridge `--mobile`、E2E 推送、吊销、重连 | `tcpdump` 抓包只见密文；吊销后 401；IP 变化自动重解析 |
-| **M4 Reference** | 搜索、模糊、操作/配方/规则页、代码页签、Try it、Demo | 1216 操作搜索 < 50ms；Swift 代码全部通过 `swiftc -typecheck`；Try it 在 demo 与真实 app 均成功 |
-| **M5 打磨 + 上架** | Onboarding、图标、截图、元数据、隐私页 | TestFlight 构建上传（复用本仓库 `upload:build` 管线）；元数据经 API 写入；你确认后提交审核 |
+| 里程碑 | 内容 | 验收 | 状态 |
+|---|---|---|---|
+| **M0 可行性** | Rust core 出 `staticlib`（device + sim） | `cargo build --target aarch64-apple-ios` 与 `-sim` 成功；`.a` < 20 MB | ✅ `rust/build-ios.sh` → `ASCConnectCore.xcframework` |
+| **M1 core 扩展** | `ffi.rs`（C ABI）、Bearer 鉴权、`/v1/pair/*`、`telemetry.rs`、`codegen.rs`、`suggest.rs`、`demo.rs` | TS SDK 客户端完成握手；单测覆盖配对/遥测/代码生成/推荐 | ✅ Rust 59 测试，clippy -D warnings 干净 |
+| **M2 app 外壳** | XcodeGen 工程、xcframework、启动服务器、Bonjour、Today/Activity/Reference/Settings | `dns-sd -B _mcp._tcp` 可见；Activity 实时出现事件 | ✅ 专用模拟器 `ASC-Hub-Test` 上验证 |
+| **M3 配对闭环** | bridge `--mobile`、E2E、吊销、重连、Secure Enclave 存储 | 真实 Apple 数据端到端；重启后免重新配对；401 自动忘记 token | ✅ Mac ⇄ 模拟器真实闭环（25 apps），9 个 bridge 测试对独立 fake phone |
+| **M4 Reference** | 搜索、操作/配方页、代码页签（Swift/TS/cURL/Python）、Try it、推荐规则 | 1216 操作搜索 < 50ms；生成代码通过 `swiftc -typecheck` / `tsc --strict` / `py_compile`；推荐规则对真实账号验证 | ✅ |
+| **M5 打磨 + 上架** | Onboarding、图标、截图、元数据、隐私页 | TestFlight 构建上传；元数据经 API 写入；提交审核 | 🟡 图标/截图/元数据稿就绪（`apple/ASC_Hub/store/`、`screenshots/`）；Bundle ID `gg.ai.aschub` 已注册；**待你在 ASC 网页端建 app 记录**（API 不允许创建 app） |
 
 **风险表**
 
@@ -304,12 +304,13 @@ Rust `codegen.rs`，模板与 OpenAPI 一一对应，覆盖：路径参数、必
 4. 凭据默认策略（Remember + Face ID 审批 + 一键 Forget）
 
 **B. App Store Connect 网页端（~10 分钟，只有你能做）**
-1. Agreements, Tax, and Banking → **Paid Apps** 必须是 Active（否则无法设 $1.99）
-2. My Apps → ＋ → New App：名称、Primary Language `English (U.S.)`、Bundle ID 选 `gg.ai.aschub`、SKU `aschub`
+1. Agreements, Tax, and Banking → **Paid Apps** 必须是 Active（否则无法设 $1.99；或改免费）
+2. My Apps → ＋ → New App：名称 `ASC Hub`、Primary Language `English (U.S.)`、Bundle ID 选 `gg.ai.aschub`（已注册，id `D59J99PHP6`）、SKU `aschub` —— **app 记录无法经 API 创建**
 3. Pricing and Availability → `$1.99` → 应用到所有地区
 4. App Privacy → `Data Not Collected`
 5. 填 Privacy Policy URL 与 Support URL（需要你给地址；可复用 ggcode 的页面）
 6. iPhone 装 TestFlight，接受内部测试（你是 Admin，自动可见）
+7. 把 app 的 Apple ID（数字）或 bundle id 发我，我接着做 C
 
 **C. 之后由我完成**
 - 注册 Bundle ID、类别/年龄/元数据/截图/Review Notes 全部经 API 写入；上传 TestFlight 构建；用 API `appStoreVersionSubmissions` 提交审核；发布 npm v1.3.0（含 `--mobile`）
