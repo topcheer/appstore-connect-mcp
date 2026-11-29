@@ -46,6 +46,15 @@ asc_string *asc_get_operation(const asc_string *id_json);
 asc_string *asc_list_recipes(void);
 asc_string *asc_get_recipe(const asc_string *input_json);
 
+/* Code generation: {lang, id, args?, ids?, helper?} → {code, helper?, helperName?, ext} */
+asc_string *asc_codegen(const asc_string *input_json);
+
+/* Next-step suggestions for one app: {id} → {state, suggestions} */
+asc_string *asc_suggest(const asc_string *id_json);
+
+/* The account's apps → {apps:[{id,name,bundleId}]} */
+asc_string *asc_list_apps(void);
+
 /* Execute one operation from the phone ("Try it") */
 asc_string *asc_call_operation(const asc_string *input_json);
 

@@ -234,6 +234,75 @@ struct SearchResults: Codable {
     let recipes: [RecipeBrief]
 }
 
+struct Suggestion: Codable, Identifiable, Equatable {
+    var id: String { recipeId + title }
+    let recipeId: String
+    let title: String
+    let reason: String
+    let priority: Int
+    let destructive: Bool
+}
+
+struct AppStateInfo: Codable, Equatable {
+    let appId: String
+    let appName: String
+    let latestBuild: BuildInfo?
+    let draftVersion: VersionInfo?
+    let latestValidBuild: String?
+    let iapsMissingMetadata: [String]
+    let privacyPolicyMissing: Bool
+    let betaGroups: Int
+}
+
+struct BuildInfo: Codable, Equatable {
+    let version: String
+    let processingState: String
+}
+
+struct VersionInfo: Codable, Equatable {
+    let id: String
+    let versionString: String
+    let appVersionState: String
+    let hasBuild: Bool
+}
+
+struct AppSummary: Codable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let bundleId: String
+
+    private enum CodingKeys: String, CodingKey { case id, name = "name", bundleId = "bundleId" }
+
+    /// Tolerate null/missing name or bundleId so one odd app does not hide the list.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "(unnamed app)"
+        bundleId = (try? c.decodeIfPresent(String.self, forKey: .bundleId)) ?? ""
+    }
+}
+
+enum CodeLang: String, CaseIterable, Identifiable {
+    case swift, typescript = "TypeScript", curl = "cURL", python = "Python"
+    var id: String { rawValue }
+    var apiName: String {
+        switch self {
+        case .swift: return "swift"
+        case .typescript: return "typescript"
+        case .curl: return "curl"
+        case .python: return "python"
+        }
+    }
+    var ext: String {
+        switch self {
+        case .swift: return "swift"
+        case .typescript: return "ts"
+        case .curl: return "sh"
+        case .python: return "py"
+        }
+    }
+}
+
 // MARK: - formatting helpers
 
 /// Pretty-print raw JSON text (MCP tool results are JSON strings).

@@ -6,6 +6,7 @@
 
 pub mod auth;
 pub mod client;
+pub mod codegen;
 pub mod data;
 pub mod demo;
 pub mod ffi;
@@ -14,6 +15,7 @@ pub mod knowledge;
 pub mod mcp;
 pub mod mobile;
 pub mod pairing;
+pub mod suggest;
 pub mod telemetry;
 pub mod tools;
 pub mod types;

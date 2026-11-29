@@ -142,7 +142,7 @@ pub fn build_example(tool: &ToolDef, data: &ToolsData) -> Value {
 
 /// Build a realistic _body example from the resolved body schema, so the LLM
 /// sees the exact data.type, attribute names and relationship targets.
-fn body_example(tool: &ToolDef, data: &ToolsData) -> Value {
+pub fn body_example(tool: &ToolDef, data: &ToolsData) -> Value {
     let bs = tool
         .body_schema_ref
         .as_ref()

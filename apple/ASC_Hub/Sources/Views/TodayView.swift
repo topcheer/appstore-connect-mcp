@@ -11,6 +11,7 @@ struct TodayView: View {
                 VStack(spacing: 16) {
                     header
                     serverCard
+                    if model.credentials.present || model.demo { suggestionsCard }
                     credentialsCard
                     statsCard
                     if !model.clients.isEmpty { clientsCard }
@@ -96,6 +97,84 @@ struct TodayView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.accent)
             }
+        }
+    }
+
+    private var suggestionsCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Image(systemName: "sparkles").foregroundStyle(Theme.accent)
+                    Text("Next steps").font(.headline)
+                    Spacer()
+                    if !model.apps.isEmpty {
+                        Menu {
+                            ForEach(model.apps) { app in
+                                Button(app.name) { model.selectApp(app) }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(model.selectedApp?.name ?? "Choose app").lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                            }
+                            .font(.subheadline.weight(.medium))
+                        }
+                    }
+                }
+                if let state = model.suggestionsFor, let b = state.latestBuild {
+                    HStack(spacing: 6) {
+                        Image(systemName: "shippingbox").font(.caption2)
+                        Text("Latest build \(b.version) · \(b.processingState.lowercased())").font(.caption)
+                        if let v = state.draftVersion { Text("· v\(v.versionString) \(v.appVersionState.replacingOccurrences(of: "_", with: " ").lowercased())").font(.caption) }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                if model.suggestionsLoading && model.suggestions.isEmpty {
+                    HStack { ProgressView(); Text("Checking your app…").font(.caption).foregroundStyle(.secondary) }
+                } else if model.suggestions.isEmpty {
+                    Text("Nothing to do — everything looks ready.").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    ForEach(model.suggestions.prefix(4)) { s in
+                        NavigationLink {
+                            RecipeDetailView(id: s.recipeId, initialArgs: recipeArgs(for: s))
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: icon(for: s.recipeId)).frame(width: 20).foregroundStyle(Theme.accent)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(s.title).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                                    Text(s.reason).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Prefill recipe arguments from the inspected app state where we know them.
+    private func recipeArgs(for s: Suggestion) -> [String: String] {
+        guard let state = model.suggestionsFor else { return [:] }
+        var args: [String: String] = ["app_id": state.appId]
+        if let v = state.draftVersion {
+            args["version_id"] = v.id
+            args["platform"] = "IOS"
+        }
+        return args
+    }
+
+    private func icon(for recipe: String) -> String {
+        switch recipe {
+        case "find-latest-build": return "clock.arrow.circlepath"
+        case "replace-build-on-version": return "arrow.triangle.2.circlepath"
+        case "submit-for-review": return "paperplane"
+        case "update-store-listing": return "doc.text"
+        case "create-iap", "create-subscription": return "cart"
+        case "testflight-distribute": return "airplane"
+        default: return "sparkles"
         }
     }
 

@@ -32,6 +32,14 @@ final class AppModel: ObservableObject {
     /// Saved key that could not be verified at launch (network not ready);
     /// the UI offers a retry.
     @Published var pendingRestore: CredentialsHandoff?
+    /// The account's apps (for pickers and "insert my ids").
+    @Published var apps: [AppSummary] = []
+    @Published var selectedApp: AppSummary? {
+        didSet { if let id = selectedApp?.id { UserDefaults.standard.set(id, forKey: "asc-hub.selected-app") } }
+    }
+    @Published var suggestions: [Suggestion] = []
+    @Published var suggestionsFor: AppStateInfo?
+    @Published var suggestionsLoading = false
 
     static let defaultPort = 47470
     private let advertiser = BonjourAdvertiser()
@@ -77,6 +85,39 @@ final class AppModel: ObservableObject {
         }
         let v = Rust.version()
         coreVersion = (v["version"] as? String) ?? ""
+    }
+
+    // MARK: - apps + suggestions
+
+    func loadApps() {
+        Task {
+            let r = await Task.detached(priority: .userInitiated) { Rust.listApps() }.value
+            let list = Rust.decodeArray(AppSummary.self, from: r["apps"])
+            apps = list
+            let saved = UserDefaults.standard.string(forKey: "asc-hub.selected-app")
+            if selectedApp == nil {
+                selectedApp = list.first { $0.id == saved } ?? list.first
+            }
+            if let app = selectedApp { await loadSuggestions(for: app) }
+        }
+    }
+
+    func loadSuggestions(for app: AppSummary) async {
+        suggestionsLoading = true
+        let r = await Task.detached(priority: .userInitiated) { Rust.suggest(appId: app.id) }.value
+        if (r["ok"] as? Bool) != false {
+            suggestions = Rust.decodeArray(Suggestion.self, from: r["suggestions"])
+            suggestionsFor = Rust.decode(AppStateInfo.self, from: r["state"] ?? [:])
+        } else {
+            suggestions = []
+            suggestionsFor = nil
+        }
+        suggestionsLoading = false
+    }
+
+    func selectApp(_ app: AppSummary) {
+        selectedApp = app
+        Task { await loadSuggestions(for: app) }
     }
 
     // MARK: - core plumbing
@@ -291,6 +332,7 @@ final class AppModel: ObservableObject {
         }
         _ = try Rust.checked(r)
         refreshState()
+        loadApps()
     }
 
     /// Restore a saved key with a few retries: right after launch the network

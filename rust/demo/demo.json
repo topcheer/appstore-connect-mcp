@@ -84,7 +84,11 @@
       "default": { "errors": [ { "id": "demo-404", "status": "404", "code": "NOT_FOUND_ERROR", "title": "The specified resource does not exist" } ] },
       "_defaultStatus": 404
     },
-    "apps_appInfoLocalizations_getToManyRelated": {
+    "apps_appInfos_getToManyRelated": {
+      "status": 200,
+      "response": { "data": [ { "type": "appInfos", "id": "info-1", "attributes": { "appStoreState": "READY_FOR_SALE", "appStoreAgeRating": "FOUR_PLUS" }, "relationships": { "appInfoLocalizations": { "links": { "related": "/v1/appInfos/info-1/appInfoLocalizations" } } } } ], "links": { "self": "https://api.appstoreconnect.apple.com/v1/apps/1600000001/appInfos" } }
+    },
+    "appInfos_appInfoLocalizations_getToManyRelated": {
       "status": 200,
       "response": { "data": [ { "type": "appInfoLocalizations", "id": "info-loc-en", "attributes": { "locale": "EN-US", "name": "Rocket Notes - Focus Notes", "subtitle": "Markdown notes with backlinks", "privacyPolicyUrl": null, "privacyChoicesUrl": null, "privacyPolicyText": null } } ], "links": { "self": "https://api.appstoreconnect.apple.com/v1/apps/1600000001/appInfoLocalizations" } }
     },
@@ -130,7 +134,7 @@
     },
     "apps_reviewSubmissions_getToManyRelated": {
       "status": 200,
-      "response": { "data": [ { "type": "reviewSubmissions", "id": "rs-1", "attributes": { "state": "UNRESOLVED_ISSUES", "submittedDate": "2026-11-22T09:00:00Z" } } ], "links": { "self": "https://api.appstoreconnect.apple.com/v1/apps/1600000001/reviewSubmissions" } }
+      "response": { "data": [], "links": { "self": "https://api.appstoreconnect.apple.com/v1/apps/1600000001/reviewSubmissions" }, "meta": { "paging": { "total": 0, "limit": 50 } } }
     },
     "apps_betaGroups_getToManyRelated": {
       "status": 200,

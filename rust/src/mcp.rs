@@ -37,7 +37,6 @@ pub struct Mcp {
     /// Demo mode: `call_api` answers from fixtures instead of Apple.
     pub demo: AtomicBool,
 }
-
 impl Mcp {
     pub fn new(creds: Credentials, verbose: bool) -> Self {
         Self::build(Some(creds), verbose, None)
@@ -433,32 +432,9 @@ impl Mcp {
             }
         };
 
-        // executeTool: separate path params, query params, and _body
-        let mut path_params: BTreeMap<String, String> = BTreeMap::new();
-        for p in &tool.path_params {
-            if let Some(v) = op_args.get(&p.name) {
-                path_params.insert(p.name.clone(), stringify_arg(Some(v)));
-            }
-        }
-        let mut query_params: BTreeMap<String, Value> = BTreeMap::new();
-        for p in &tool.query_params {
-            if let Some(v) = op_args.get(&p.name) {
-                if v.is_null() {
-                    continue;
-                }
-                query_params.insert(p.name.clone(), v.clone());
-            }
-        }
-        let body = if tool.has_body {
-            op_args.get("_body")
-        } else {
-            None
-        };
+        let (path_params, query_params, body, accept) = split_params(tool, &op_args);
         // Optional per-call Accept override (report endpoints return gzip).
-        let accept = op_args
-            .get("_accept")
-            .and_then(Value::as_str)
-            .map(str::to_string);
+        let accept = accept.as_deref().map(str::to_string);
 
         let mut rendered_path = tool.path.clone();
         for (k, v) in &path_params {
@@ -544,6 +520,48 @@ impl Mcp {
         }
     }
 
+    /// Internal read used by suggest.rs: runs one operation with raw
+    /// arguments (demo-aware, no telemetry), returning the parsed JSON.
+    pub async fn query_operation(&self, op: &str, args: Value) -> Result<Value, String> {
+        let args = args.as_object().cloned().unwrap_or_default();
+        let tool = self
+            .data
+            .tools
+            .iter()
+            .find(|t| t.name == op)
+            .ok_or_else(|| format!("unknown operation: {op}"))?;
+        let (path_params, query_params, body, accept) = split_params(tool, &args);
+        if self.is_demo() {
+            let (status, v) = if tool.method == "GET" {
+                crate::demo::lookup(&tool.name, &path_params, &query_params)
+                    .unwrap_or((404, json!({ "errors": [{ "status": "404", "code": "NOT_FOUND_ERROR", "detail": "not in demo" }] })))
+            } else {
+                crate::demo::synthetic_write(&tool.method, &tool.path, body)
+            };
+            return if (200..300).contains(&status) {
+                Ok(v)
+            } else {
+                Err(format!("HTTP {status}"))
+            };
+        }
+        let Some(creds) = self.credentials() else {
+            return Err("no credentials".into());
+        };
+        let (result, _trace) = client::call_api_traced(
+            &self.http,
+            &self.tokens,
+            &creds,
+            &tool.method,
+            &tool.path,
+            &path_params,
+            &query_params,
+            body,
+            accept.as_deref(),
+        )
+        .await;
+        result.map_err(|e| e.message)
+    }
+
     /// Demo mode: fixtures for reads, synthetic JSON:API success for writes.
     fn demo_call(
         &self,
@@ -611,6 +629,39 @@ fn text_result(text: String, is_error: bool) -> Value {
         obj.insert("isError".into(), json!(true));
     }
     Value::Object(obj)
+}
+
+/// Split tool arguments into path / query / body / accept (as the MCP
+/// `call_api` tool expects them).
+type SplitParams<'a> = (
+    BTreeMap<String, String>,
+    BTreeMap<String, Value>,
+    Option<&'a Value>,
+    Option<String>,
+);
+
+fn split_params<'a>(tool: &crate::data::ToolDef, op_args: &'a Map<String, Value>) -> SplitParams<'a> {
+    let mut path_params: BTreeMap<String, String> = BTreeMap::new();
+    for p in &tool.path_params {
+        if let Some(v) = op_args.get(&p.name) {
+            path_params.insert(p.name.clone(), stringify_arg(Some(v)));
+        }
+    }
+    let mut query_params: BTreeMap<String, Value> = BTreeMap::new();
+    for p in &tool.query_params {
+        if let Some(v) = op_args.get(&p.name) {
+            if v.is_null() {
+                continue;
+            }
+            query_params.insert(p.name.clone(), v.clone());
+        }
+    }
+    let body = if tool.has_body { op_args.get("_body") } else { None };
+    let accept = op_args
+        .get("_accept")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    (path_params, query_params, body, accept)
 }
 
 /// Outcome of one MCP tool invocation plus its telemetry trace.

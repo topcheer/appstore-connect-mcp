@@ -150,6 +150,8 @@ struct OperationDetailView: View {
                     }
                     Button { tryIt = true } label: { Label("Try it", systemImage: "play.fill").frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent)
+                    Text("Code").font(.subheadline.weight(.semibold))
+                    CodePanel(targetId: id, fileStem: id)
                 } else {
                     ProgressView().padding(.top, 40)
                 }
@@ -188,9 +190,16 @@ struct OperationDetailView: View {
 
 struct RecipeDetailView: View {
     let id: String
+    var initialArgs: [String: String] = [:]
     @State private var data: [String: Any]?
-    @State private var args: [String: String] = [:]
+    @State private var args: [String: String]
     @State private var tryIt = false
+    @State private var showSteps = false
+    init(id: String, initialArgs: [String: String] = [:]) {
+        self.id = id
+        self.initialArgs = initialArgs
+        _args = State(initialValue: initialArgs)
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -204,15 +213,28 @@ struct RecipeDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(name + ((a["required"] as? Bool == true) ? " · required" : "")).font(Theme.mono).font(.caption)
                                 TextField(a["description"] as? String ?? "", text: Binding(get: { args[name] ?? "" }, set: { args[name] = $0 }))
-                                    .textFieldStyle(.roundedBorder).font(.caption)
+                                    .textFieldStyle(.roundedBorder).font(Theme.mono).font(.caption)
                             }
                         }
                     }
-                    Text("Steps").font(.subheadline.weight(.semibold))
-                    Text(data["rendered"] as? String ?? "").font(Theme.mono).font(.caption).textSelection(.enabled)
-                    if let pitfalls = data["pitfalls"] as? [String], !pitfalls.isEmpty {
-                        Text("Known pitfalls").font(.subheadline.weight(.semibold))
-                        ForEach(pitfalls, id: \.self) { Text("• " + $0).font(.caption) }
+                    Text("Code").font(.subheadline.weight(.semibold))
+                    CodePanel(targetId: id, args: args, fileStem: id)
+                    DisclosureGroup(isExpanded: $showSteps) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array((data["steps"] as? [String] ?? []).enumerated()), id: \.offset) { i, step in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                                    Text(step).font(.caption)
+                                }
+                            }
+                            if let pitfalls = data["pitfalls"] as? [String], !pitfalls.isEmpty {
+                                Text("Known pitfalls").font(.subheadline.weight(.semibold))
+                                ForEach(pitfalls, id: \.self) { Text("• " + $0).font(.caption) }
+                            }
+                        }
+                        .padding(.top, 6)
+                    } label: {
+                        Text("Steps & pitfalls").font(.subheadline.weight(.semibold))
                     }
                 } else { ProgressView().padding(.top, 40) }
             }
@@ -221,7 +243,7 @@ struct RecipeDetailView: View {
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle(id)
         .navigationBarTitleDisplayMode(.inline)
-        .task {
+        .task(id: "\(id)|\(args.hashValue)") {
             let r = await Task.detached(priority: .userInitiated) { Rust.recipe(id, args: args) }.value
             data = r
         }

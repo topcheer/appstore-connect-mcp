@@ -613,6 +613,94 @@ pub extern "C" fn asc_get_recipe(input_json: *const c_char) -> *mut c_char {
     })
 }
 
+// ----- code generation (Reference → copy/share real code) ---------------------
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CodegenInput {
+    lang: String,
+    /// Operation id or recipe id (recipes win if both match).
+    id: String,
+    #[serde(default)]
+    #[serde(rename = "args")]
+    args: HashMap<String, String>,
+    /// Real ids to substitute, e.g. {"id": "1600000001"}.
+    #[serde(default)]
+    ids: HashMap<String, String>,
+    /// Extra query bindings to force, e.g. {"filter[app]": "…"}.
+    #[serde(default)]
+    query: HashMap<String, String>,
+    #[serde(default)]
+    helper: bool,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn asc_codegen(input_json: *const c_char) -> *mut c_char {
+    guarded(|| {
+        let input: CodegenInput = parse(&c_str(input_json))?;
+        let lang = crate::codegen::Lang::parse(&input.lang)
+            .ok_or_else(|| format!("unsupported language: {}", input.lang))?;
+        let m = mcp();
+        let opts = crate::codegen::CodegenOptions {
+            ids: input.ids.into_iter().collect(),
+            helper: input.helper,
+            args: input.args.into_iter().collect(),
+            query: input.query.into_iter().collect(),
+        };
+        let out = if let Some(r) = m.knowledge.recipes.iter().find(|r| r.id == input.id) {
+            crate::codegen::generate(lang, &m.data, &opts, crate::codegen::Target::Recipe(r))
+        } else if let Some(t) = m.data.tools.iter().find(|t| t.name == input.id) {
+            crate::codegen::generate(lang, &m.data, &opts, crate::codegen::Target::Operation(t))
+        } else {
+            return Err(format!("unknown operation or recipe: {}", input.id));
+        };
+        ok(json!({
+            "code": out.code,
+            "helper": out.helper,
+            "helperName": out.helper_name,
+            "ext": lang.file_ext(),
+        }))
+    })
+}
+
+/// Suggest next steps for one app (demo-aware; a few reads, no writes).
+#[unsafe(no_mangle)]
+pub extern "C" fn asc_suggest(id_json: *const c_char) -> *mut c_char {
+    guarded(|| {
+        let d: IdOnly = parse(&c_str(id_json))?;
+        let app_id = d.id.clone();
+        let (state, list) = block_on_core(async move { crate::suggest::suggest(mcp(), &app_id).await })??;
+        let state = serde_json::to_value(state).map_err(|e| e.to_string())?;
+        let list = serde_json::to_value(list).map_err(|e| e.to_string())?;
+        ok(json!({ "state": state, "suggestions": list }))
+    })
+}
+
+/// The account's apps (id, name, bundleId) — for pickers and "insert my ids".
+#[unsafe(no_mangle)]
+pub extern "C" fn asc_list_apps() -> *mut c_char {
+    guarded(|| {
+        let v = block_on_core(async move {
+            mcp().query_operation("apps_getCollection", json!({ "limit": 200, "fields[apps]": "name,bundleId" })).await
+        })??;
+        let apps: Vec<Value> = v["data"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|x| {
+                        json!({
+                            "id": x["id"],
+                            "name": x["attributes"]["name"],
+                            "bundleId": x["attributes"]["bundleId"],
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        ok(json!({ "apps": apps }))
+    })
+}
+
 // ----- execute from the phone ("Try it") ----------------------------------------
 
 #[derive(Deserialize)]
@@ -688,6 +776,34 @@ mod tests {
         // SAFETY: pointer came from `to_c` above and is freed exactly once.
         asc_free(p);
         serde_json::from_str(&s).expect("valid JSON")
+    }
+
+    #[tokio::test]
+    async fn codegen_suggest_and_apps_work_in_demo_mode() {
+        let _g = LOCK.lock().await;
+        assert_eq!(take(asc_set_demo(to_c(json!({ "enabled": true }).to_string())))["demo"], json!(true));
+
+        let cg = take(asc_codegen(to_c(json!({ "lang": "swift", "id": "bundleIds_createInstance", "helper": true }).to_string())));
+        assert_eq!(cg["ok"], json!(true), "{cg}");
+        let code = cg["code"].as_str().unwrap();
+        assert!(code.contains("try await ASC.shared.post(\"/v1/bundleIds\", body: body)"), "{code}");
+        assert!(cg["helper"].as_str().unwrap().contains("public final class ASCClient"));
+        assert_eq!(cg["helperName"], "ASCClient.swift");
+
+        let recipe = take(asc_codegen(to_c(json!({ "lang": "typescript", "id": "find-latest-build", "args": { "app_id": "1600000001" } }).to_string())));
+        assert!(recipe["code"].as_str().unwrap().contains("1600000001"), "{recipe}");
+        assert_eq!(take(asc_codegen(to_c(json!({ "lang": "cobol", "id": "x" }).to_string())))["ok"], json!(false));
+
+        let sug = take(asc_suggest(to_c(json!({ "id": "1600000001" }).to_string())));
+        assert_eq!(sug["ok"], json!(true), "{sug}");
+        assert_eq!(sug["state"]["appName"], "Rocket Notes");
+        let ids: Vec<&str> = sug["suggestions"].as_array().unwrap().iter().map(|s| s["recipeId"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["find-latest-build", "replace-build-on-version", "update-store-listing", "create-iap"]);
+
+        let apps = take(asc_list_apps());
+        assert_eq!(apps["apps"].as_array().unwrap().len(), 2);
+        assert_eq!(apps["apps"][0]["name"], "Rocket Notes");
+        assert_eq!(take(asc_set_demo(to_c(json!({ "enabled": false }).to_string())))["demo"], json!(false));
     }
 
     #[test]

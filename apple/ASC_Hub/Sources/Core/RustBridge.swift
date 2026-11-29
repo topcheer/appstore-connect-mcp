@@ -76,6 +76,13 @@ enum Rust {
         withInput(["id": id, "arguments": arguments]) { decode(asc_call_operation($0)) }
     }
 
+    // MARK: code generation / suggestions / apps
+    static func codegen(lang: String, id: String, args: [String: String] = [:], ids: [String: String] = [:], helper: Bool = false) -> JSON {
+        withInput(["lang": lang, "id": id, "args": args, "ids": ids, "helper": helper]) { decode(asc_codegen($0)) }
+    }
+    static func suggest(appId: String) -> JSON { withInput(["id": appId]) { decode(asc_suggest($0)) } }
+    static func listApps() -> JSON { decode(asc_list_apps()) }
+
     // MARK: decoding helpers
     static func decode<T: Decodable>(_ type: T.Type, from json: Any) -> T? {
         guard let data = try? JSONSerialization.data(withJSONObject: json) else { return nil }

@@ -180,8 +180,11 @@ impl MobileState {
     pub fn set_state_path(self: &Arc<Self>, path: Option<PathBuf>) {
         if let Some(p) = &path
             && let Ok(text) = std::fs::read_to_string(p)
-            && let Ok(file) = serde_json::from_str::<TrustedFile>(&text)
+            && let Ok(mut file) = serde_json::from_str::<TrustedFile>(&text)
         {
+            // Collapse duplicates written by older builds (same name + platform).
+            let mut seen = std::collections::HashSet::new();
+            file.devices.retain(|d| seen.insert((d.name.clone(), d.platform.clone())));
             *self.trusted.lock().unwrap_or_else(|e| e.into_inner()) = file.devices;
         }
         *self.state_path.lock().unwrap_or_else(|e| e.into_inner()) = path;
