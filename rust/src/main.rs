@@ -18,14 +18,7 @@
 //!   MCP_HOST                       HTTP host (default: 0.0.0.0)
 //!   MCP_VERBOSE                    Set to '1' for verbose logging
 
-mod auth;
-mod client;
-mod data;
-mod http;
-mod knowledge;
-mod mcp;
-mod tools;
-mod types;
+use appstore_connect_mcp::{auth, http, mcp, types};
 
 use clap::Parser;
 use types::{Credentials, ServerConfig, Transport};

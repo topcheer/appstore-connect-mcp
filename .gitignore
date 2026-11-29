@@ -20,3 +20,9 @@ secrets/
 *.key
 *.pem
 reports/
+
+# iOS app build artifacts (built by rust/build-ios.sh / xcodebuild)
+apple/**/Frameworks/*.xcframework/
+apple/**/*.xcuserdata/
+apple/**/DerivedData/
+apple/**/.build/
