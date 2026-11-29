@@ -1,33 +1,35 @@
 ---
 name: create-iap
-description: "Use when the user wants to create, add, set up, localize, price, or submit an in-app purchase / consumable / non-consumable / non-renewing subscription (IAP v2)."
+description: "Use when the user wants to create, add, set up, localize (multi-language), price, or submit an in-app purchase / consumable / non-consumable / non-renewing subscription (IAP v2)."
 license: "MIT"
 compatibility: "Requires the appstore-connect-mcp MCP server (search_apis, get_tool_details, call_api)."
 metadata:
   source: "appstore-connect-mcp"
 ---
-# Create, localize, price, and submit an in-app purchase (IAP v2)
+# Create an in-app purchase (IAP v2) with multi-language metadata up to READY_TO_SUBMIT
 
 Every operation below is called through the MCP tool `call_api` with `name` = the operation name. Call `get_tool_details(name)` before the first POST/PATCH of each operation. Responses are JSON:API: ids come from `data.id` / `data[].id`.
 
 ## Inputs
 
-- `app_id` (required): App resource id the IAP belongs to.
-- `iap_id` (optional): Existing inAppPurchases (v2) resource id when localizing/pricing/submitting an existing product; omit to create a new one.
+- `app_id` (required): App resource id.
+- `iap_type` (optional): CONSUMABLE | NON_CONSUMABLE | NON_RENEWING_SUBSCRIPTION.
+- `locales` (optional): Comma-separated locale codes for descriptions, e.g. en-US,zh-Hans,ja.
 
 ## Steps
 
-1. Create (skip if iap_id is known): `inAppPurchasesV2_createInstance` (POST /v2/inAppPurchases) with `_body` = { data: { type: 'inAppPurchases', attributes: { name, productId, inAppPurchaseType: 'CONSUMABLE' | 'NON_CONSUMABLE' | 'NON_RENEWING_SUBSCRIPTION', familySharable: false, reviewNote }, relationships: { app: { data: { type: 'apps', id: '<app_id>' } } } } }. Record `iapId` = data.id. productId is immutable.
-2. Inspect: `inAppPurchasesV2_getInstance` (path id=<iap_id>); localizations via `inAppPurchasesV2_inAppPurchaseLocalizations_getToManyRelated`; state is in attributes.state (MISSING_METADATA until steps 3-4 are done).
-3. Localization: `inAppPurchaseLocalizations_createInstance` with `_body` = { data: { type: 'inAppPurchaseLocalizations', attributes: { name, locale, description }, relationships: { inAppPurchaseV2: { data: { type: 'inAppPurchases', id: iapId } } } } }. One per locale; update with `inAppPurchaseLocalizations_updateInstance`.
-4. Price point: `inAppPurchasesV2_pricePoints_getToManyRelated` with path id=<iap_id> and `filter[territory]`=USA (territory ids are ISO codes from `territories_getCollection`); pick customerPrice, record `inAppPurchasePriceId`.
-5. Price: `inAppPurchasePriceSchedules_createInstance` with relationships { inAppPurchase: { data: { type: 'inAppPurchases', id: iapId } }, baseTerritory: { data: { type: 'territories', id: 'USA' } }, manualPrices: { data: [{ type: 'inAppPurchasePrices', id: inAppPurchasePriceId }] } }. Note this endpoint uses `inAppPurchase` (not `inAppPurchaseV2`).
-6. Optional review image: `inAppPurchaseImages_createInstance` (attributes fileName, fileSize, relationships.inAppPurchaseV2), upload bytes, then `inAppPurchaseImages_updateInstance` with uploaded=true.
-7. Submit: `inAppPurchaseSubmissions_createInstance` with relationships.inAppPurchaseV2 = iapId. Then re-read `inAppPurchasesV2_getInstance` and watch attributes.state until APPROVED (or REJECTED - inspect the submission items).
+1. Create: `inAppPurchasesV2_createInstance` (POST /v2/inAppPurchases) with attributes { name, productId, inAppPurchaseType, familySharable: false, reviewNote }, relationships.app. Record iapId = data.id. productId and type are immutable. List existing ones with `apps_inAppPurchasesV2_getToManyRelated` (path /v1/apps/{id}/inAppPurchasesV2 - singular V2; apps/{id}/inAppPurchaseV2s does not exist live).
+2. Descriptions: one `inAppPurchaseLocalizations_createInstance` per locale (attributes { locale, name, description }, relationships.inAppPurchaseV2) - live-verified for en-US/zh-Hans/ja.
+3. Price point: `inAppPurchasesV2_pricePoints_getToManyRelated` (path id=iapId, `filter[territory]`).
+4. Price schedule - live-verified shape is a JSON:API COMPOUND create: `inAppPurchasePriceSchedules_createInstance` with relationships { inAppPurchase (not inAppPurchaseV2), baseTerritory, manualPrices: { data: [{ type: 'inAppPurchasePrices', id: '${p1}' }] } } PLUS a top-level `included`: [{ type: 'inAppPurchasePrices', id: '${p1}', relationships: { inAppPurchasePricePoint: { data: { type: 'inAppPurchasePricePoints', id: pricePointId } } } }]. Local ids MUST use the literal ${name} format (409 INCLUDED.INVALID_ID otherwise); relationships inside manualPrices items are rejected (422); the plain price-point id is rejected (409 RELATIONSHIP.REQUIRED inAppPurchasePricePoint).
+5. Availability: `inAppPurchaseAvailabilities_createInstance` (attributes { availableInNewTerritories }, relationships { inAppPurchase, availableTerritories }).
+6. Review screenshot (REQUIRED, distinct from the promotional image): `inAppPurchaseAppStoreReviewScreenshots_createInstance` (attributes { fileName, fileSize }, relationships.inAppPurchaseV2) -> upload -> `inAppPurchaseAppStoreReviewScreenshots_updateInstance` { uploaded: true, sourceFileChecksum: MD5 }. Live: 640x920 px required (1x1 -> IMAGE_INCORRECT_DIMENSIONS). Promotional image is `inAppPurchaseImages_createInstance` with relationship inAppPurchase (not V2).
+7. The app needs a privacy policy URL: `appInfoLocalizations_updateInstance` attributes.privacyPolicyUrl for every appInfoLocalization - live: IAP submission fails with associatedErrors on appInfoLocalizations ('Privacy Policy URL is missing') otherwise.
+8. Read `inAppPurchasesV2_getInstance` until attributes.state is READY_TO_SUBMIT.
+9. Submit: `inAppPurchaseSubmissions_createInstance` (relationships.inAppPurchaseV2). Live: the FIRST IAP of each type (consumable, non-consumable, ...) cannot be submitted standalone - 409 FIRST_CONSUMABLE_MUST_BE_SUBMITTED_ON_VERSION / FIRST_NON_CONSUMABLE_MUST_BE_SUBMITTED_ON_VERSION; it goes with the app version submission, so READY_TO_SUBMIT is the terminal state for first-of-type products. inAppPurchaseSubmissions has no collection GET (403).
 
 ## Pitfalls
 
-- Relationship names differ per endpoint: create/get/localize/submit use `inAppPurchases` / `inAppPurchaseV2`; the price schedule uses `inAppPurchase` and its manualPrices are `inAppPurchasePrices` (ids from pricePoints). Copy them exactly from get_tool_details.
-- productId and inAppPurchaseType are immutable after creation.
-- A review screenshot per localization is required before the first submission for some IAP types.
-- Only one submission can be in flight at a time. Live-verified: inAppPurchaseSubmissions_createInstance answers 409 'InAppPurchase has no pending version for submission' until a localization AND a price schedule exist; the first review also needs a review image per localization.
+- Checklist before READY_TO_SUBMIT: >=1 localization, a price schedule, availability, a 640x920 review screenshot with delivery COMPLETE, app privacyPolicyUrl set.
+- meta.associatedErrors in a 409 names the exact resources and fields to fix - always print it.
+- Offer codes / win-back offers attach to an existing subscription or IAP; see create-offer-codes.

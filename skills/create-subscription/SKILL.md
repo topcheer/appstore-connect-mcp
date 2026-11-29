@@ -1,32 +1,34 @@
 ---
 name: create-subscription
-description: "Use when the user wants to create, add, or set up an auto-renewable subscription, subscription group, subscription price, introductory offer, or submit a subscription for review."
+description: "Use when the user wants to create, add, set up, localize (multi-language), price, or submit an auto-renewable subscription or subscription group."
 license: "MIT"
 compatibility: "Requires the appstore-connect-mcp MCP server (search_apis, get_tool_details, call_api)."
 metadata:
   source: "appstore-connect-mcp"
 ---
-# Create an auto-renewable subscription with pricing and submit it
+# Create an auto-renewable subscription with multi-language metadata up to READY_TO_SUBMIT
 
 Every operation below is called through the MCP tool `call_api` with `name` = the operation name. Call `get_tool_details(name)` before the first POST/PATCH of each operation. Responses are JSON:API: ids come from `data.id` / `data[].id`.
 
 ## Inputs
 
 - `app_id` (required): App resource id.
+- `locales` (optional): Comma-separated locale codes for descriptions, e.g. en-US,zh-Hans,ja.
 
 ## Steps
 
-1. Group: `apps_subscriptionGroups_getToManyRelated` with path id=<app_id> (filter[name] if you know the reference name); create if missing with `subscriptionGroups_createInstance` (_body attributes { referenceName }, relationships.app). Record `groupId`.
-2. Subscription: `subscriptions_createInstance` with `_body` = { data: { type: 'subscriptions', attributes: { name, productId, subscriptionPeriod: 'ONE_MONTH' | 'ONE_WEEK' | 'ONE_YEAR' | ..., familySharable: false, groupLevel: 1 }, relationships: { group: { data: { type: 'subscriptionGroups', id: groupId } } } } }. Record `subscriptionId`. productId is immutable.
-3. Localization: `subscriptionLocalizations_createInstance` with attributes { name, locale, description } and relationships.subscription. One per locale.
-4. Price point: `subscriptions_pricePoints_getToManyRelated` with path id=subscriptionId and `filter[territory]`=<territory the app is available in>. Live-verified: a territory outside the app's availability answers 409 UNSUPPORTED_TERRITORY ('not supported for your subscription and planType') - check appAvailabilities first. Pick customerPrice, record `pricePointId`. ids are opaque base64 strings.
-5. Price: `subscriptionPrices_createInstance` with `_body` = { data: { type: 'subscriptionPrices', attributes: { startDate: null, preserveCurrentPrice: false }, relationships: { subscription: {...}, territory: { data: { type: 'territories', id: 'USA' } }, subscriptionPricePoint: { data: { type: 'subscriptionPricePoints', id: pricePointId } } } } }.
-6. Review screenshot (required for first submission): `subscriptionAppStoreReviewScreenshots_createInstance` with attributes { fileName, fileSize } and relationships.subscription; upload bytes, then `subscriptionAppStoreReviewScreenshots_updateInstance` with uploaded=true.
-7. Submit: `subscriptionSubmissions_createInstance` with relationships.subscription. Then poll `subscriptions_getInstance` (path id=subscriptionId) and read attributes.state until APPROVED (or REJECTED - inspect the submission items).
-8. Optional introductory offer: `subscriptionIntroductoryOffers_createInstance` (relationships subscription + territory + subscriptionPricePoint, attributes duration, numberOfPeriods, offerMode).
+1. Group: `apps_subscriptionGroups_getToManyRelated` (path id=<app_id>); create if missing with `subscriptionGroups_createInstance` (attributes { referenceName }, relationships.app). Then one `subscriptionGroupLocalizations_createInstance` per locale (attributes { locale, name, customAppName? }, relationships.subscriptionGroup) - live-verified for en-US/zh-Hans/ja.
+2. Subscription: `subscriptions_createInstance` with attributes { name, productId, subscriptionPeriod: 'ONE_MONTH' | ..., familySharable: false, groupLevel: 1, reviewNote }, relationships.group. productId is immutable. state starts MISSING_METADATA.
+3. Descriptions: one `subscriptionLocalizations_createInstance` per locale (attributes { locale, name, description }, relationships.subscription) - live-verified for en-US/zh-Hans/ja, each becomes PREPARE_FOR_SUBMISSION.
+4. Price point: `subscriptions_pricePoints_getToManyRelated` (path id=subscriptionId, `filter[territory]`=<territory>). ids are opaque base64. If every territory answers 409 UNSUPPORTED_TERRITORY right after creation, wait a few seconds and retry without preserveCurrentPrice (live: it succeeded on retry).
+5. Price: `subscriptionPrices_createInstance` with relationships { subscription, territory, subscriptionPricePoint } - do NOT rely on preserveCurrentPrice/startDate. If the subscription's availability covers all territories (availableInNewTerritories=true or no availability record yet) Apple requires a price for EVERY territory (409 MISSING_PRICING_DATA lists them): read `subscriptionPricePoints_equalizations_getToManyRelated` with include=territory (the territory relationship is only present with include) and create one subscriptionPrices per equalized point - live: 174 calls, ~2 min.
+6. Availability (optional): `subscriptionAvailabilities_createInstance` with attributes { availableInNewTerritories } and relationships { subscription, availableTerritories }. Live: the relationship cannot be replaced later (availableTerritories REPLACE -> 403) and there is no update operation - decide the territory list up front, or skip it and price everywhere.
+7. Review screenshot (REQUIRED): `subscriptionAppStoreReviewScreenshots_createInstance` (attributes { fileName, fileSize }, relationships.subscription) -> PUT the bytes to uploadOperations -> `subscriptionAppStoreReviewScreenshots_updateInstance` with { uploaded: true, sourceFileChecksum: MD5 }. Live: the asset must be 640x920 px - 1x1 and 1024x1024 both end in assetDeliveryState FAILED with IMAGE_INCORRECT_DIMENSIONS, polling getInstance shows the error after ~30 s.
+8. Read `subscriptions_getInstance` until attributes.state is READY_TO_SUBMIT (a few seconds after the screenshot reaches COMPLETE).
+9. Submit: `subscriptionSubmissions_createInstance` (relationships.subscription) then `subscriptionGroupSubmissions_createInstance` (relationships.subscriptionGroup). Live: the FIRST subscription of an app cannot be submitted standalone - 409 FIRST_SUBSCRIPTION_MUST_BE_SUBMITTED_ON_VERSION; it is submitted together with the app version (reviewSubmissions), so READY_TO_SUBMIT is the terminal state for a first subscription. A group can only be submitted once one of its subscriptions was accepted.
 
 ## Pitfalls
 
-- The subscription must be in state MISSING_METADATA until localization, price and screenshot exist; only then submit. Live-verified: submitting without pricing answers 409 IAP_SUBMISSION_NOT_ALLOWED_MISSING_PRICING_DATA; subscriptionGroupSubmissions needs a pending group version (409 'has no pending version for submission').
-- Only one submission can be in flight at a time; a rejected submission needs the items fixed and a new submission.
-- productId and subscriptionPeriod cannot be changed after creation.
+- Checklist Apple enforces before READY_TO_SUBMIT (each missing item is reported in meta.associatedErrors of the submission attempt): >=1 localization, a price for every available territory, a 640x920 review screenshot.
+- The subscription price territory must be in the app's availability; a freshly created app has NO appAvailabilitiesV2 record (apps/{id}/appAvailabilityV2 -> 404 live) which behaves as 'available everywhere' for pricing.
+- Collection GET on /v1/subscriptions is forbidden (403) although in the spec - list via subscriptionGroups_subscriptions_getToManyRelated.
