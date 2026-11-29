@@ -262,10 +262,12 @@ async fn call_api_inner(
         status: 0,
         message: e.to_string(),
     })?;
-    let mut response = send_with_retry(&mut attempt, &token).await.map_err(|e| ApiError {
-        status: 0,
-        message: format!("request failed: {}", describe(&e)),
-    })?;
+    let mut response = send_with_retry(&mut attempt, &token)
+        .await
+        .map_err(|e| ApiError {
+            status: 0,
+            message: format!("request failed: {}", describe(&e)),
+        })?;
 
     // Self-healing: a cached token can be rejected by Apple (clock skew,
     // server-side revocation between calls). Force-sign a fresh JWT and
@@ -275,10 +277,12 @@ async fn call_api_inner(
             status: 0,
             message: e.to_string(),
         })?;
-        response = send_with_retry(&mut attempt, &fresh).await.map_err(|e| ApiError {
-            status: 0,
-            message: format!("request failed: {}", describe(&e)),
-        })?;
+        response = send_with_retry(&mut attempt, &fresh)
+            .await
+            .map_err(|e| ApiError {
+                status: 0,
+                message: format!("request failed: {}", describe(&e)),
+            })?;
     }
 
     let status = response.status().as_u16();
@@ -299,8 +303,15 @@ async fn call_api_inner(
     if !(200..300).contains(&status) {
         let detail: Value =
             serde_json::from_str(&response_text).unwrap_or(Value::String(response_text.clone()));
-        if let Some(first) = detail.get("errors").and_then(Value::as_array).and_then(|a| a.first()) {
-            trace.apple_error_code = first.get("code").and_then(Value::as_str).map(str::to_string);
+        if let Some(first) = detail
+            .get("errors")
+            .and_then(Value::as_array)
+            .and_then(|a| a.first())
+        {
+            trace.apple_error_code = first
+                .get("code")
+                .and_then(Value::as_str)
+                .map(str::to_string);
             trace.apple_error_detail = first
                 .get("detail")
                 .and_then(Value::as_str)

@@ -69,7 +69,10 @@ pub async fn inspect(mcp: &Arc<Mcp>, app_id: &str) -> Result<AppState, String> {
         )
         .await
         .unwrap_or(Value::Null);
-    let builds: Vec<&Value> = builds["data"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+    let builds: Vec<&Value> = builds["data"]
+        .as_array()
+        .map(|a| a.iter().collect())
+        .unwrap_or_default();
     let latest_build = builds.first().and_then(|b| {
         Some(BuildState {
             version: s(&b["attributes"]["version"])?,
@@ -94,7 +97,12 @@ pub async fn inspect(mcp: &Arc<Mcp>, app_id: &str) -> Result<AppState, String> {
             a.iter().find(|v| {
                 matches!(
                     s(&v["attributes"]["appVersionState"]).as_deref(),
-                    Some("PREPARE_FOR_SUBMISSION") | Some("DEVELOPER_REJECTED") | Some("REJECTED") | Some("METADATA_REJECTED") | Some("WAITING_FOR_REVIEW") | Some("INVALID_BINARY")
+                    Some("PREPARE_FOR_SUBMISSION")
+                        | Some("DEVELOPER_REJECTED")
+                        | Some("REJECTED")
+                        | Some("METADATA_REJECTED")
+                        | Some("WAITING_FOR_REVIEW")
+                        | Some("INVALID_BINARY")
                 )
             })
         })
@@ -108,7 +116,10 @@ pub async fn inspect(mcp: &Arc<Mcp>, app_id: &str) -> Result<AppState, String> {
         });
 
     let iaps = mcp
-        .query_operation("apps_inAppPurchasesV2_getToManyRelated", serde_json::json!({ "id": app_id, "limit": 100 }))
+        .query_operation(
+            "apps_inAppPurchasesV2_getToManyRelated",
+            serde_json::json!({ "id": app_id, "limit": 100 }),
+        )
         .await
         .unwrap_or(Value::Null);
     let iaps_missing_metadata = iaps["data"]
@@ -123,10 +134,16 @@ pub async fn inspect(mcp: &Arc<Mcp>, app_id: &str) -> Result<AppState, String> {
 
     // Privacy policy lives on the appInfo localization: app → appInfos → localizations.
     let app_infos = mcp
-        .query_operation("apps_appInfos_getToManyRelated", serde_json::json!({ "id": app_id, "limit": 1 }))
+        .query_operation(
+            "apps_appInfos_getToManyRelated",
+            serde_json::json!({ "id": app_id, "limit": 1 }),
+        )
         .await
         .unwrap_or(Value::Null);
-    let app_info_id = app_infos["data"].as_array().and_then(|a| a.first()).and_then(|i| s(&i["id"]));
+    let app_info_id = app_infos["data"]
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(|i| s(&i["id"]));
     let privacy_policy_missing = match app_info_id {
         Some(info_id) => {
             let listing = mcp
@@ -138,20 +155,30 @@ pub async fn inspect(mcp: &Arc<Mcp>, app_id: &str) -> Result<AppState, String> {
                 .unwrap_or(Value::Null);
             listing["data"]
                 .as_array()
-                .map(|a| !a.is_empty() && a.iter().all(|l| l["attributes"]["privacyPolicyUrl"].is_null()))
+                .map(|a| {
+                    !a.is_empty()
+                        && a.iter()
+                            .all(|l| l["attributes"]["privacyPolicyUrl"].is_null())
+                })
                 .unwrap_or(false)
         }
         None => false,
     };
 
     let groups = mcp
-        .query_operation("apps_betaGroups_getToManyRelated", serde_json::json!({ "id": app_id, "limit": 1 }))
+        .query_operation(
+            "apps_betaGroups_getToManyRelated",
+            serde_json::json!({ "id": app_id, "limit": 1 }),
+        )
         .await
         .unwrap_or(Value::Null);
     let beta_groups = groups["data"].as_array().map(|a| a.len()).unwrap_or(0);
 
     let submissions = mcp
-        .query_operation("apps_reviewSubmissions_getToManyRelated", serde_json::json!({ "id": app_id, "limit": 1, "sort": "-submittedDate" }))
+        .query_operation(
+            "apps_reviewSubmissions_getToManyRelated",
+            serde_json::json!({ "id": app_id, "limit": 1, "sort": "-submittedDate" }),
+        )
         .await
         .unwrap_or(Value::Null);
     let review_submission_state = submissions["data"]
@@ -239,7 +266,15 @@ pub fn rules(state: &AppState) -> Vec<Suggestion> {
     if !state.iaps_missing_metadata.is_empty() {
         out.push(Suggestion {
             recipe_id: "create-iap".into(),
-            title: format!("{} IAP{} missing metadata", state.iaps_missing_metadata.len(), if state.iaps_missing_metadata.len() == 1 { "" } else { "s" }),
+            title: format!(
+                "{} IAP{} missing metadata",
+                state.iaps_missing_metadata.len(),
+                if state.iaps_missing_metadata.len() == 1 {
+                    ""
+                } else {
+                    "s"
+                }
+            ),
             reason: format!(
                 "{} cannot be submitted with the version until its metadata is complete.",
                 state.iaps_missing_metadata.join(", ")
@@ -292,35 +327,73 @@ mod tests {
     async fn demo_app_yields_the_expected_suggestions_in_order() {
         let (state, list) = suggest(&mcp(), "1600000001").await.unwrap();
         assert_eq!(state.app_name, "Rocket Notes");
-        assert_eq!(state.latest_build.as_ref().unwrap().processing_state, "PROCESSING");
+        assert_eq!(
+            state.latest_build.as_ref().unwrap().processing_state,
+            "PROCESSING"
+        );
         assert_eq!(state.draft_version.as_ref().unwrap().version_string, "1.3");
-        assert!(state.privacy_policy_missing, "privacy policy read via appInfo");
+        assert!(
+            state.privacy_policy_missing,
+            "privacy policy read via appInfo"
+        );
         let ids: Vec<&str> = list.iter().map(|s| s.recipe_id.as_str()).collect();
-        assert_eq!(ids, ["find-latest-build", "replace-build-on-version", "update-store-listing", "create-iap"]);
-        assert!(list[1].reason.contains("1230"), "names the VALID build: {}", list[1].reason);
+        assert_eq!(
+            ids,
+            [
+                "find-latest-build",
+                "replace-build-on-version",
+                "update-store-listing",
+                "create-iap"
+            ]
+        );
+        assert!(
+            list[1].reason.contains("1230"),
+            "names the VALID build: {}",
+            list[1].reason
+        );
         assert!(list[2].reason.contains("privacy policy"));
     }
 
     /// Against the real API when ASC_LIVE=1 + env creds are present.
     #[tokio::test]
     async fn live_inspect_against_apple_when_configured() {
-        let Ok(p8_path) = std::env::var("APP_STORE_CONNECT_P8_FILE") else { return };
-        if std::env::var("ASC_LIVE").as_deref() != Ok("1") { return }
+        let Ok(p8_path) = std::env::var("APP_STORE_CONNECT_P8_FILE") else {
+            return;
+        };
+        if std::env::var("ASC_LIVE").as_deref() != Ok("1") {
+            return;
+        }
         let issuer = std::env::var("APP_STORE_CONNECT_ISSUER_ID").unwrap();
         let key_id = std::env::var("APP_STORE_CONNECT_KEY_ID").unwrap();
         let p8 = std::fs::read_to_string(p8_path).unwrap();
         let mcp = Arc::new(Mcp::new(
-            crate::types::Credentials { issuer_id: issuer, key_id, private_key: crate::auth::parse_private_key(&p8) },
+            crate::types::Credentials {
+                issuer_id: issuer,
+                key_id,
+                private_key: crate::auth::parse_private_key(&p8),
+            },
             false,
         ));
-        let apps = mcp.query_operation("apps_getCollection", serde_json::json!({ "limit": 200, "fields[apps]": "name,bundleId" })).await.unwrap();
+        let apps = mcp
+            .query_operation(
+                "apps_getCollection",
+                serde_json::json!({ "limit": 200, "fields[apps]": "name,bundleId" }),
+            )
+            .await
+            .unwrap();
         let n = apps["data"].as_array().map(|a| a.len()).unwrap_or(0);
         eprintln!("LIVE apps={n}");
         assert!(n > 0, "{apps}");
         let first = apps["data"][0]["id"].as_str().unwrap().to_string();
         let (state, list) = suggest(&mcp, &first).await.unwrap();
-        eprintln!("LIVE state={}", serde_json::to_string_pretty(&state).unwrap());
-        eprintln!("LIVE suggestions={}", serde_json::to_string_pretty(&list).unwrap());
+        eprintln!(
+            "LIVE state={}",
+            serde_json::to_string_pretty(&state).unwrap()
+        );
+        eprintln!(
+            "LIVE suggestions={}",
+            serde_json::to_string_pretty(&list).unwrap()
+        );
     }
 
     #[test]

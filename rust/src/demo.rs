@@ -5,7 +5,7 @@
 //! writes return synthetic JSON:API success responses so multi-step recipes
 //! can be rehearsed. Used for App Review, screenshots and the in-app trial.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -89,9 +89,15 @@ pub fn synthetic_write(method: &str, path_template: &str, body: Option<&Value>) 
         _ => 200,
     };
     if method == "DELETE" {
-        return (status, json!({ "status": 200, "message": "Success (no content)", "demo": true }));
+        return (
+            status,
+            json!({ "status": 200, "message": "Success (no content)", "demo": true }),
+        );
     }
-    (status, json!({ "data": Value::Object(data_obj), "links": { "self": "demo" } }))
+    (
+        status,
+        json!({ "data": Value::Object(data_obj), "links": { "self": "demo" } }),
+    )
 }
 
 fn infer_type_from_path(path: &str) -> String {
@@ -105,7 +111,8 @@ mod tests {
 
     #[test]
     fn reads_come_from_fixtures_and_honour_limit() {
-        let (status, body) = lookup("apps_getCollection", &BTreeMap::new(), &BTreeMap::new()).unwrap();
+        let (status, body) =
+            lookup("apps_getCollection", &BTreeMap::new(), &BTreeMap::new()).unwrap();
         assert_eq!(status, 200);
         assert_eq!(body["data"].as_array().unwrap().len(), 2);
         let mut q = BTreeMap::new();

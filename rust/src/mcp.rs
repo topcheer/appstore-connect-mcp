@@ -47,11 +47,7 @@ impl Mcp {
         Self::build(None, false, Some(telemetry))
     }
 
-    fn build(
-        creds: Option<Credentials>,
-        verbose: bool,
-        telemetry: Option<Arc<Telemetry>>,
-    ) -> Self {
+    fn build(creds: Option<Credentials>, verbose: bool, telemetry: Option<Arc<Telemetry>>) -> Self {
         let data = load_tools();
         let knowledge = knowledge::load_knowledge();
         let search = OpSearch::new(&data, &knowledge);
@@ -84,10 +80,7 @@ impl Mcp {
     }
 
     pub fn credentials(&self) -> Option<Credentials> {
-        self.creds
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        self.creds.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn set_demo(&self, on: bool) {
@@ -450,7 +443,14 @@ impl Mcp {
 
         if self.is_demo() {
             return self
-                .demo_call(&tool.method, &tool.name, &tool.path, &path_params, &query_params, body)
+                .demo_call(
+                    &tool.method,
+                    &tool.name,
+                    &tool.path,
+                    &path_params,
+                    &query_params,
+                    body,
+                )
                 .with_request(request);
         }
 
@@ -489,7 +489,10 @@ impl Mcp {
             apple_error_detail: trace.apple_error_detail,
             truncated: false,
             demo: false,
-            message: result.as_ref().err().map(|e| truncate_chars(&e.message, 300)),
+            message: result
+                .as_ref()
+                .err()
+                .map(|e| truncate_chars(&e.message, 300)),
         };
         let text = match result {
             Ok(v) => {
@@ -659,7 +662,10 @@ type SplitParams<'a> = (
     Option<String>,
 );
 
-fn split_params<'a>(tool: &crate::data::ToolDef, op_args: &'a Map<String, Value>) -> SplitParams<'a> {
+fn split_params<'a>(
+    tool: &crate::data::ToolDef,
+    op_args: &'a Map<String, Value>,
+) -> SplitParams<'a> {
     let mut path_params: BTreeMap<String, String> = BTreeMap::new();
     for p in &tool.path_params {
         if let Some(v) = op_args.get(&p.name) {
@@ -675,7 +681,11 @@ fn split_params<'a>(tool: &crate::data::ToolDef, op_args: &'a Map<String, Value>
             query_params.insert(p.name.clone(), v.clone());
         }
     }
-    let body = if tool.has_body { op_args.get("_body") } else { None };
+    let body = if tool.has_body {
+        op_args.get("_body")
+    } else {
+        None
+    };
     let accept = op_args
         .get("_accept")
         .and_then(Value::as_str)

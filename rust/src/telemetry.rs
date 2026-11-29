@@ -252,7 +252,13 @@ pub struct EventBuilder {
 }
 
 impl EventBuilder {
-    pub fn protocol(source: Source, rpc_id: Option<Value>, method: &str, ok: bool, ms: u64) -> Self {
+    pub fn protocol(
+        source: Source,
+        rpc_id: Option<Value>,
+        method: &str,
+        ok: bool,
+        ms: u64,
+    ) -> Self {
         Self {
             seq: 0,
             ts: 0,
@@ -381,7 +387,13 @@ mod tests {
     #[test]
     fn snapshot_counts_only_tool_calls_and_builds_buckets() {
         let t = Telemetry::new();
-        t.record(EventBuilder::protocol(Source::system(), None, "initialize", true, 1));
+        t.record(EventBuilder::protocol(
+            Source::system(),
+            None,
+            "initialize",
+            true,
+            1,
+        ));
         t.record(EventBuilder::tool_call(
             Source::you(),
             None,
@@ -419,6 +431,10 @@ mod tests {
         assert_eq!(stats.api_calls, 2);
         assert_eq!(stats.avg_ms, 200);
         assert_eq!(stats.buckets.iter().sum::<u64>(), 2);
-        assert_eq!(recent.len(), 3, "snapshot includes protocol events for the list");
+        assert_eq!(
+            recent.len(),
+            3,
+            "snapshot includes protocol events for the list"
+        );
     }
 }

@@ -175,7 +175,14 @@ pub extern "C" fn asc_server_start(config_json: *const c_char) -> *mut c_char {
             }
             Err(last_err.unwrap_or_else(|| std::io::Error::other("no port available")))
         })?
-        .map_err(|e| format!("cannot bind {}:{}..{}: {e}", cfg.host, cfg.port, cfg.port + cfg.port_range))?;
+        .map_err(|e| {
+            format!(
+                "cannot bind {}:{}..{}: {e}",
+                cfg.host,
+                cfg.port,
+                cfg.port + cfg.port_range
+            )
+        })?;
         let addr: SocketAddr = listener
             .local_addr()
             .map_err(|e| format!("local addr: {e}"))?;
@@ -228,8 +235,7 @@ fn stop_running() -> Result<(), String> {
             });
         }
         state().on_server_stopped();
-        telemetry()
-            .record(EventBuilder::system("Server stopped"));
+        telemetry().record(EventBuilder::system("Server stopped"));
     }
     Ok(())
 }
@@ -412,8 +418,7 @@ pub extern "C" fn asc_revoke_client(id_json: *const c_char) -> *mut c_char {
     guarded(|| {
         let d: IdOnly = parse(&c_str(id_json))?;
         if state().revoke_device(&d.id) {
-            telemetry()
-                .record(EventBuilder::system("Trusted client revoked"));
+            telemetry().record(EventBuilder::system("Trusted client revoked"));
             ok(json!({}))
         } else {
             Err("unknown client".into())
@@ -504,11 +509,7 @@ pub extern "C" fn asc_search(input_json: *const c_char) -> *mut c_char {
             input.method.as_deref(),
         );
         let total = matches.len();
-        let results: Vec<Value> = matches
-            .iter()
-            .take(input.limit)
-            .map(op_summary)
-            .collect();
+        let results: Vec<Value> = matches.iter().take(input.limit).map(op_summary).collect();
         let related = m.search.related_recipes(&input.query);
         let related: Vec<Value> = related
             .iter()
@@ -542,10 +543,7 @@ pub extern "C" fn asc_get_operation(id_json: *const c_char) -> *mut c_char {
         let mut details = crate::tools::tool_details(tool, &m.data);
         if let Value::Object(o) = &mut details {
             o.insert("recipes".into(), Value::Array(recipes_using(m, &d.id)));
-            o.insert(
-                "example".into(),
-                crate::tools::build_example(tool, &m.data),
-            );
+            o.insert("example".into(), crate::tools::build_example(tool, &m.data));
         }
         ok(details)
     })
@@ -669,7 +667,8 @@ pub extern "C" fn asc_suggest(id_json: *const c_char) -> *mut c_char {
     guarded(|| {
         let d: IdOnly = parse(&c_str(id_json))?;
         let app_id = d.id.clone();
-        let (state, list) = block_on_core(async move { crate::suggest::suggest(mcp(), &app_id).await })??;
+        let (state, list) =
+            block_on_core(async move { crate::suggest::suggest(mcp(), &app_id).await })??;
         let state = serde_json::to_value(state).map_err(|e| e.to_string())?;
         let list = serde_json::to_value(list).map_err(|e| e.to_string())?;
         ok(json!({ "state": state, "suggestions": list }))
@@ -681,7 +680,12 @@ pub extern "C" fn asc_suggest(id_json: *const c_char) -> *mut c_char {
 pub extern "C" fn asc_list_apps() -> *mut c_char {
     guarded(|| {
         let v = block_on_core(async move {
-            mcp().query_operation("apps_getCollection", json!({ "limit": 200, "fields[apps]": "name,bundleId" })).await
+            mcp()
+                .query_operation(
+                    "apps_getCollection",
+                    json!({ "limit": 200, "fields[apps]": "name,bundleId" }),
+                )
+                .await
         })??;
         let apps: Vec<Value> = v["data"]
             .as_array()
@@ -719,9 +723,10 @@ pub extern "C" fn asc_call_operation(input_json: *const c_char) -> *mut c_char {
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": { "name": "call_api", "arguments": { "name": input.id, "arguments": input.arguments } }
         });
-        let response = block_on_core(async move {
-            mcp().handle_message_from(&msg, Some(&Source::you())).await
-        })?;
+        let response =
+            block_on_core(
+                async move { mcp().handle_message_from(&msg, Some(&Source::you())).await },
+            )?;
         let Some(response) = response else {
             return Err("no response".into());
         };
@@ -781,29 +786,67 @@ mod tests {
     #[tokio::test]
     async fn codegen_suggest_and_apps_work_in_demo_mode() {
         let _g = LOCK.lock().await;
-        assert_eq!(take(asc_set_demo(to_c(json!({ "enabled": true }).to_string())))["demo"], json!(true));
+        assert_eq!(
+            take(asc_set_demo(to_c(json!({ "enabled": true }).to_string())))["demo"],
+            json!(true)
+        );
 
-        let cg = take(asc_codegen(to_c(json!({ "lang": "swift", "id": "bundleIds_createInstance", "helper": true }).to_string())));
+        let cg = take(asc_codegen(to_c(
+            json!({ "lang": "swift", "id": "bundleIds_createInstance", "helper": true })
+                .to_string(),
+        )));
         assert_eq!(cg["ok"], json!(true), "{cg}");
         let code = cg["code"].as_str().unwrap();
-        assert!(code.contains("try await ASC.shared.post(\"/v1/bundleIds\", body: body)"), "{code}");
-        assert!(cg["helper"].as_str().unwrap().contains("public final class ASCClient"));
+        assert!(
+            code.contains("try await ASC.shared.post(\"/v1/bundleIds\", body: body)"),
+            "{code}"
+        );
+        assert!(
+            cg["helper"]
+                .as_str()
+                .unwrap()
+                .contains("public final class ASCClient")
+        );
         assert_eq!(cg["helperName"], "ASCClient.swift");
 
         let recipe = take(asc_codegen(to_c(json!({ "lang": "typescript", "id": "find-latest-build", "args": { "app_id": "1600000001" } }).to_string())));
-        assert!(recipe["code"].as_str().unwrap().contains("1600000001"), "{recipe}");
-        assert_eq!(take(asc_codegen(to_c(json!({ "lang": "cobol", "id": "x" }).to_string())))["ok"], json!(false));
+        assert!(
+            recipe["code"].as_str().unwrap().contains("1600000001"),
+            "{recipe}"
+        );
+        assert_eq!(
+            take(asc_codegen(to_c(
+                json!({ "lang": "cobol", "id": "x" }).to_string()
+            )))["ok"],
+            json!(false)
+        );
 
         let sug = take(asc_suggest(to_c(json!({ "id": "1600000001" }).to_string())));
         assert_eq!(sug["ok"], json!(true), "{sug}");
         assert_eq!(sug["state"]["appName"], "Rocket Notes");
-        let ids: Vec<&str> = sug["suggestions"].as_array().unwrap().iter().map(|s| s["recipeId"].as_str().unwrap()).collect();
-        assert_eq!(ids, ["find-latest-build", "replace-build-on-version", "update-store-listing", "create-iap"]);
+        let ids: Vec<&str> = sug["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["recipeId"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                "find-latest-build",
+                "replace-build-on-version",
+                "update-store-listing",
+                "create-iap"
+            ]
+        );
 
         let apps = take(asc_list_apps());
         assert_eq!(apps["apps"].as_array().unwrap().len(), 2);
         assert_eq!(apps["apps"][0]["name"], "Rocket Notes");
-        assert_eq!(take(asc_set_demo(to_c(json!({ "enabled": false }).to_string())))["demo"], json!(false));
+        assert_eq!(
+            take(asc_set_demo(to_c(json!({ "enabled": false }).to_string())))["demo"],
+            json!(false)
+        );
     }
 
     #[test]
@@ -829,7 +872,10 @@ mod tests {
         )));
         assert_eq!(started["ok"], json!(true), "{started}");
         let port = started["port"].as_u64().unwrap();
-        assert!(port > busy as u64 && port <= busy as u64 + 2, "fallback picked {port} for busy {busy}");
+        assert!(
+            port > busy as u64 && port <= busy as u64 + 2,
+            "fallback picked {port} for busy {busy}"
+        );
         drop(blocker);
 
         let st = take(asc_server_state());
@@ -861,13 +907,17 @@ mod tests {
         assert!(search["results"].as_array().unwrap().len() <= 3);
         assert!(search["recipes"].as_array().is_some_and(|r| !r.is_empty()));
 
-        let op = take(asc_get_operation(to_c(json!({ "id": "apps_getCollection" }).to_string())));
+        let op = take(asc_get_operation(to_c(
+            json!({ "id": "apps_getCollection" }).to_string(),
+        )));
         assert_eq!(op["method"], "GET");
         assert_eq!(op["path"], "/v1/apps");
 
         let recipes = take(asc_list_recipes());
         assert!(recipes["recipes"].as_array().unwrap().len() >= 21);
-        let recipe = take(asc_get_recipe(to_c(json!({ "id": "find-latest-build", "args": { "app_id": "123" } }).to_string())));
+        let recipe = take(asc_get_recipe(to_c(
+            json!({ "id": "find-latest-build", "args": { "app_id": "123" } }).to_string(),
+        )));
         assert!(recipe["rendered"].as_str().unwrap().contains("123"));
 
         let stopped = take(asc_server_stop());

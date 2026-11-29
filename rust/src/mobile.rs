@@ -215,11 +215,19 @@ impl MobileState {
     }
 
     fn save_trusted(&self) {
-        let path = self.state_path.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let path = self
+            .state_path
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         let Some(path) = path else { return };
         let file = TrustedFile {
             version: 1,
-            devices: self.trusted.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            devices: self
+                .trusted
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
         };
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -237,12 +245,10 @@ impl MobileState {
     fn device_for_token(&self, token: &str) -> Option<Device> {
         let hash = pairing::token_hash(token.as_bytes());
         let mut g = self.trusted.lock().unwrap_or_else(|e| e.into_inner());
-        g.iter_mut()
-            .find(|d| d.token_hash == hash)
-            .map(|d| {
-                d.last_used_ms = now_ms();
-                d.clone()
-            })
+        g.iter_mut().find(|d| d.token_hash == hash).map(|d| {
+            d.last_used_ms = now_ms();
+            d.clone()
+        })
     }
 
     pub fn revoke_device(&self, id: &str) -> bool {
@@ -284,7 +290,10 @@ impl MobileState {
     }
 
     pub fn set_pairing_mode(&self, mode: &str) {
-        self.config.lock().unwrap_or_else(|e| e.into_inner()).pairing_mode = mode.to_string();
+        self.config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pairing_mode = mode.to_string();
         self.telemetry
             .record(EventBuilder::system(&format!("Pairing set to {mode}")));
     }
@@ -301,7 +310,10 @@ impl MobileState {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .len();
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.approvals
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -372,7 +384,11 @@ impl MobileState {
     // ----- introspection for the app -------------------------------------
 
     pub fn info(&self) -> Value {
-        let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let cfg = self
+            .config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         let clients = self.trusted.lock().unwrap_or_else(|e| e.into_inner()).len();
         let creds_ready = self.mcp.credentials().is_some() || self.mcp.is_demo();
         json!({
@@ -391,7 +407,11 @@ impl MobileState {
     }
 
     pub fn server_state(&self) -> Value {
-        let cfg = self.config.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let cfg = self
+            .config
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         let cred = self
             .cred_status
             .lock()
@@ -440,7 +460,10 @@ impl MobileState {
     }
 
     pub fn take_handoff(&self) -> Option<CredentialsHandoff> {
-        self.handoff.lock().unwrap_or_else(|e| e.into_inner()).take()
+        self.handoff
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
     }
 
     /// Drop sessions idle longer than the configured limit. Returns how many.
@@ -488,11 +511,9 @@ pub async fn verify_credentials(creds: &Credentials) -> Result<u64, String> {
     .await
     {
         Ok(v) => {
-            let total = v["meta"]["paging"]["total"].as_u64().or_else(|| {
-                v["data"]
-                    .as_array()
-                    .map(|a| a.len() as u64)
-            });
+            let total = v["meta"]["paging"]["total"]
+                .as_u64()
+                .or_else(|| v["data"].as_array().map(|a| a.len() as u64));
             Ok(total.unwrap_or(0))
         }
         Err(e) => Err(format!("Apple rejected the key: {}", e.message)),
@@ -538,7 +559,11 @@ async fn pair_start(
     Json(body): Json<Value>,
 ) -> Response {
     let ip = ip_of(&ConnectInfo(addr));
-    let cfg = state.config.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let cfg = state
+        .config
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     if cfg.pairing_mode == "off" {
         return err(StatusCode::FORBIDDEN, "Pairing is disabled on this device");
     }
@@ -604,7 +629,13 @@ async fn pair_start(
         .approvals
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(id.clone(), Approval { info: info.clone(), tx });
+        .insert(
+            id.clone(),
+            Approval {
+                info: info.clone(),
+                tx,
+            },
+        );
 
     let decision = tokio::time::timeout(Duration::from_millis(PAIR_TTL_MS), rx).await;
     // Remove the entry if it is still there (timeout or sender dropped).
@@ -824,10 +855,13 @@ async fn mcp_post(
             .sessions
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(new_sid.clone(), Session {
-                device_id: device.id.clone(),
-                last_active_ms: now_ms(),
-            });
+            .insert(
+                new_sid.clone(),
+                Session {
+                    device_id: device.id.clone(),
+                    last_active_ms: now_ms(),
+                },
+            );
         state.telemetry.record(EventBuilder::system(&format!(
             "{} connected from {ip}",
             device.name
@@ -955,7 +989,9 @@ mod tests {
         )
     }
 
-    async fn spawn(state: Arc<MobileState>) -> (String, tokio::task::JoinHandle<()>, oneshot::Sender<()>) {
+    async fn spawn(
+        state: Arc<MobileState>,
+    ) -> (String, tokio::task::JoinHandle<()>, oneshot::Sender<()>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = oneshot::channel();
@@ -975,7 +1011,14 @@ mod tests {
         let (base, handle, tx) = spawn(st.clone()).await;
         let http = reqwest::Client::new();
 
-        let info: Value = http.get(format!("{base}/v1/info")).send().await.unwrap().json().await.unwrap();
+        let info: Value = http
+            .get(format!("{base}/v1/info"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
         assert_eq!(info["name"], "ASC Hub");
         assert_eq!(info["pairing"], pairing::PROTOCOL);
         assert_eq!(info["clients"], 0);
@@ -1032,7 +1075,13 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(init.status(), 200);
-        let sid = init.headers().get("mcp-session-id").unwrap().to_str().unwrap().to_string();
+        let sid = init
+            .headers()
+            .get("mcp-session-id")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_string();
         let body: Value = init.json().await.unwrap();
         assert_eq!(body["result"]["serverInfo"]["name"], SERVER_NAME);
 
@@ -1093,12 +1142,19 @@ mod tests {
             .expect("tools/call recorded");
         assert_eq!(api_event.source.kind, "client");
         assert_eq!(api_event.source.client.as_deref(), Some("ggcode-test"));
-        assert_eq!(api_event.request.operation_id.as_deref(), Some("apps_getCollection"));
+        assert_eq!(
+            api_event.request.operation_id.as_deref(),
+            Some("apps_getCollection")
+        );
         assert_eq!(api_event.response.status, "success");
         assert!(api_event.response.demo);
-        assert!(events
-            .iter()
-            .any(|e| e.method == "system" && e.response.message.as_deref().is_some_and(|m| m.contains("connected"))));
+        assert!(events.iter().any(|e| {
+            e.method == "system"
+                && e.response
+                    .message
+                    .as_deref()
+                    .is_some_and(|m| m.contains("connected"))
+        }));
 
         let _ = tx.send(());
         handle.await.unwrap();
@@ -1219,13 +1275,22 @@ mod tests {
         // Re-pair from install-a replaces its stale token, keeps install-b.
         upsert_device(&mut list, mk("install-a", "appstore-connect-mcp", "h3"));
         assert_eq!(list.len(), 2);
-        assert!(list.iter().any(|d| d.client_id == "install-a" && d.token_hash == "h3"));
-        assert!(list.iter().any(|d| d.client_id == "install-b" && d.token_hash == "h2"));
+        assert!(
+            list.iter()
+                .any(|d| d.client_id == "install-a" && d.token_hash == "h3")
+        );
+        assert!(
+            list.iter()
+                .any(|d| d.client_id == "install-b" && d.token_hash == "h2")
+        );
         // Older bridges (no id): still dedupe on name + platform.
         upsert_device(&mut list, mk("", "old-bridge", "h4"));
         upsert_device(&mut list, mk("", "old-bridge", "h5"));
         assert_eq!(list.len(), 3);
-        assert!(list.iter().any(|d| d.name == "old-bridge" && d.token_hash == "h5"));
+        assert!(
+            list.iter()
+                .any(|d| d.name == "old-bridge" && d.token_hash == "h5")
+        );
     }
 
     #[test]

@@ -266,40 +266,80 @@ impl OpSearch {
     }
 
     /// Action words in the query should steer toward the matching HTTP method /
-/// operation kind: "latest build" wants builds_getCollection (not
-/// buildUploads_createInstance), "delete tester" wants a DELETE.
-fn action_intent_bonus(query: &str, method: &str, name: &str) -> f32 {
-    let q = norm(query);
-    let q2 = format!(" {q} ");
-    let has = |w: &str| q2.contains(&format!(" {w} "));
-    let is_read = name.contains("getCollection") || name.contains("getInstance") || name.contains("getToMany") || name.contains("getToOne");
-    let is_create = name.contains("createInstance") || name.contains("createToMany");
-    let is_update = name.contains("updateInstance") || name.contains("replaceToMany");
-    let is_delete = name.contains("deleteInstance") || name.contains("deleteToMany");
-    let mut bonus = 0.0;
-    // Read intent.
-    if ["latest", "newest", "list", "find", "get", "show", "status", "check", "read", "view", "which", "what"].iter().any(|w| has(w)) {
-        if is_read && method == "GET" { bonus += 2.0; } else if is_create || is_delete { bonus -= 2.5; }
+    /// operation kind: "latest build" wants builds_getCollection (not
+    /// buildUploads_createInstance), "delete tester" wants a DELETE.
+    fn action_intent_bonus(query: &str, method: &str, name: &str) -> f32 {
+        let q = norm(query);
+        let q2 = format!(" {q} ");
+        let has = |w: &str| q2.contains(&format!(" {w} "));
+        let is_read = name.contains("getCollection")
+            || name.contains("getInstance")
+            || name.contains("getToMany")
+            || name.contains("getToOne");
+        let is_create = name.contains("createInstance") || name.contains("createToMany");
+        let is_update = name.contains("updateInstance") || name.contains("replaceToMany");
+        let is_delete = name.contains("deleteInstance") || name.contains("deleteToMany");
+        let mut bonus = 0.0;
+        // Read intent.
+        if [
+            "latest", "newest", "list", "find", "get", "show", "status", "check", "read", "view",
+            "which", "what",
+        ]
+        .iter()
+        .any(|w| has(w))
+        {
+            if is_read && method == "GET" {
+                bonus += 2.0;
+            } else if is_create || is_delete {
+                bonus -= 2.5;
+            }
+        }
+        // Create intent.
+        if [
+            "create", "add", "new", "make", "register", "upload", "invite",
+        ]
+        .iter()
+        .any(|w| has(w))
+        {
+            if is_create && method == "POST" {
+                bonus += 2.0;
+            } else if is_delete {
+                bonus -= 2.5;
+            }
+        }
+        // Update intent.
+        if [
+            "update", "change", "edit", "set", "replace", "modify", "attach", "swap", "toggle",
+            "enable", "disable",
+        ]
+        .iter()
+        .any(|w| has(w))
+        {
+            if (is_update || is_create) && (method == "PATCH" || method == "POST") {
+                bonus += 2.0;
+            } else if is_delete {
+                bonus -= 2.5;
+            }
+        }
+        // Delete intent.
+        if ["delete", "remove", "revoke", "unregister"]
+            .iter()
+            .any(|w| has(w))
+        {
+            if is_delete && method == "DELETE" {
+                bonus += 2.5;
+            } else if is_create {
+                bonus -= 2.5;
+            }
+        }
+        // "latest X" / "newest X" further prefers listing over a single-instance read.
+        if (has("latest") || has("newest")) && name.contains("getCollection") {
+            bonus += 0.8;
+        }
+        bonus
     }
-    // Create intent.
-    if ["create", "add", "new", "make", "register", "upload", "invite"].iter().any(|w| has(w)) {
-        if is_create && method == "POST" { bonus += 2.0; } else if is_delete { bonus -= 2.5; }
-    }
-    // Update intent.
-    if ["update", "change", "edit", "set", "replace", "modify", "attach", "swap", "toggle", "enable", "disable"].iter().any(|w| has(w)) {
-        if (is_update || is_create) && (method == "PATCH" || method == "POST") { bonus += 2.0; } else if is_delete { bonus -= 2.5; }
-    }
-    // Delete intent.
-    if ["delete", "remove", "revoke", "unregister"].iter().any(|w| has(w)) {
-        if is_delete && method == "DELETE" { bonus += 2.5; } else if is_create { bonus -= 2.5; }
-    }
-    // "latest X" / "newest X" further prefers listing over a single-instance read.
-    if (has("latest") || has("newest")) && name.contains("getCollection") { bonus += 0.8; }
-    bonus
-}
 
-
-/// Operations pinned by an intent phrase whose tokens are all in the query.
+    /// Operations pinned by an intent phrase whose tokens are all in the query.
     fn pinned(&self, query_tokens: &[String]) -> Vec<String> {
         let q: HashSet<&str> = query_tokens.iter().map(String::as_str).collect();
         let mut hits: Vec<(usize, &Vec<String>)> = self
@@ -387,8 +427,18 @@ fn action_intent_bonus(query: &str, method: &str, name: &str) -> f32 {
             }
             total += Self::action_intent_bonus(query, &ix.tool.method, &ix.tool.name);
             // An exact operation id (ignoring case/underscores/spaces) always wins.
-            let flat_q: String = query.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
-            let flat_n: String = ix.tool.name.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+            let flat_q: String = query
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .collect::<String>()
+                .to_ascii_lowercase();
+            let flat_n: String = ix
+                .tool
+                .name
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .collect::<String>()
+                .to_ascii_lowercase();
             if !flat_q.is_empty() && flat_q == flat_n {
                 total += 1_000.0;
             }
@@ -495,17 +545,36 @@ mod tests {
         let k = load_knowledge();
         let d = crate::data::load_tools();
         let ix = OpSearch::new(&d, &k);
-        let top = |q: &str| ix.search(q, None, None).into_iter().take(4).map(|t| t.name).collect::<Vec<_>>();
+        let top = |q: &str| {
+            ix.search(q, None, None)
+                .into_iter()
+                .take(4)
+                .map(|t| t.name)
+                .collect::<Vec<_>>()
+        };
         let latest = top("latest build");
         assert_eq!(latest[0], "builds_getCollection", "{latest:?}");
-        assert!(latest[..4].contains(&"builds_getInstance".to_string()), "{latest:?}");
-        assert!(!latest[..3].iter().any(|n| n.contains("createInstance")), "{latest:?}");
+        assert!(
+            latest[..4].contains(&"builds_getInstance".to_string()),
+            "{latest:?}"
+        );
+        assert!(
+            !latest[..3].iter().any(|n| n.contains("createInstance")),
+            "{latest:?}"
+        );
 
         let create = top("create in app purchase");
-        assert!(create[0].contains("inAppPurchasesV2_createInstance") || create[0].contains("inAppPurchase") && create[0].contains("createInstance"), "{create:?}");
+        assert!(
+            create[0].contains("inAppPurchasesV2_createInstance")
+                || create[0].contains("inAppPurchase") && create[0].contains("createInstance"),
+            "{create:?}"
+        );
 
         let del = top("delete tester");
-        assert!(del[0].contains("delete") || del[0].contains("remove"), "{del:?}");
+        assert!(
+            del[0].contains("delete") || del[0].contains("remove"),
+            "{del:?}"
+        );
 
         let upd = top("update app description");
         assert!(upd[0].contains("updateInstance"), "{upd:?}");
@@ -513,7 +582,10 @@ mod tests {
         // Exact ids always win, however generic their tokens are.
         assert_eq!(top("builds_getInstance")[0], "builds_getInstance");
         assert_eq!(top("builds getInstance")[0], "builds_getInstance");
-        assert_eq!(top("BUILD_UPLOADS_CREATEINSTANCE")[0], "buildUploads_createInstance");
+        assert_eq!(
+            top("BUILD_UPLOADS_CREATEINSTANCE")[0],
+            "buildUploads_createInstance"
+        );
     }
 
     #[test]

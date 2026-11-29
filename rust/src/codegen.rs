@@ -67,10 +67,18 @@ pub struct CodegenOutput {
 
 /// Arguments that make a complete, valid call: every path parameter, every
 /// required query parameter, the Apple-required filters, and the body.
-pub fn call_arguments(tool: &ToolDef, data: &ToolsData, extra_query: &BTreeMap<String, String>) -> Map<String, Value> {
+pub fn call_arguments(
+    tool: &ToolDef,
+    data: &ToolsData,
+    extra_query: &BTreeMap<String, String>,
+) -> Map<String, Value> {
     let mut args = Map::new();
     for p in &tool.path_params {
-        let v = if p.name == "id" { json!("1234567890") } else { json!(format!("<{}>", p.name)) };
+        let v = if p.name == "id" {
+            json!("1234567890")
+        } else {
+            json!(format!("<{}>", p.name))
+        };
         args.insert(p.name.clone(), v);
     }
     for p in &tool.query_params {
@@ -99,7 +107,10 @@ pub fn call_arguments(tool: &ToolDef, data: &ToolsData, extra_query: &BTreeMap<S
         args.insert(k.clone(), json!(v));
     }
     if tool.has_body {
-        args.insert("_body".into(), strip_nulls(&tools::body_example(tool, data)));
+        args.insert(
+            "_body".into(),
+            strip_nulls(&tools::body_example(tool, data)),
+        );
     }
     args
 }
@@ -128,9 +139,7 @@ fn comment(lang: Lang, text: &str) -> String {
         Lang::Python | Lang::Curl => "# ",
         Lang::Swift | Lang::TypeScript => "// ",
     };
-    text.lines()
-        .map(|l| format!("{prefix}{l}\n"))
-        .collect()
+    text.lines().map(|l| format!("{prefix}{l}\n")).collect()
 }
 
 fn swift_string(s: &str) -> String {
@@ -202,7 +211,11 @@ fn swift_literal(v: &Value, indent: usize) -> String {
             let inner: Vec<String> = map
                 .iter()
                 .map(|(k, val)| {
-                    format!("{pad_in}{}: {}", swift_string(k), swift_literal(val, indent + 1))
+                    format!(
+                        "{pad_in}{}: {}",
+                        swift_string(k),
+                        swift_literal(val, indent + 1)
+                    )
                 })
                 .collect();
             format!("[\n{}\n{pad}]", inner.join(",\n"))
@@ -221,7 +234,11 @@ fn query_pairs(args: &Map<String, Value>, tool: &ToolDef) -> Vec<(String, String
         .filter_map(|p| {
             args.get(&p.name).map(|v| {
                 let s = match v {
-                    Value::Array(a) => a.iter().map(|x| x.as_str().unwrap_or_default().to_string()).collect::<Vec<_>>().join(","),
+                    Value::Array(a) => a
+                        .iter()
+                        .map(|x| x.as_str().unwrap_or_default().to_string())
+                        .collect::<Vec<_>>()
+                        .join(","),
                     Value::String(s) => s.clone(),
                     other => other.to_string(),
                 };
@@ -232,7 +249,13 @@ fn query_pairs(args: &Map<String, Value>, tool: &ToolDef) -> Vec<(String, String
 }
 
 fn header(lang: Lang, tool: &ToolDef) -> String {
-    comment(lang, &format!("{} {} — {}\noperation: {}", tool.method, tool.path, tool.summary, tool.name))
+    comment(
+        lang,
+        &format!(
+            "{} {} — {}\noperation: {}",
+            tool.method, tool.path, tool.summary, tool.name
+        ),
+    )
 }
 
 /// Generate the call for one operation.
@@ -254,7 +277,10 @@ pub fn operation(lang: Lang, tool: &ToolDef, data: &ToolsData, opts: &CodegenOpt
             let rendered = tool.path.clone();
             let mut interp = rendered;
             for p in &tool.path_params {
-                interp = interp.replace(&format!("{{{}}}", p.name), &format!("\\({})", swift_var(&p.name)));
+                interp = interp.replace(
+                    &format!("{{{}}}", p.name),
+                    &format!("\\({})", swift_var(&p.name)),
+                );
             }
             if let Some(b) = &body {
                 let _ = writeln!(out, "let body: [String: Any] = {}", swift_literal(b, 0));
@@ -268,18 +294,32 @@ pub fn operation(lang: Lang, tool: &ToolDef, data: &ToolsData, opts: &CodegenOpt
             let q = if queries.is_empty() {
                 String::new()
             } else {
-                let items: Vec<String> = queries.iter().map(|(k, v)| format!("{}: {}", swift_string(k), swift_string(v))).collect();
+                let items: Vec<String> = queries
+                    .iter()
+                    .map(|(k, v)| format!("{}: {}", swift_string(k), swift_string(v)))
+                    .collect();
                 format!(", query: [{}]", items.join(", "))
             };
             let b = if body.is_some() { ", body: body" } else { "" };
-            let _ = writeln!(out, "let (status, json) = try await ASC.shared.{method}(\"{interp}\"{q}{b})");
-            let _ = writeln!(out, "// `json` is the JSON:API document: json?[\"data\"] as? [[String: Any]] …");
+            let _ = writeln!(
+                out,
+                "let (status, json) = try await ASC.shared.{method}(\"{interp}\"{q}{b})"
+            );
+            let _ = writeln!(
+                out,
+                "// `json` is the JSON:API document: json?[\"data\"] as? [[String: Any]] …"
+            );
             let _ = path;
         }
         Lang::TypeScript => {
             for p in &tool.path_params {
                 if let Some(v) = args.get(&p.name) {
-                    let _ = writeln!(out, "const {} = {};", swift_var(&p.name), serde_json::to_string(v).unwrap_or_default());
+                    let _ = writeln!(
+                        out,
+                        "const {} = {};",
+                        swift_var(&p.name),
+                        serde_json::to_string(v).unwrap_or_default()
+                    );
                 }
             }
             let interp = if tool.path_params.is_empty() {
@@ -313,18 +353,34 @@ pub fn operation(lang: Lang, tool: &ToolDef, data: &ToolsData, opts: &CodegenOpt
                 url.push('?');
                 url.push_str(&qs.join("&"));
             }
-            let _ = writeln!(out, "# ASC_JWT: an ES256 JWT signed with your .p8 key (mint one with the Swift or TypeScript helper).");
-            let _ = write!(out, "curl -sS -X {} \"{url}\" \\\n  -H \"Authorization: Bearer $ASC_JWT\" \\\n  -H \"Accept: application/json\"", tool.method);
+            let _ = writeln!(
+                out,
+                "# ASC_JWT: an ES256 JWT signed with your .p8 key (mint one with the Swift or TypeScript helper)."
+            );
+            let _ = write!(
+                out,
+                "curl -sS -X {} \"{url}\" \\\n  -H \"Authorization: Bearer $ASC_JWT\" \\\n  -H \"Accept: application/json\"",
+                tool.method
+            );
             if let Some(b) = &body {
                 let compact = serde_json::to_string(b).unwrap_or_default();
-                let _ = write!(out, " \\\n  -H \"Content-Type: application/json\" \\\n  -d '{}'", compact.replace('\'', "'\\''"));
+                let _ = write!(
+                    out,
+                    " \\\n  -H \"Content-Type: application/json\" \\\n  -d '{}'",
+                    compact.replace('\'', "'\\''")
+                );
             }
             out.push('\n');
         }
         Lang::Python => {
             for p in &tool.path_params {
                 if let Some(v) = args.get(&p.name) {
-                    let _ = writeln!(out, "{} = {}", swift_var(&p.name), serde_json::to_string(v).unwrap_or_default());
+                    let _ = writeln!(
+                        out,
+                        "{} = {}",
+                        swift_var(&p.name),
+                        serde_json::to_string(v).unwrap_or_default()
+                    );
                 }
             }
             let interp = if tool.path_params.is_empty() {
@@ -332,7 +388,10 @@ pub fn operation(lang: Lang, tool: &ToolDef, data: &ToolsData, opts: &CodegenOpt
             } else {
                 let mut s = tool.path.clone();
                 for p in &tool.path_params {
-                    s = s.replace(&format!("{{{}}}", p.name), &format!("{{{}}}", swift_var(&p.name)));
+                    s = s.replace(
+                        &format!("{{{}}}", p.name),
+                        &format!("{{{}}}", swift_var(&p.name)),
+                    );
                 }
                 format!("f\"{s}\"")
             };
@@ -363,18 +422,33 @@ fn python_literal(v: &Value, indent: usize) -> String {
     match v {
         Value::String(s) => serde_json::to_string(s).unwrap_or_default(),
         Value::Number(n) => n.to_string(),
-        Value::Bool(b) => if *b { "True".into() } else { "False".into() },
+        Value::Bool(b) => {
+            if *b {
+                "True".into()
+            } else {
+                "False".into()
+            }
+        }
         Value::Null => "None".into(),
         Value::Array(items) if items.is_empty() => "[]".into(),
         Value::Array(items) => {
-            let inner: Vec<String> = items.iter().map(|it| format!("{pad_in}{},", python_literal(it, indent + 1))).collect();
+            let inner: Vec<String> = items
+                .iter()
+                .map(|it| format!("{pad_in}{},", python_literal(it, indent + 1)))
+                .collect();
             format!("[\n{}\n{pad}]", inner.join("\n"))
         }
         Value::Object(map) if map.is_empty() => "{}".into(),
         Value::Object(map) => {
             let inner: Vec<String> = map
                 .iter()
-                .map(|(k, val)| format!("{pad_in}{}: {},", serde_json::to_string(k).unwrap_or_default(), python_literal(val, indent + 1)))
+                .map(|(k, val)| {
+                    format!(
+                        "{pad_in}{}: {},",
+                        serde_json::to_string(k).unwrap_or_default(),
+                        python_literal(val, indent + 1)
+                    )
+                })
                 .collect();
             format!("{{\n{}\n{pad}}}", inner.join("\n"))
         }
@@ -385,19 +459,42 @@ fn json_pretty(v: &Value, indent: usize) -> String {
     let s = serde_json::to_string_pretty(v).unwrap_or_default();
     s.lines()
         .enumerate()
-        .map(|(i, l)| if i == 0 { l.to_string() } else { format!("{}{}", "    ".repeat(indent), l) })
+        .map(|(i, l)| {
+            if i == 0 {
+                l.to_string()
+            } else {
+                format!("{}{}", "    ".repeat(indent), l)
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
 fn json_object_string(items: &[(String, String)]) -> String {
-    let inner: Vec<String> = items.iter().map(|(k, v)| format!("{}: {}", serde_json::to_string(k).unwrap_or_default(), serde_json::to_string(v).unwrap_or_default())).collect();
+    let inner: Vec<String> = items
+        .iter()
+        .map(|(k, v)| {
+            format!(
+                "{}: {}",
+                serde_json::to_string(k).unwrap_or_default(),
+                serde_json::to_string(v).unwrap_or_default()
+            )
+        })
+        .collect();
     format!("{{ {} }}", inner.join(", "))
 }
 
 fn indent(code: &str, levels: usize) -> String {
     let pad = "    ".repeat(levels);
-    code.lines().map(|l| if l.is_empty() { String::from("\n") } else { format!("{pad}{l}\n") }).collect()
+    code.lines()
+        .map(|l| {
+            if l.is_empty() {
+                String::from("\n")
+            } else {
+                format!("{pad}{l}\n")
+            }
+        })
+        .collect()
 }
 
 /// Steps are written "1. Do …"; drop the leading number when we number them ourselves.
@@ -413,20 +510,46 @@ fn strip_numbering(step: &str) -> &str {
 
 fn urlencode(s: &str) -> String {
     const SET: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
-        .add(b' ').add(b'"').add(b'#').add(b'$').add(b'%').add(b'&').add(b'+').add(b',').add(b'/')
-        .add(b':').add(b';').add(b'<').add(b'=').add(b'>').add(b'?').add(b'@').add(b'[').add(b'\\')
-        .add(b']').add(b'^').add(b'`').add(b'{').add(b'|').add(b'}');
+        .add(b' ')
+        .add(b'"')
+        .add(b'#')
+        .add(b'$')
+        .add(b'%')
+        .add(b'&')
+        .add(b'+')
+        .add(b',')
+        .add(b'/')
+        .add(b':')
+        .add(b';')
+        .add(b'<')
+        .add(b'=')
+        .add(b'>')
+        .add(b'?')
+        .add(b'@')
+        .add(b'[')
+        .add(b'\\')
+        .add(b']')
+        .add(b'^')
+        .add(b'`')
+        .add(b'{')
+        .add(b'|')
+        .add(b'}');
     percent_encoding::utf8_percent_encode(s, SET).to_string()
 }
 
 /// Extract `path key=value` and `query key=value` pairs from a recipe step.
-fn step_bindings(step: &str, args: &BTreeMap<String, String>) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+fn step_bindings(
+    step: &str,
+    args: &BTreeMap<String, String>,
+) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     let mut path = BTreeMap::new();
     let mut query = BTreeMap::new();
     let resolve = |raw: &str| -> String {
         let t = raw.trim_matches(|c| c == '`' || c == ',' || c == '.');
         if let Some(inner) = t.strip_prefix("{{").and_then(|s| s.strip_suffix("}}")) {
-            args.get(inner.trim()).cloned().unwrap_or_else(|| t.to_string())
+            args.get(inner.trim())
+                .cloned()
+                .unwrap_or_else(|| t.to_string())
         } else {
             t.to_string()
         }
@@ -463,7 +586,10 @@ fn step_bindings(step: &str, args: &BTreeMap<String, String>) -> (BTreeMap<Strin
 pub fn recipe(lang: Lang, r: &Recipe, data: &ToolsData, opts: &CodegenOptions) -> String {
     let mut out = comment(lang, &format!("{} — {}\n", r.title, r.description));
     if lang == Lang::Swift {
-        out.push_str(&comment(lang, "Each step is one ASC call; IDs flow from the previous response.\n"));
+        out.push_str(&comment(
+            lang,
+            "Each step is one ASC call; IDs flow from the previous response.\n",
+        ));
     }
     for (i, step) in r.steps.iter().enumerate() {
         let op = data
@@ -471,7 +597,10 @@ pub fn recipe(lang: Lang, r: &Recipe, data: &ToolsData, opts: &CodegenOptions) -
             .iter()
             .find(|t| step.contains(&format!("`{}`", t.name)))
             .cloned();
-        out.push_str(&comment(lang, &format!("Step {}: {}", i + 1, strip_numbering(step).trim())));
+        out.push_str(&comment(
+            lang,
+            &format!("Step {}: {}", i + 1, strip_numbering(step).trim()),
+        ));
         match op {
             Some(tool) => {
                 let mut o = opts.clone();
@@ -511,7 +640,12 @@ pub fn helper(lang: Lang) -> (&'static str, String) {
     }
 }
 
-pub fn generate(lang: Lang, data: &ToolsData, opts: &CodegenOptions, target: Target<'_>) -> CodegenOutput {
+pub fn generate(
+    lang: Lang,
+    data: &ToolsData,
+    opts: &CodegenOptions,
+    target: Target<'_>,
+) -> CodegenOutput {
     let code = match target {
         Target::Operation(tool) => operation(lang, tool, data, opts),
         Target::Recipe(r) => recipe(lang, r, data, opts),
@@ -545,7 +679,10 @@ mod tests {
     }
 
     fn tool<'a>(d: &'a ToolsData, name: &str) -> &'a ToolDef {
-        d.tools.iter().find(|t| t.name == name).expect("tool exists")
+        d.tools
+            .iter()
+            .find(|t| t.name == name)
+            .expect("tool exists")
     }
 
     #[test]
@@ -556,17 +693,29 @@ mod tests {
         assert!(code.starts_with("// POST /v1/bundleIds"), "{code}");
         assert!(code.contains("let body: [String: Any] = ["), "{code}");
         assert!(code.contains("\"type\": \"bundleIds\""), "{code}");
-        assert!(!code.contains("NSNull()"), "nulls stripped from bodies: {code}");
-        assert!(code.contains("try await ASC.shared.post(\"/v1/bundleIds\", body: body)"), "{code}");
+        assert!(
+            !code.contains("NSNull()"),
+            "nulls stripped from bodies: {code}"
+        );
+        assert!(
+            code.contains("try await ASC.shared.post(\"/v1/bundleIds\", body: body)"),
+            "{code}"
+        );
 
         let t = tool(&d, "apps_getInstance");
         let code = operation(Lang::Swift, t, &d, &CodegenOptions::default());
         assert!(code.contains("let id = \"1234567890\""), "{code}");
-        assert!(code.contains("ASC.shared.get(\"/v1/apps/\\(id)\""), "{code}");
+        assert!(
+            code.contains("ASC.shared.get(\"/v1/apps/\\(id)\""),
+            "{code}"
+        );
 
         let t = tool(&d, "apps_appStoreVersions_getToManyRelated");
         let code = operation(Lang::Swift, t, &d, &CodegenOptions::default());
-        assert!(code.contains("query: [\"filter[platform]\": \"IOS\"]"), "{code}");
+        assert!(
+            code.contains("query: [\"filter[platform]\": \"IOS\"]"),
+            "{code}"
+        );
     }
 
     #[test]
@@ -584,8 +733,14 @@ mod tests {
         let d = data();
         let t = tool(&d, "apps_appStoreVersions_getToManyRelated");
         let code = operation(Lang::Curl, t, &d, &CodegenOptions::default());
-        assert!(code.contains("filter%5Bplatform%5D=IOS"), "brackets encoded: {code}");
-        assert!(code.contains("-H \"Authorization: Bearer $ASC_JWT\""), "{code}");
+        assert!(
+            code.contains("filter%5Bplatform%5D=IOS"),
+            "brackets encoded: {code}"
+        );
+        assert!(
+            code.contains("-H \"Authorization: Bearer $ASC_JWT\""),
+            "{code}"
+        );
         let t = tool(&d, "bundleIds_createInstance");
         let code = operation(Lang::Curl, t, &d, &CodegenOptions::default());
         assert!(code.contains("-d '{"), "{code}");
@@ -599,23 +754,41 @@ mod tests {
         assert!(py.contains("status, json = await asc.post"), "{py}");
         assert!(py.contains("body = {"), "{py}");
         let ts = operation(Lang::TypeScript, t, &d, &CodegenOptions::default());
-        assert!(ts.contains("await ASC.post(\"/v1/bundleIds\", body)"), "{ts}");
+        assert!(
+            ts.contains("await ASC.post(\"/v1/bundleIds\", body)"),
+            "{ts}"
+        );
     }
 
     #[test]
     fn recipe_step_bindings_feed_path_and_query() {
         let d = data();
         let k = load_knowledge();
-        let r = k.recipes.iter().find(|r| r.id == "find-latest-build").unwrap();
+        let r = k
+            .recipes
+            .iter()
+            .find(|r| r.id == "find-latest-build")
+            .unwrap();
         let mut opts = CodegenOptions::default();
         opts.args.insert("app_id".into(), "1600000001".into());
         opts.args.insert("version".into(), "1.3".into());
         let (p, q) = step_bindings(&r.steps[0], &opts.args);
         assert!(p.is_empty(), "step 1 has no path bindings: {p:?}");
-        assert_eq!(q.get("filter[app]").map(String::as_str), Some("1600000001"), "{q:?}");
-        assert_eq!(q.get("sort").map(String::as_str), Some("-uploadedDate"), "{q:?}");
+        assert_eq!(
+            q.get("filter[app]").map(String::as_str),
+            Some("1600000001"),
+            "{q:?}"
+        );
+        assert_eq!(
+            q.get("sort").map(String::as_str),
+            Some("-uploadedDate"),
+            "{q:?}"
+        );
         let code = recipe(Lang::Swift, r, &d, &opts);
-        assert!(code.contains("\"filter[app]\": \"1600000001\""), "step query reaches the call:\n{code}");
+        assert!(
+            code.contains("\"filter[app]\": \"1600000001\""),
+            "step query reaches the call:\n{code}"
+        );
         assert!(code.contains("ASC.shared.get(\"/v1/builds\""), "{code}");
         assert!(!code.contains("Step 1: 1."), "no double numbering:\n{code}");
     }
@@ -624,14 +797,24 @@ mod tests {
     fn recipe_code_covers_every_api_step() {
         let d = data();
         let k = load_knowledge();
-        let r = k.recipes.iter().find(|r| r.id == "submit-for-review").unwrap();
+        let r = k
+            .recipes
+            .iter()
+            .find(|r| r.id == "submit-for-review")
+            .unwrap();
         let mut opts = CodegenOptions::default();
         opts.args.insert("app_id".into(), "1600000001".into());
         opts.args.insert("platform".into(), "IOS".into());
         let code = recipe(Lang::Swift, r, &d, &opts);
         assert!(code.contains("Step 1"), "{code}");
-        assert!(code.contains("apps_appStoreVersions_getToManyRelated"), "{code}");
-        assert!(code.contains("\"/v1/apps/\\(id)/appStoreVersions\""), "{code}");
+        assert!(
+            code.contains("apps_appStoreVersions_getToManyRelated"),
+            "{code}"
+        );
+        assert!(
+            code.contains("\"/v1/apps/\\(id)/appStoreVersions\""),
+            "{code}"
+        );
         assert!(code.contains("Known pitfalls"), "{code}");
     }
 
@@ -646,25 +829,44 @@ mod tests {
         if which("swiftc") {
             let mut src = String::from(SWIFT_HELPER);
             src.push_str("\nfunc demo() async throws {\n");
-            for name in ["bundleIds_createInstance", "apps_getInstance", "apps_builds_getToManyRelated", "reviews_responseItems_getToManyRelated"] {
+            for name in [
+                "bundleIds_createInstance",
+                "apps_getInstance",
+                "apps_builds_getToManyRelated",
+                "reviews_responseItems_getToManyRelated",
+            ] {
                 if let Some(t) = d.tools.iter().find(|t| t.name == name) {
                     src.push_str("do {\n");
-                    src.push_str(&indent(&operation(Lang::Swift, t, &d, &CodegenOptions::default()), 1));
+                    src.push_str(&indent(
+                        &operation(Lang::Swift, t, &d, &CodegenOptions::default()),
+                        1,
+                    ));
                     src.push_str("}\n");
                 }
             }
             src.push_str("}\n");
             // A multi-step recipe must compile as-is.
             let k = load_knowledge();
-            let r = k.recipes.iter().find(|r| r.id == "submit-for-review").unwrap();
+            let r = k
+                .recipes
+                .iter()
+                .find(|r| r.id == "submit-for-review")
+                .unwrap();
             src.push_str(&recipe(Lang::Swift, r, &d, &CodegenOptions::default()));
             src.push_str("\nfunc recipeDemo() async throws {\n");
-            src.push_str(&indent(&recipe(Lang::Swift, r, &d, &CodegenOptions::default()), 1));
+            src.push_str(&indent(
+                &recipe(Lang::Swift, r, &d, &CodegenOptions::default()),
+                1,
+            ));
             src.push_str("}\n");
             let path = tmp.join("Main.swift");
             std::fs::write(&path, src).unwrap();
             let out = std::process::Command::new("swiftc")
-                .args(["-typecheck", "-strict-concurrency=minimal", path.to_str().unwrap()])
+                .args([
+                    "-typecheck",
+                    "-strict-concurrency=minimal",
+                    path.to_str().unwrap(),
+                ])
                 .output()
                 .expect("run swiftc");
             assert!(
@@ -677,8 +879,13 @@ mod tests {
 
         // TypeScript: helper + calls. Node types come from the repo's
         // node_modules/@types (CARGO_MANIFEST_DIR/..); skip when absent.
-        let repo = std::env::var("CARGO_MANIFEST_DIR").map(|d| std::path::PathBuf::from(d).join("..")).ok();
-        let type_roots = repo.as_ref().map(|r| r.join("node_modules/@types")).filter(|p| p.exists());
+        let repo = std::env::var("CARGO_MANIFEST_DIR")
+            .map(|d| std::path::PathBuf::from(d).join(".."))
+            .ok();
+        let type_roots = repo
+            .as_ref()
+            .map(|r| r.join("node_modules/@types"))
+            .filter(|p| p.exists());
         let tsc = repo
             .as_ref()
             .map(|r| r.join("node_modules/.bin/tsc"))
@@ -690,23 +897,50 @@ mod tests {
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("asc.ts"), TS_HELPER).unwrap();
             let mut src = String::from("import { ASC } from \"./asc\";\nasync function demo() {\n");
-            for name in ["bundleIds_createInstance", "apps_getInstance", "apps_builds_getToManyRelated"] {
+            for name in [
+                "bundleIds_createInstance",
+                "apps_getInstance",
+                "apps_builds_getToManyRelated",
+            ] {
                 if let Some(t) = d.tools.iter().find(|t| t.name == name) {
                     src.push_str("{\n");
-                    src.push_str(&indent(&operation(Lang::TypeScript, t, &d, &CodegenOptions::default()), 1));
+                    src.push_str(&indent(
+                        &operation(Lang::TypeScript, t, &d, &CodegenOptions::default()),
+                        1,
+                    ));
                     src.push_str("}\n");
                 }
             }
             src.push_str("\n}\ndemo();\n");
             let k = load_knowledge();
-            let r = k.recipes.iter().find(|r| r.id == "submit-for-review").unwrap();
+            let r = k
+                .recipes
+                .iter()
+                .find(|r| r.id == "submit-for-review")
+                .unwrap();
             src.push_str("async function recipeDemo() {\n");
-            src.push_str(&indent(&recipe(Lang::TypeScript, r, &d, &CodegenOptions::default()), 1));
+            src.push_str(&indent(
+                &recipe(Lang::TypeScript, r, &d, &CodegenOptions::default()),
+                1,
+            ));
             src.push_str("}\nrecipeDemo();\n");
             std::fs::write(dir.join("main.ts"), src).unwrap();
             let out = std::process::Command::new(&tsc)
                 .current_dir(&dir)
-                .args(["--noEmit", "--strict", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", "--skipLibCheck", "--types", "node", "--typeRoots"])
+                .args([
+                    "--noEmit",
+                    "--strict",
+                    "--target",
+                    "es2022",
+                    "--module",
+                    "esnext",
+                    "--moduleResolution",
+                    "bundler",
+                    "--skipLibCheck",
+                    "--types",
+                    "node",
+                    "--typeRoots",
+                ])
                 .arg(&types)
                 .args(["asc.ts", "main.ts"])
                 .output()
@@ -726,7 +960,12 @@ mod tests {
                 if let Some(t) = d.tools.iter().find(|t| t.name == name) {
                     let snippet = operation(Lang::Python, t, &d, &CodegenOptions::default());
                     // indent the snippet into the function
-                    src.push_str(&snippet.lines().map(|l| format!("    {l}\n")).collect::<String>());
+                    src.push_str(
+                        &snippet
+                            .lines()
+                            .map(|l| format!("    {l}\n"))
+                            .collect::<String>(),
+                    );
                 }
             }
             src.push_str("asyncio.run(demo())\n");

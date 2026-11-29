@@ -17,13 +17,13 @@
 
 use aes_gcm::aead::{Aead, Payload};
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use getrandom::fill;
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
-use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::ecdh::diffie_hellman;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::{PublicKey, SecretKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -58,11 +58,7 @@ pub fn generate_keypair() -> Result<(SecretKey, Vec<u8>), String> {
 
 /// Raw uncompressed (65 B) encoding of a public key.
 pub fn public_raw(secret: &SecretKey) -> Vec<u8> {
-    secret
-        .public_key()
-        .to_sec1_point(false)
-        .as_bytes()
-        .to_vec()
+    secret.public_key().to_sec1_point(false).as_bytes().to_vec()
 }
 
 /// Result of accepting a pair request: what to send back plus the secrets
@@ -116,7 +112,10 @@ pub fn start(client_public_b64: &str, nonce_b64: &str) -> Result<PairStart, Stri
         .map_err(|_| "hkdf expand failed".to_string())?;
 
     // confirm = HMAC(sessionKey, nonce ‖ clientKey ‖ phoneKey)
-    let confirm = hmac32(session_key.as_ref(), &[&nonce, &client_public, &phone_public_raw])?;
+    let confirm = hmac32(
+        session_key.as_ref(),
+        &[&nonce, &client_public, &phone_public_raw],
+    )?;
 
     Ok(PairStart {
         phone_key_b64: b64url(&phone_public_raw),
@@ -204,10 +203,13 @@ pub fn decrypt_credentials(
         .map_err(|_| "bad session key".to_string())?;
     let nonce = Nonce::try_from(iv.as_slice()).map_err(|_| "bad nonce length".to_string())?;
     let plain = cipher
-        .decrypt(&nonce, Payload {
-            msg: &ct,
-            aad: pair_id.as_bytes(),
-        })
+        .decrypt(
+            &nonce,
+            Payload {
+                msg: &ct,
+                aad: pair_id.as_bytes(),
+            },
+        )
         .map_err(|_| "decryption failed (wrong key or tampered payload)".to_string())?;
     let plain = Zeroizing::new(plain);
     serde_json::from_slice(&plain).map_err(|e| format!("credentials payload: {e}"))
@@ -257,7 +259,8 @@ mod tests {
         let start = super::start(&b64url(&client.public), &b64url(&client.nonce)).unwrap();
 
         // client derives the same session key
-        let phone_point = PublicKey::from_sec1_bytes(&unb64(&start.phone_key_b64).unwrap()).unwrap();
+        let phone_point =
+            PublicKey::from_sec1_bytes(&unb64(&start.phone_key_b64).unwrap()).unwrap();
         let shared = diffie_hellman(client.secret.to_nonzero_scalar(), phone_point.as_affine());
         let hk = Hkdf::<Sha256>::new(Some(&client.nonce), shared.raw_secret_bytes().as_slice());
         let mut session_key = Zeroizing::new([0u8; 32]);
@@ -279,7 +282,10 @@ mod tests {
             &[&client.nonce, &phone_raw, &client.public],
         )
         .unwrap();
-        assert!(verify_client_confirm(&start.secrets, &b64url(&client_confirm)));
+        assert!(verify_client_confirm(
+            &start.secrets,
+            &b64url(&client_confirm)
+        ));
         assert!(!verify_client_confirm(&start.secrets, &start.confirm_b64));
 
         // encrypt credentials client-side
@@ -289,11 +295,15 @@ mod tests {
         let plain = br#"{"issuerId":"iss","keyId":"KID","p8":"-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----"}"#;
         let nonce = Nonce::try_from(iv.as_slice()).unwrap();
         let ct_tag = cipher
-            .encrypt(&nonce, Payload {
-                msg: plain,
-                aad: pair_id.as_bytes(),
-            })
-            .map_err(|_| "enc").unwrap();
+            .encrypt(
+                &nonce,
+                Payload {
+                    msg: plain,
+                    aad: pair_id.as_bytes(),
+                },
+            )
+            .map_err(|_| "enc")
+            .unwrap();
         let (ct, tag) = ct_tag.split_at(ct_tag.len() - 16);
         let enc = EncryptedCredentials {
             iv: b64url(iv.as_ref()),
@@ -323,7 +333,10 @@ mod tests {
     fn start_rejects_garbage() {
         assert!(start("not-base64!!", &b64url(&[0u8; 16])).is_err());
         assert!(start(&b64url(&[2u8; 65]), &b64url(&[0u8; 16])).is_err() || true); // invalid point may or may not decode
-        assert!(start(&b64url(&Client::new().public), &b64url(&[0u8; 8])).is_err(), "short nonce");
+        assert!(
+            start(&b64url(&Client::new().public), &b64url(&[0u8; 8])).is_err(),
+            "short nonce"
+        );
     }
 
     #[test]
