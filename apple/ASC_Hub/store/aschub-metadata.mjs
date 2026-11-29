@@ -22,6 +22,8 @@ const APP_INFO = "f5e3758a-96e6-4c90-a279-ebb2479dcdac";
 const REPO = "https://github.com/topcheer/appstore-connect-mcp";
 // App Store subtitle (max 30 characters).
 const SUBTITLE = "App Store Connect MCP server";
+// Required by App Review on the appStoreVersion (409 'copyright' on submit otherwise).
+const COPYRIGHT = process.env.ASC_COPYRIGHT ?? "2026 Junjun Zhang";
 // App Review contact. Apple requires all four fields (and a `+CC` phone) on the first
 // write to a reviewDetail; PATCHes that omit any of them fail with 409 ATTRIBUTE.REQUIRED.
 // Supplied via env (not committed): ASC_REVIEW_FIRST / _LAST / _PHONE / _EMAIL.
@@ -59,7 +61,15 @@ async function api(method, p, body) {
 }
 const included = (j, type, id) => j.included?.find((x) => x.type === type && x.id === id);
 
+async function ensureCopyright() {
+  const v = await api("GET", `/v1/appStoreVersions/${VERSION}`);
+  if (v.data.attributes.copyright === COPYRIGHT) return;
+  await api("PATCH", `/v1/appStoreVersions/${VERSION}`, { data: { type: "appStoreVersions", id: VERSION, attributes: { copyright: COPYRIGHT } } });
+  console.log("copyright set:", JSON.stringify(COPYRIGHT));
+}
+
 async function upsertLocalization() {
+  await ensureCopyright();
   // Find (or create) the en-US version localization.
   let locId;
   const locs = await api("GET", `/v1/appStoreVersions/${VERSION}/appStoreVersionLocalizations`);
@@ -214,7 +224,7 @@ async function audit() {
   const get = async (p) => { const r = await fetch(BASE + p, { headers: { Authorization: `Bearer ${auth()}` } }); const j = await r.json(); return r.ok ? j : { err: r.status, errors: j.errors }; };
   const v = await get(`/v1/appStoreVersions/${VERSION}?include=build`);
   const b = v.included?.find((x) => x.type === "builds");
-  console.log("VERSION:", v.data?.attributes?.versionString, v.data?.attributes?.appStoreState, "| releaseType:", v.data?.attributes?.releaseType, "| build:", b ? `${b.attributes.version} ${b.attributes.processingState} expired=${b.attributes.expired}` : "<none>");
+  console.log("VERSION:", v.data?.attributes?.versionString, v.data?.attributes?.appStoreState, "| releaseType:", v.data?.attributes?.releaseType, "| copyright:", JSON.stringify(v.data?.attributes?.copyright), "| build:", b ? `${b.attributes.version} ${b.attributes.processingState} expired=${b.attributes.expired}` : "<none>");
   const ai = await get(`/v1/appInfos/${APP_INFO}?include=primaryCategory,secondaryCategory`);
   console.log("APPINFO:", ai.data?.attributes?.appStoreState, "| copyright:", JSON.stringify(ai.data?.attributes?.copyright), "| ageRating:", ai.data?.attributes?.appStoreAgeRating, "| cats:", ai.included?.map((c) => c.id).join(" + ") ?? "<none>");
   const ps = await get(`/v1/apps/${APP}/appPriceSchedule?include=manualPrices`);
@@ -245,7 +255,10 @@ async function submit() {
   const v = await api("GET", `/v1/appStoreVersions/${VERSION}`);
   const state = v.data.attributes.appStoreState;
   console.log("version", v.data.attributes.versionString, state);
-  if (!/READY_FOR_REVIEW|PREORDER_READY_FOR_REVIEW|DEVELOPER_REJECTED|REJECTED|REPLACED_WITH_NEW_DEVELOPER_REJECTED_VERSION/.test(state)) {
+  await ensureCopyright();
+  // PREPARE_FOR_SUBMISSION is the normal "ready to add for review" state; the others are
+  // re-submission states listed in skills/submit-for-review.
+  if (!/PREPARE_FOR_SUBMISSION|READY_FOR_REVIEW|PREORDER_READY_FOR_REVIEW|DEVELOPER_REJECTED|REJECTED|REPLACED_WITH_NEW_DEVELOPER_REJECTED_VERSION/.test(state)) {
     throw new Error(`version state ${state} is not submittable; run \`audit\` and fix metadata first`);
   }
   const open = await api("GET", `/v1/reviewSubmissions?filter[platform]=IOS&filter[app]=${APP}`);
