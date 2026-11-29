@@ -1,0 +1,5 @@
+module ASCConnectCore {
+    header "appstore_connect_mcp.h"
+    link "ASCConnectCore"
+    export *
+}

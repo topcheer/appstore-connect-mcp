@@ -53,6 +53,11 @@ impl TokenCache {
         *self.inner.lock().unwrap() = Some((token.clone(), now + TOKEN_TTL_SECONDS));
         Ok(token)
     }
+
+    /// Drop the cached JWT (credentials changed or were removed).
+    pub fn clear(&self) {
+        *self.inner.lock().unwrap() = None;
+    }
 }
 
 /// Sign a fresh JWT: header carries ES256 alg + kid, payload is the Apple claims set.

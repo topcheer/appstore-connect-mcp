@@ -9,6 +9,7 @@ use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 use reqwest::Url;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::time::Instant;
 use thiserror::Error;
 
 const BASE_URL: &str = "https://api.appstoreconnect.apple.com";
@@ -104,6 +105,20 @@ fn value_to_string(v: &Value) -> String {
     }
 }
 
+/// Per-request Apple API trace, consumed by the mobile app's telemetry.
+#[derive(Debug, Default, Clone)]
+pub struct ApiTrace {
+    /// HTTP status (0 = request never completed).
+    pub status: u16,
+    pub duration_ms: u64,
+    pub bytes: usize,
+    /// First entry of Apple's `errors[]` (e.g. `FORBIDDEN_ERROR`).
+    pub apple_error_code: Option<String>,
+    pub apple_error_detail: Option<String>,
+    /// Binary (non-JSON) body reported as `_binary` metadata.
+    pub binary: bool,
+}
+
 /// Execute a single App Store Connect API request.
 #[allow(clippy::too_many_arguments)] // mirrors the TypeScript client's ApiRequestOptions shape
 ///
@@ -119,6 +134,76 @@ pub async fn call_api(
     query_params: &BTreeMap<String, Value>,
     body: Option<&Value>,
     accept: Option<&str>,
+) -> Result<Value, ApiError> {
+    call_api_traced(
+        http,
+        tokens,
+        creds,
+        method,
+        path,
+        path_params,
+        query_params,
+        body,
+        accept,
+    )
+    .await
+    .0
+}
+
+/// Same as [`call_api`] plus an [`ApiTrace`] describing the round trip.
+#[allow(clippy::too_many_arguments)]
+pub async fn call_api_traced(
+    http: &reqwest::Client,
+    tokens: &TokenCache,
+    creds: &Credentials,
+    method: &str,
+    path: &str,
+    path_params: &BTreeMap<String, String>,
+    query_params: &BTreeMap<String, Value>,
+    body: Option<&Value>,
+    accept: Option<&str>,
+) -> (Result<Value, ApiError>, ApiTrace) {
+    let started = Instant::now();
+    let mut trace = ApiTrace::default();
+    let result = call_api_inner(
+        http,
+        tokens,
+        creds,
+        method,
+        path,
+        path_params,
+        query_params,
+        body,
+        accept,
+        &mut trace,
+    )
+    .await;
+    trace.duration_ms = started.elapsed().as_millis() as u64;
+    (result, trace)
+}
+
+fn truncate_chars(s: &str, n: usize) -> String {
+    let mut chars = s.chars();
+    let out: String = chars.by_ref().take(n).collect();
+    if chars.next().is_some() {
+        format!("{out}…")
+    } else {
+        out
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn call_api_inner(
+    http: &reqwest::Client,
+    tokens: &TokenCache,
+    creds: &Credentials,
+    method: &str,
+    path: &str,
+    path_params: &BTreeMap<String, String>,
+    query_params: &BTreeMap<String, Value>,
+    body: Option<&Value>,
+    accept: Option<&str>,
+    trace: &mut ApiTrace,
 ) -> Result<Value, ApiError> {
     let url = build_url(path, path_params, query_params);
     let accept = accept.unwrap_or("application/json");
@@ -166,6 +251,7 @@ pub async fn call_api(
     }
 
     let status = response.status().as_u16();
+    trace.status = status;
     let content_type = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -176,11 +262,19 @@ pub async fn call_api(
         status,
         message: format!("failed to read response: {e}"),
     })?;
+    trace.bytes = bytes.len();
     let response_text = String::from_utf8_lossy(&bytes).to_string();
 
     if !(200..300).contains(&status) {
         let detail: Value =
             serde_json::from_str(&response_text).unwrap_or(Value::String(response_text.clone()));
+        if let Some(first) = detail.get("errors").and_then(Value::as_array).and_then(|a| a.first()) {
+            trace.apple_error_code = first.get("code").and_then(Value::as_str).map(str::to_string);
+            trace.apple_error_detail = first
+                .get("detail")
+                .and_then(Value::as_str)
+                .map(|s| truncate_chars(s, 300));
+        }
         return Err(ApiError {
             status,
             message: api_error_message(status, &detail),
@@ -197,6 +291,7 @@ pub async fn call_api(
         || response_text.trim_start().starts_with('[')
         || response_text.trim_start().starts_with('{');
     if !looks_json && String::from_utf8(bytes.to_vec()).is_err() {
+        trace.binary = true;
         return Ok(json!({
             "_binary": {
                 "contentType": content_type,

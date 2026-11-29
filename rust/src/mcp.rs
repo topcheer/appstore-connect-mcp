@@ -3,15 +3,18 @@
 //! Mirrors src/server.ts. Protocol over stdio is newline-delimited JSON-RPC 2.0.
 
 use crate::auth::TokenCache;
-use crate::client;
+use crate::client::{self};
 use crate::data::load_tools;
 use crate::knowledge::{self, Knowledge, OpSearch};
+use crate::telemetry::{EventBuilder, RequestInfo, ResponseInfo, Source, Telemetry};
 use crate::tools;
 use crate::types::Credentials;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
+use std::time::Instant;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 pub const SERVER_NAME: &str = "appstore-connect-mcp";
@@ -24,14 +27,32 @@ pub struct Mcp {
     pub knowledge: Knowledge,
     /// Ranked, synonym-aware search over `data.tools` (see knowledge.rs).
     pub search: OpSearch,
-    pub creds: Credentials,
+    /// None until credentials are configured (mobile: until a client pairs).
+    pub creds: RwLock<Option<Credentials>>,
     pub verbose: bool,
     pub tokens: TokenCache,
     pub http: reqwest::Client,
+    /// Present only in the mobile app (feeds the Activity screen).
+    pub telemetry: Option<Arc<Telemetry>>,
+    /// Demo mode: `call_api` answers from fixtures instead of Apple.
+    pub demo: AtomicBool,
 }
 
 impl Mcp {
     pub fn new(creds: Credentials, verbose: bool) -> Self {
+        Self::build(Some(creds), verbose, None)
+    }
+
+    /// Mobile: no credentials until pairing succeeds, telemetry attached.
+    pub fn new_mobile(telemetry: Arc<Telemetry>) -> Self {
+        Self::build(None, false, Some(telemetry))
+    }
+
+    fn build(
+        creds: Option<Credentials>,
+        verbose: bool,
+        telemetry: Option<Arc<Telemetry>>,
+    ) -> Self {
         let data = load_tools();
         let knowledge = knowledge::load_knowledge();
         let search = OpSearch::new(&data, &knowledge);
@@ -39,20 +60,54 @@ impl Mcp {
             data,
             knowledge,
             search,
-            creds,
+            creds: RwLock::new(creds),
             verbose,
             tokens: TokenCache::default(),
             http: reqwest::Client::new(),
+            telemetry,
+            demo: AtomicBool::new(false),
         }
+    }
+
+    /// Install (or replace) credentials; any cached JWT is discarded.
+    pub fn set_credentials(&self, creds: Credentials) {
+        *self.creds.write().unwrap_or_else(|e| e.into_inner()) = Some(creds);
+        self.tokens.clear();
+    }
+
+    pub fn clear_credentials(&self) {
+        *self.creds.write().unwrap_or_else(|e| e.into_inner()) = None;
+        self.tokens.clear();
+    }
+
+    pub fn credentials(&self) -> Option<Credentials> {
+        self.creds
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    pub fn set_demo(&self, on: bool) {
+        self.demo.store(on, Ordering::Relaxed);
+    }
+
+    pub fn is_demo(&self) -> bool {
+        self.demo.load(Ordering::Relaxed)
     }
 
     /// Handle one JSON-RPC message (or batch). Returns the response message,
     /// or None for notifications / empty batches.
     pub async fn handle_message(&self, msg: &Value) -> Option<Value> {
+        self.handle_message_from(msg, None).await
+    }
+
+    /// Like [`handle_message`], attributing telemetry to `source` (the paired
+    /// client, or `you` for calls made from the phone itself).
+    pub async fn handle_message_from(&self, msg: &Value, source: Option<&Source>) -> Option<Value> {
         if let Some(batch) = msg.as_array() {
             let mut out = Vec::new();
             for m in batch {
-                if let Some(r) = self.handle_single(m).await {
+                if let Some(r) = self.handle_single(m, source).await {
                     out.push(r);
                 }
             }
@@ -62,12 +117,13 @@ impl Mcp {
                 Some(Value::Array(out))
             };
         }
-        self.handle_single(msg).await
+        self.handle_single(msg, source).await
     }
 
     fn handle_single<'a>(
         &'a self,
         msg: &'a Value,
+        source: Option<&'a Source>,
     ) -> impl Future<Output = Option<Value>> + Send + 'a {
         Box::pin(async move {
             let id = match msg.get("id") {
@@ -79,6 +135,8 @@ impl Mcp {
                 return None;
             }
             let params = msg.get("params").cloned().unwrap_or(json!({}));
+            let source = source.cloned();
+            let started = Instant::now();
 
             // (json-rpc error code, message) on failure; -32601 for unknown methods,
             // -32602 for invalid params such as an unknown prompt.
@@ -86,11 +144,27 @@ impl Mcp {
                 "initialize" => Ok(self.initialize(&params)),
                 "ping" => Ok(json!({})),
                 "tools/list" => Ok(json!({ "tools": self.tool_definitions() })),
-                "tools/call" => self.call_tool(&params).await.map_err(|m| (-32601, m)),
+                "tools/call" => self
+                    .call_tool(&params, &id, source.as_ref())
+                    .await
+                    .map_err(|m| (-32601, m)),
                 "prompts/list" => Ok(self.prompts_list()),
                 "prompts/get" => self.prompts_get(&params),
                 other => Err((-32601, format!("Method not found: {other}"))),
             };
+
+            // tools/call records its own (richer) event inside call_tool.
+            if let Some(t) = &self.telemetry
+                && method != "tools/call"
+            {
+                t.record(EventBuilder::protocol(
+                    source.unwrap_or_else(Source::system),
+                    Some(id.clone()),
+                    method,
+                    outcome.is_ok(),
+                    started.elapsed().as_millis() as u64,
+                ));
+            }
 
             Some(match outcome {
                 Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
@@ -226,7 +300,12 @@ impl Mcp {
     /// tool result ({content, isError?}) — never a JSON-RPC error, matching
     /// the TypeScript server's behavior of reporting tool failures as
     /// isError content.
-    async fn call_tool(&self, params: &Value) -> Result<Value, String> {
+    async fn call_tool(
+        &self,
+        params: &Value,
+        rpc_id: &Value,
+        source: Option<&Source>,
+    ) -> Result<Value, String> {
         // MCP protocol: params.name is the MCP tool, params.arguments its args
         let name = stringify_arg(params.get("name"));
         let args = params
@@ -239,15 +318,31 @@ impl Mcp {
             eprintln!("[appstore-connect-mcp] tool call: {name}");
         }
 
-        let text: Result<String, String> = match name.as_str() {
-            "search_apis" => self.search_apis(&args),
-            "get_tool_details" => self.get_tool_details(&args),
+        let started = Instant::now();
+        let mut run = match name.as_str() {
+            "search_apis" => ToolRun::local(self.search_apis(&args)),
+            "get_tool_details" => ToolRun::local(self.get_tool_details(&args)),
             "call_api" => self.call_api(&args).await,
-            "list_categories" => Ok(self.list_categories()),
-            other => Err(format!("Unknown tool: {other}")),
+            "list_categories" => ToolRun::local(Ok(self.list_categories())),
+            other => ToolRun::local(Err(format!("Unknown tool: {other}"))),
         };
+        run.response.duration_ms = started.elapsed().as_millis() as u64;
 
-        match text {
+        let is_error = run.text.is_err();
+        run.response.status = if is_error { "error" } else { "success" }.into();
+        if let Some(t) = &self.telemetry {
+            let preview = run.text.clone().unwrap_or_else(|e| e);
+            t.record(EventBuilder::tool_call(
+                source.cloned().unwrap_or_else(Source::system),
+                Some(rpc_id.clone()),
+                &name,
+                run.request,
+                run.response,
+                preview,
+            ));
+        }
+
+        match run.text {
             Ok(text) => Ok(text_result(text, false)),
             Err(text) => Ok(text_result(text, true)),
         }
@@ -315,7 +410,9 @@ impl Mcp {
         }
     }
 
-    async fn call_api(&self, args: &Map<String, Value>) -> Result<String, String> {
+    /// Execute one App Store Connect operation on behalf of `call_api`,
+    /// producing the telemetry trace alongside the text result.
+    async fn call_api(&self, args: &Map<String, Value>) -> ToolRun {
         let op_name = stringify_arg(args.get("name"));
         let op_args = args
             .get("arguments")
@@ -326,9 +423,9 @@ impl Mcp {
         let tool = match self.data.tools.iter().find(|t| t.name == op_name) {
             Some(t) => t,
             None => {
-                return Err(format!(
+                return ToolRun::local(Err(format!(
                     "Unknown operation: {op_name}. Use search_apis to find available operations."
-                ));
+                )));
             }
         };
 
@@ -359,10 +456,41 @@ impl Mcp {
             .and_then(Value::as_str)
             .map(str::to_string);
 
-        let result = client::call_api(
+        let mut rendered_path = tool.path.clone();
+        for (k, v) in &path_params {
+            rendered_path = rendered_path.replace(&format!("{{{k}}}"), v);
+        }
+        let request = RequestInfo {
+            operation_id: Some(tool.name.clone()),
+            http: Some(tool.method.clone()),
+            path: Some(rendered_path),
+            query: serde_json::to_value(&query_params).unwrap_or(Value::Null),
+            has_body: body.is_some(),
+        };
+
+        if self.is_demo() {
+            return self
+                .demo_call(&tool.method, &tool.name, &tool.path, &path_params, &query_params, body)
+                .with_request(request);
+        }
+
+        let Some(creds) = self.credentials() else {
+            let msg = "No App Store Connect credentials on this device yet. Pair a client (start the server in ASC Hub) or add credentials in Settings.".to_string();
+            return ToolRun {
+                text: Err(msg.clone()),
+                request,
+                response: ResponseInfo {
+                    status: "error".into(),
+                    message: Some(msg),
+                    ..Default::default()
+                },
+            };
+        };
+
+        let (result, trace) = client::call_api_traced(
             &self.http,
             &self.tokens,
-            &self.creds,
+            &creds,
             &tool.method,
             &tool.path,
             &path_params,
@@ -372,7 +500,18 @@ impl Mcp {
         )
         .await;
 
-        match result {
+        let mut response = ResponseInfo {
+            status: if result.is_ok() { "success" } else { "error" }.into(),
+            http_status: Some(trace.status),
+            duration_ms: trace.duration_ms,
+            bytes: trace.bytes,
+            apple_error_code: trace.apple_error_code,
+            apple_error_detail: trace.apple_error_detail,
+            truncated: false,
+            demo: false,
+            message: result.as_ref().err().map(|e| truncate_chars(&e.message, 300)),
+        };
+        let text = match result {
             Ok(v) => {
                 let text = match v {
                     Value::String(s) => s,
@@ -380,9 +519,9 @@ impl Mcp {
                 };
                 // Never truncate binary payloads (metadata only here, base64 in TS).
                 if text.contains("\"_binary\"") {
-                    return Ok(text);
-                }
-                if text.len() > MAX_RESPONSE_BYTES {
+                    Ok(text)
+                } else if text.len() > MAX_RESPONSE_BYTES {
+                    response.truncated = true;
                     let overflow = text.len() - MAX_RESPONSE_BYTES;
                     Ok(format!(
                         "{}\n\n... (truncated, {overflow} more bytes)",
@@ -393,6 +532,59 @@ impl Mcp {
                 }
             }
             Err(e) => Err(format!("API Error: {e}")),
+        };
+        ToolRun {
+            text,
+            request,
+            response,
+        }
+    }
+
+    /// Demo mode: fixtures for reads, synthetic JSON:API success for writes.
+    fn demo_call(
+        &self,
+        method: &str,
+        operation_id: &str,
+        path_template: &str,
+        path_params: &BTreeMap<String, String>,
+        query_params: &BTreeMap<String, Value>,
+        body: Option<&Value>,
+    ) -> ToolRun {
+        let outcome = if method == "GET" {
+            crate::demo::lookup(operation_id, path_params, query_params)
+        } else {
+            Some(crate::demo::synthetic_write(method, path_template, body))
+        };
+        match outcome {
+            Some((status, v)) => ToolRun {
+                text: Ok(render_json(v)),
+                request: RequestInfo::default(),
+                response: ResponseInfo {
+                    status: if (200..300).contains(&status) {
+                        "success".into()
+                    } else {
+                        "error".into()
+                    },
+                    http_status: Some(status),
+                    demo: true,
+                    ..Default::default()
+                },
+            },
+            None => {
+                let msg = format!(
+                    "Not available in demo mode: {operation_id}. Demo covers the most common reads; pair real credentials for everything else."
+                );
+                ToolRun {
+                    text: Err(msg.clone()),
+                    request: RequestInfo::default(),
+                    response: ResponseInfo {
+                        status: "error".into(),
+                        demo: true,
+                        message: Some(msg),
+                        ..Default::default()
+                    },
+                }
+            }
         }
     }
 
@@ -415,6 +607,45 @@ fn text_result(text: String, is_error: bool) -> Value {
         obj.insert("isError".into(), json!(true));
     }
     Value::Object(obj)
+}
+
+/// Outcome of one MCP tool invocation plus its telemetry trace.
+struct ToolRun {
+    text: Result<String, String>,
+    request: RequestInfo,
+    response: ResponseInfo,
+}
+
+impl ToolRun {
+    fn local(text: Result<String, String>) -> Self {
+        Self {
+            text,
+            request: RequestInfo::default(),
+            response: ResponseInfo::default(),
+        }
+    }
+
+    fn with_request(mut self, request: RequestInfo) -> Self {
+        self.request = request;
+        self
+    }
+}
+
+fn render_json(v: Value) -> String {
+    match v {
+        Value::String(s) => s,
+        other => serde_json::to_string_pretty(&other).unwrap_or_default(),
+    }
+}
+
+fn truncate_chars(s: &str, n: usize) -> String {
+    let mut chars = s.chars();
+    let out: String = chars.by_ref().take(n).collect();
+    if chars.next().is_some() {
+        format!("{out}…")
+    } else {
+        out
+    }
 }
 
 fn stringify_arg(v: Option<&Value>) -> String {
