@@ -35,6 +35,10 @@ COPY rust/src ./src
 COPY rust/tools.json ./tools.json
 # Same for the curated task recipes (knowledge.rs: include_str!("../recipes.json"))
 COPY rust/recipes.json ./recipes.json
+# Demo fixtures and the codegen client helpers are embedded too
+# (demo.rs / codegen.rs include_str!("../demo/…"), ("../helpers/…"))
+COPY rust/demo ./demo
+COPY rust/helpers ./helpers
 
 # ── Cross/native build ───────────────────────────────────────────
 # aws-lc-sys (via cmake) needs CC/CXX pointed at the cross toolchain,
