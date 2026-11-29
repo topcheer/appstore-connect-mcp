@@ -1,6 +1,6 @@
 ---
 name: testflight-distribute
-description: "Use when the user wants to distribute, push, or share a build with testers, create or manage beta groups, enable public link, or submit a build for external TestFlight beta review."
+description: "Use when the user wants to distribute, push, or share a build with testers, create or manage beta groups, enable public link, set up export compliance, or submit a build for external TestFlight beta review."
 license: "MIT"
 compatibility: "Requires the appstore-connect-mcp MCP server (search_apis, get_tool_details, call_api)."
 metadata:
@@ -13,20 +13,20 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 ## Inputs
 
 - `app_id` (required): App resource id.
-- `build_id` (required): Processed build id (see find-latest-build).
-- `external` (optional): true for external testers (requires beta review); false/omitted for internal group (App Store Connect users only, up to 100).
+- `build_id` (required): Processed (VALID) build id, from find-latest-build or upload-build.
+- `external` (optional): true for external testers (requires export compliance + beta review); false/omitted for internal group (App Store Connect users only, up to 100).
 
 ## Steps
 
-1. Find or create the group: `betaGroups_getCollection` with `filter[app]`=<app_id>, `filter[name]`=<group name>. If missing, `betaGroups_createInstance` with `_body` = { data: { type: 'betaGroups', attributes: { name, isInternalGroup: !external, hasAccessToAllBuilds: false, publicLinkEnabled: false, feedbackEnabled: true }, relationships: { app: { data: { type: 'apps', id: '<app_id>' } } } } }. Record `groupId`.
-2. Attach the build: `betaGroups_builds_createToManyRelationship` with path id=groupId and `_body` = { data: [{ type: 'builds', id: '<build_id>' }] }.
-3. External only - export compliance: `builds_appEncryptionDeclaration_getToOneRelated` (path id=<build_id>) to see if the build already has a declaration; otherwise list reusable ones with `appEncryptionDeclarations_getCollection` (query `filter[app]`=<app_id>, `filter[platform]`) - do NOT use apps_appEncryptionDeclarations_getToManyRelated, the live API rejects that path. Create with `appEncryptionDeclarations_createInstance`: attributes { containsProprietaryCryptography: true, containsThirdPartyCryptography: false, availableOnFrenchStore: true, appDescription }, relationships.app. Then attach it to the build: `builds_appEncryptionDeclaration_updateToOneRelationship` with `_body` = { data: { type: 'appEncryptionDeclarations', id } }.
-4. External only - beta review: `betaAppReviewSubmissions_createInstance` with `_body` = { data: { type: 'betaAppReviewSubmissions', relationships: { build: { data: { type: 'builds', id: '<build_id>' } } } } }. Poll `builds_betaAppReviewSubmission_getToOneRelated` until attributes.betaReviewState is APPROVED (usually minutes to a day). Internal groups skip this.
-5. Add testers: see manage-beta-testers. Enable a public link with `betaGroups_updateInstance` attributes { publicLinkEnabled: true, publicLinkLimitEnabled, publicLinkLimit }; the link itself (attributes.publicLink) is read-only and appears on the group after enabling.
-6. Verify: `betaGroups_builds_getToManyRelated` and `betaGroups_getInstance`.
+1. Read the build's TestFlight state first: `builds_buildBetaDetail_getToOneRelated` (path id=<build_id>) -> attributes.internalBuildState / externalBuildState. Values seen live: MISSING_EXPORT_COMPLIANCE -> READY_FOR_BETA_TESTING (internal) / READY_FOR_BETA_SUBMISSION (external) once compliance is set.
+2. Group: `betaGroups_getCollection` with filter[app]=<app_id>. If missing, `betaGroups_createInstance` with attributes { name, isInternalGroup: !external, hasAccessToAllBuilds, feedbackEnabled: true } and relationships.app. Live-verified: an internal group with hasAccessToAllBuilds=true gets every build automatically - explicitly adding a build answers 422 'Builds cannot be assigned to this internal group'; set hasAccessToAllBuilds=false if you want to add builds one by one.
+3. External only - export compliance: `builds_appEncryptionDeclaration_getToOneRelated` to check. If none, list reusable ones with `appEncryptionDeclarations_getCollection` (filter[app], filter[platform]) or `appEncryptionDeclarations_createInstance` with attributes { containsProprietaryCryptography: true, containsThirdPartyCryptography: false, availableOnFrenchStore: true, appDescription } and relationships.app (live rule: proprietary=true OR thirdParty+ frenchStore=true, else 409). Then link it FROM THE DECLARATION SIDE: `appEncryptionDeclarations_builds_createToManyRelationship` (path id=<declaration id>, _body { data: [{ type: 'builds', id: '<build_id>' }] }). Live-verified: the build-side `builds_appEncryptionDeclaration_updateToOneRelationship` returns 204 but does NOT change buildBetaDetail; the declaration-side link flips both internal/external states within seconds.
+4. External only - beta metadata: `apps_betaAppLocalizations_getToManyRelated` (an en-US localization usually exists with null fields) -> `betaAppLocalizations_updateInstance` with attributes.description (feedbackEmail, marketingUrl, privacyPolicyUrl optional); `builds_betaBuildLocalizations_getToManyRelated` -> `betaBuildLocalizations_updateInstance` with attributes.whatsNew. Live rule: without the beta app description the review submission answers 422 MISSING_BETA_APP_DESCRIPTION.
+5. External only - attach and submit: `betaGroups_builds_createToManyRelationship` (path id=groupId, _body { data: [{ type: 'builds', id: '<build_id>' }] }) works only once externalBuildState is READY_FOR_BETA_SUBMISSION (before compliance: 422 'Build is not in an externally assignable state'). Then `betaAppReviewSubmissions_createInstance` with relationships.build. Poll `builds_betaAppReviewSubmission_getToOneRelated` -> attributes.betaReviewState.
+6. Add testers (see manage-beta-testers), verify with `betaGroups_builds_getToManyRelated`.
 
 ## Pitfalls
 
-- Internal groups: testers must already be App Store Connect users with access to the app - linking any other email answers 409 'Tester(s) cannot be assigned'. External groups: testers can be any email, but the build must pass beta review once per version.
-- Beta review is required for the first build of each version; later builds of the same version usually do not need another review.
-- Export compliance must be resolved before external distribution; missing declarations block review. Live-verified creation rule: a declaration needs containsProprietaryCryptography=true OR (containsThirdPartyCryptography=true AND availableOnFrenchStore=true) - anything else is 409.
+- External beta review needs a RELEASE (non-beta) Xcode/SDK build: live answer 422 BUILD_SDK_NOT_ALLOWED_FOR_EXTERNAL_TESTING 'Unsupported SDK or Xcode version' for a beta SDK build, while internal testing is fine. Internal groups: testers must already be App Store Connect users with access to the app - other emails answer 409 'Tester(s) cannot be assigned'.
+- The declaration's builds relationship cannot be read back (appEncryptionDeclarations/{id}/builds GET is 403, CREATE only) - trust buildBetaDetail as the source of truth.
+- Read `builds_buildBetaDetail_getToOneRelated` after every step; it is the authoritative state machine for TestFlight.
