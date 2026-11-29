@@ -237,7 +237,7 @@ arm64/x86_64 and Linux x86_64:
 curl -fsSL https://raw.githubusercontent.com/topcheer/appstore-connect-mcp/main/install.sh | bash
 
 # or pin a version
-bash install.sh v1.2.0
+bash install.sh v1.2.1
 ```
 
 The script detects your platform, verifies the SHA-256 checksum, installs to
@@ -275,7 +275,7 @@ docker run -d \
   -e APP_STORE_CONNECT_KEY_ID=your-key-id \
   -e APP_STORE_CONNECT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----" \
   ghcr.io/topcheer/appstore-connect-mcp:latest        # or ggcodedev/appstore-connect-mcp:latest
-  # pinned: ...:1.2.0
+  # pinned: ...:1.2.1
 ```
 
 Two images are published on every push and release:
