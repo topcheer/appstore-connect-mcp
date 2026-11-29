@@ -689,11 +689,13 @@ async fn pair_credentials(
         first_paired_ms: now,
         last_used_ms: now,
     };
-    state
-        .trusted
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push(device.clone());
+    {
+        // One entry per client (same name + platform): a re-pair replaces the
+        // stale record instead of piling up duplicates.
+        let mut g = state.trusted.lock().unwrap_or_else(|e| e.into_inner());
+        g.retain(|d| !(d.name == device.name && d.platform == device.platform));
+        g.push(device.clone());
+    }
     state.save_trusted();
     *state.cred_status.lock().unwrap_or_else(|e| e.into_inner()) = CredentialStatus {
         present: true,

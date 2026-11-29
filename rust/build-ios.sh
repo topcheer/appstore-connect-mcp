@@ -24,15 +24,9 @@ INC_DIR="$FW_DIR/include"
 OUT="$FW_DIR/ASCConnectCore.xcframework"
 mkdir -p "$INC_DIR"
 
-# Release archives still carry DWARF; strip debug info (not symbols needed for
-# linking) so the app download stays small.
-for target in aarch64-apple-ios aarch64-apple-ios-sim; do
-  strip -S "$ROOT/rust/target/$target/release/libappstore_connect_mcp.a" 2>/dev/null || true
-done
-
-# The C header ships with ffi.rs (M1); the xcframework is valid without it too.
+# The C header + module map ship in include/ so Swift can `import ASCConnectCore`.
 if [ -f "$ROOT/rust/include/appstore_connect_mcp.h" ]; then
-  cp "$ROOT/rust/include/appstore_connect_mcp.h" "$INC_DIR/"
+  cp "$ROOT/rust/include/"*.h "$ROOT/rust/include/module.modulemap" "$INC_DIR/"
 fi
 
 rm -rf "$OUT"

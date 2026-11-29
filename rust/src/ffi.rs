@@ -101,6 +101,20 @@ fn parse<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|e| format!("invalid JSON: {e}"))
 }
 
+/// Run a future on the core runtime from any thread (including a Swift GCD
+/// thread) and wait for it. Unlike `Runtime::block_on` this is safe to call
+/// from inside another runtime's worker thread.
+fn block_on_core<T: Send + 'static>(
+    fut: impl std::future::Future<Output = T> + Send + 'static,
+) -> Result<T, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    runtime().spawn(async move {
+        let _ = tx.send(fut.await);
+    });
+    rx.recv_timeout(Duration::from_secs(90))
+        .map_err(|_| "core did not respond in time".to_string())
+}
+
 fn ok(mut v: Value) -> FfiResult {
     if let Value::Object(ref mut o) = v {
         o.entry("ok").or_insert(json!(true));
@@ -117,6 +131,10 @@ struct StartConfig {
     host: String,
     #[serde(default = "default_port")]
     port: u16,
+    /// If `port` is busy (another ASC Hub instance, another app), try the
+    /// next `port_range - 1` ports before giving up.
+    #[serde(default = "default_port_range")]
+    port_range: u16,
     #[serde(flatten)]
     mobile: MobileConfig,
     /// Where trusted clients are persisted (Application Support/trusted.json).
@@ -130,6 +148,9 @@ fn default_host() -> String {
 fn default_port() -> u16 {
     47470
 }
+fn default_port_range() -> u16 {
+    10
+}
 
 /// Start (or restart) the LAN server. Returns the bound port.
 #[unsafe(no_mangle)]
@@ -137,12 +158,24 @@ pub extern "C" fn asc_server_start(config_json: *const c_char) -> *mut c_char {
     guarded(|| {
         let cfg: StartConfig = parse(&c_str(config_json))?;
         stop_running()?;
-        let listener = runtime()
-            .block_on(tokio::net::TcpListener::bind((
-                cfg.host.as_str(),
-                cfg.port,
-            )))
-            .map_err(|e| format!("cannot bind {}:{}: {e}", cfg.host, cfg.port))?;
+        let (host, first_port, port_range) = (cfg.host.clone(), cfg.port, cfg.port_range);
+        let listener = block_on_core(async move {
+            let mut last_err: Option<std::io::Error> = None;
+            for p in first_port..=first_port.saturating_add(port_range.saturating_sub(1)) {
+                match tokio::net::TcpListener::bind((host.as_str(), p)).await {
+                    Ok(l) => return Ok(l),
+                    Err(e) => {
+                        let in_use = e.kind() == std::io::ErrorKind::AddrInUse;
+                        last_err = Some(e);
+                        if !in_use {
+                            break;
+                        }
+                    }
+                }
+            }
+            Err(last_err.unwrap_or_else(|| std::io::Error::other("no port available")))
+        })?
+        .map_err(|e| format!("cannot bind {}:{}..{}: {e}", cfg.host, cfg.port, cfg.port + cfg.port_range))?;
         let addr: SocketAddr = listener
             .local_addr()
             .map_err(|e| format!("local addr: {e}"))?;
@@ -190,7 +223,7 @@ fn stop_running() -> Result<(), String> {
             let _ = tx.send(());
         }
         if let Some(task) = r.task.take() {
-            runtime().block_on(async {
+            let _ = block_on_core(async {
                 let _ = tokio::time::timeout(Duration::from_secs(3), task).await;
             });
         }
@@ -246,7 +279,7 @@ pub extern "C" fn asc_set_credentials(config_json: *const c_char) -> *mut c_char
             key_id: input.key_id.trim().to_string(),
             private_key: crate::auth::parse_private_key(&input.p8),
         };
-        let apps = runtime().block_on(state().install_credentials(creds, input.remember))?;
+        let apps = block_on_core(state().install_credentials(creds, input.remember))??;
         telemetry().record(EventBuilder::system(&format!(
             "Credentials installed · verified · {apps} apps"
         )));
@@ -598,7 +631,9 @@ pub extern "C" fn asc_call_operation(input_json: *const c_char) -> *mut c_char {
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": { "name": "call_api", "arguments": { "name": input.id, "arguments": input.arguments } }
         });
-        let response = runtime().block_on(mcp().handle_message_from(&msg, Some(&Source::you())));
+        let response = block_on_core(async move {
+            mcp().handle_message_from(&msg, Some(&Source::you())).await
+        })?;
         let Some(response) = response else {
             return Err("no response".into());
         };
@@ -645,7 +680,7 @@ pub extern "C" fn asc_free(s: *mut c_char) {
 mod tests {
     use super::*;
 
-    static LOCK: Mutex<()> = Mutex::new(());
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     fn take(p: *mut c_char) -> Value {
         assert!(!p.is_null(), "FFI returned NULL");
@@ -666,19 +701,41 @@ mod tests {
         assert_eq!(null["ok"], json!(false));
     }
 
-    #[test]
-    fn server_lifecycle_and_search() {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    #[tokio::test]
+    async fn server_lifecycle_and_search() {
+        let _g = LOCK.lock().await;
+        // Occupy a port (wildcard, like the real server binds) so the fallback
+        // path (port + 1) is exercised.
+        let blocker = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap();
+        let busy = blocker.local_addr().unwrap().port();
         let started = take(asc_server_start(to_c(
-            json!({ "port": 0, "deviceName": "Test", "deviceId": "dev-test", "pairingMode": "ask" }).to_string(),
+            json!({ "port": busy, "portRange": 3, "deviceName": "Test", "deviceId": "dev-test", "pairingMode": "ask" }).to_string(),
         )));
         assert_eq!(started["ok"], json!(true), "{started}");
         let port = started["port"].as_u64().unwrap();
-        assert!(port > 0);
+        assert!(port > busy as u64 && port <= busy as u64 + 2, "fallback picked {port} for busy {busy}");
+        drop(blocker);
 
         let st = take(asc_server_state());
         assert_eq!(st["running"], json!(true));
         assert_eq!(st["port"], port);
+
+        // The server started through the FFI must actually answer requests.
+        let info: Value = reqwest::get(format!("http://127.0.0.1:{port}/v1/info"))
+            .await
+            .expect("FFI-started server answers")
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(info["name"], "ASC Hub");
+        let unauthorized = reqwest::Client::new()
+            .post(format!("http://127.0.0.1:{port}/mcp"))
+            .body("{}")
+            .send()
+            .await
+            .unwrap()
+            .status();
+        assert_eq!(unauthorized, 401);
 
         let search = take(asc_search(to_c(
             json!({ "query": "upload build", "limit": 3 }).to_string(),

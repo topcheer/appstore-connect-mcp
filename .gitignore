@@ -26,3 +26,8 @@ apple/**/Frameworks/*.xcframework/
 apple/**/*.xcuserdata/
 apple/**/DerivedData/
 apple/**/.build/
+
+# ASC Hub iOS app: machine-specific + generated
+apple/ASC_Hub/.simulator-udid
+apple/ASC_Hub/*.xcodeproj/
+apple/ASC_Hub/build/

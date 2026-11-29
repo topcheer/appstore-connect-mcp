@@ -63,7 +63,11 @@ impl Mcp {
             creds: RwLock::new(creds),
             verbose,
             tokens: TokenCache::default(),
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(15))
+                .timeout(std::time::Duration::from_secs(60))
+                .build()
+                .unwrap_or_default(),
             telemetry,
             demo: AtomicBool::new(false),
         }

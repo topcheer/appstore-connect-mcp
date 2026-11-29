@@ -1,0 +1,407 @@
+import Foundation
+import Combine
+import LocalAuthentication
+import UserNotifications
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// Drives the Rust core: server lifecycle, pairing approvals, telemetry,
+/// credentials persistence. All UI state lives here; blocking core calls run
+/// on a private queue.
+@MainActor
+final class AppModel: ObservableObject {
+    @Published var running = false
+    @Published var port = 47470
+    @Published var address = ""
+    @Published private(set) var events: [CallEvent] = []   // newest first
+    @Published var approvals: [PendingApproval] = []
+    @Published var clients: [TrustedClient] = []
+    @Published var credentials = CredentialsInfo()
+    @Published var demo: Bool
+    @Published var pairingMode: String
+    @Published var stats = TelemetryStats(total: 0, ok: 0, error: 0, apiCalls: 0, avgMs: 0,
+                                          buckets: Array(repeating: 0, count: 24), bucketMs: 3_600_000, sinceMs: 0)
+    @Published var busy = false
+    @Published var lastError: String?
+    @Published var toast: String?
+    @Published var coreVersion = ""
+    let hardwareBacked = SecureStore.isHardwareBacked
+    @Published var needsOnboarding: Bool
+    @Published var bonjourActive = false
+    /// Saved key that could not be verified at launch (network not ready);
+    /// the UI offers a retry.
+    @Published var pendingRestore: CredentialsHandoff?
+
+    static let defaultPort = 47470
+    private let advertiser = BonjourAdvertiser()
+    private let bg = DispatchQueue(label: "gg.ai.aschub.core", qos: .userInitiated)
+    private var timer: Timer?
+    private var polling = false
+    private var tick = 0
+
+    private enum Keys {
+        static let demo = "asc-hub.demo"
+        static let pairing = "asc-hub.pairing-mode"
+        static let onboarded = "asc-hub.onboarded"
+        static let autoStart = "asc-hub.auto-start"
+    }
+
+    init() {
+        let d = UserDefaults.standard
+        demo = d.bool(forKey: Keys.demo)
+        pairingMode = d.string(forKey: Keys.pairing) ?? "ask"
+        needsOnboarding = !d.bool(forKey: Keys.onboarded)
+        if ProcessInfo.processInfo.environment["ASCHUB_AUTO_APPROVE"] != nil {
+            // Simulator/CI hook: approve pairing without Face ID.
+            autoApprove = true
+        }
+    }
+
+    private var autoApprove = false
+
+    // MARK: - bootstrap
+
+    func bootstrap() {
+        if demo { _ = try? Rust.checked(Rust.setDemo(true)) }
+        if let saved = SecureStore.load() {
+            Task { await restore(saved) }
+        }
+        if UserDefaults.standard.object(forKey: Keys.autoStart) == nil {
+            UserDefaults.standard.set(true, forKey: Keys.autoStart)
+        }
+        if UserDefaults.standard.bool(forKey: Keys.autoStart) {
+            startServer()
+        } else {
+            refreshState()
+        }
+        let v = Rust.version()
+        coreVersion = (v["version"] as? String) ?? ""
+    }
+
+    // MARK: - core plumbing
+
+    private func run<T>(_ work: @escaping () throws -> T) async throws -> T {
+        try await withCheckedThrowingContinuation { cont in
+            bg.async {
+                do { cont.resume(returning: try work()) }
+                catch { cont.resume(throwing: error) }
+            }
+        }
+    }
+
+    // MARK: - server lifecycle
+
+    var canStart: Bool { !running && !busy }
+
+    func startServer() {
+        guard !running, !busy else { return }
+        busy = true
+        Task {
+            do {
+                let stateDir = DeviceInfo.stateDirectory
+                let config: Rust.JSON = [
+                    "host": "0.0.0.0",
+                    "port": port,
+                    "deviceName": DeviceInfo.name,
+                    "deviceId": DeviceInfo.deviceId,
+                    "pairingMode": pairingMode,
+                    "portRange": 10,
+                    "sessionIdleMs": 30 * 60_000,
+                    "statePath": stateDir.appendingPathComponent("trusted.json").path,
+                ]
+                let r = try Rust.checked(try await run { Rust.serverStart(config) })
+                port = (r["port"] as? Int) ?? port
+                running = true
+                lastError = nil
+                advertise()
+                setIdleTimerDisabled(true)
+                startPolling()
+                refreshState()
+            } catch {
+                lastError = (error as? Rust.Failure)?.message ?? error.localizedDescription
+            }
+            busy = false
+        }
+    }
+
+    func stopServer() {
+        guard running, !busy else { return }
+        busy = true
+        Task {
+            do {
+                _ = try Rust.checked(try await run { Rust.serverStop() })
+                running = false
+                advertiser.stop()
+                bonjourActive = false
+                setIdleTimerDisabled(false)
+                refreshState()
+            } catch {
+                lastError = (error as? Rust.Failure)?.message ?? error.localizedDescription
+            }
+            busy = false
+        }
+    }
+
+    func toggleServer() { running ? stopServer() : startServer() }
+
+    private func advertise() {
+        let txt = [
+            "vendor": "asc-hub",
+            "deviceId": DeviceInfo.deviceId,
+            "version": DeviceInfo.appVersion,
+            "protocol": "streamable-http",
+            "path": "/mcp",
+            "pairing": pairingMode == "off" ? "off" : "p256-aesgcm",
+            "name": DeviceInfo.name,
+        ]
+        do {
+            try advertiser.start(name: DeviceInfo.name, port: UInt16(clamping: port), txt: txt)
+            bonjourActive = true
+            advertiser.onResult = { [weak self] code in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if code != 0 { self.bonjourActive = false }
+                }
+            }
+        } catch {
+            bonjourActive = false
+            lastError = "Bonjour unavailable — clients can still connect via \(address)"
+        }
+        refreshAddress()
+    }
+
+    private func refreshAddress() {
+        let host = DeviceInfo.localIPv4 ?? "<this-iPhone>"
+        address = "http://\(host):\(port)/mcp"
+    }
+
+    private func setIdleTimerDisabled(_ disabled: Bool) {
+        #if canImport(UIKit)
+        DispatchQueue.main.async { UIApplication.shared.isIdleTimerDisabled = disabled }
+        #endif
+    }
+
+    // MARK: - state / polling
+
+    func refreshState() {
+        Task {
+            guard let r = try? await run({ Rust.serverState() }) else { return }
+            guard let state = Rust.decode(ServerState.self, from: r) else { return }
+            port = state.port ?? port
+            clients = state.clients
+            credentials = state.credentials
+            pairingMode = state.config.pairingMode
+            demo = state.demo
+            if running { refreshAddress() }
+        }
+    }
+
+    private func startPolling() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in await self?.pollOnce() }
+        }
+    }
+
+    private func pollOnce() async {
+        guard !polling else { return }
+        polling = true
+        defer { polling = false }
+        tick += 1
+        guard let (ev, ap, snap) = try? await run({ (Rust.takeEvents(), Rust.pendingApprovals(), Rust.telemetrySnapshot()) }) else { return }
+        let newEvents = Rust.decodeArray(CallEvent.self, from: ev["events"])
+        let newApprovals = Rust.decodeArray(PendingApproval.self, from: ap["approvals"])
+        if !newEvents.isEmpty || !newApprovals.isEmpty || tick % 4 == 0 {
+            events.insert(contentsOf: newEvents.reversed(), at: 0)
+            if events.count > 1000 { events.removeLast(events.count - 1000) }
+            approvals = newApprovals
+            if let s = Rust.decode(TelemetryStats.self, from: snap["stats"] ?? [:]) { stats = s }
+        }
+        if tick % 8 == 0 { refreshClients() }
+        if autoApprove, let first = approvals.first {
+            await decide(first, approve: true, skipAuth: true)
+        }
+    }
+
+    private func refreshClients() {
+        let r = Rust.serverState()
+        guard let state = Rust.decode(ServerState.self, from: r) else { return }
+        clients = state.clients
+        credentials = state.credentials
+    }
+
+    // MARK: - pairing
+
+    func decide(_ approval: PendingApproval, approve: Bool, skipAuth: Bool = false) {
+        Task {
+            if approve && !skipAuth {
+                let ctx = LAContext()
+                var err: NSError?
+                guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else {
+                    // No passcode on device: allow, the user is holding the phone.
+                    await resolve(approval, true)
+                    return
+                }
+                do {
+                    let ok = try await ctx.evaluatePolicy(.deviceOwnerAuthentication,
+                                                          localizedReason: "Allow \(approval.clientName) to use your App Store Connect key")
+                    await resolve(approval, ok)
+                } catch {
+                    lastError = error.localizedDescription
+                    await resolve(approval, false)
+                }
+            } else {
+                await resolve(approval, approve)
+            }
+        }
+    }
+
+    private func resolve(_ approval: PendingApproval, _ approve: Bool) async {
+        approvals.removeAll { $0.id == approval.id }
+        _ = try? Rust.checked(try await run { Rust.resolveApproval(approval.id, approve) })
+        if approve { await awaitHandoff() }
+    }
+
+    /// After approval the client sends the encrypted key; grab it when it lands.
+    private func awaitHandoff() async {
+        for _ in 0..<40 {
+            guard let r = try? await run({ Rust.takeCredentials() }) else { break }
+            if let c = (r["credentials"] as? [String: Any]),
+               let handoff = Rust.decode(CredentialsHandoff.self, from: c) {
+                do {
+                    try SecureStore.save(handoff)
+                    toast = "\(handoff.keyId) saved to Keychain"
+                } catch {
+                    lastError = "Keychain save failed: \(error.localizedDescription)"
+                }
+                refreshState()
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+    }
+
+    // MARK: - credentials
+
+    func install(_ handoff: CredentialsHandoff) async throws {
+        let r = try await run {
+            Rust.setCredentials(["issuerId": handoff.issuerId, "keyId": handoff.keyId,
+                                 "p8": handoff.p8, "remember": handoff.remember])
+        }
+        _ = try Rust.checked(r)
+        refreshState()
+    }
+
+    /// Restore a saved key with a few retries: right after launch the network
+    /// stack (and Apple) may not answer yet, and a silent failure here would
+    /// look like "no key on this iPhone" even though it is stored.
+    func restore(_ saved: CredentialsHandoff) async {
+        for attempt in 0..<4 {
+            do {
+                try await install(saved)
+                pendingRestore = nil
+                return
+            } catch {
+                if attempt == 3 {
+                    pendingRestore = saved
+                    lastError = "Saved key could not be verified yet: \(error.localizedDescription)"
+                    return
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    func retryRestore() {
+        guard let saved = pendingRestore else { return }
+        Task { await restore(saved) }
+    }
+
+    func forgetCredentials() {
+        SecureStore.delete()
+        _ = Rust.clearCredentials()
+        credentials = CredentialsInfo()
+        toast = "Key forgotten"
+    }
+
+    func addCredentials(issuerId: String, keyId: String, p8: String, remember: Bool) async throws {
+        let r = try await run { Rust.setCredentials(["issuerId": issuerId, "keyId": keyId, "p8": p8, "remember": remember]) }
+        let checked = try Rust.checked(r)
+        let apps = (checked["apps"] as? Int) ?? 0
+        let handoff = CredentialsHandoff(issuerId: issuerId.trimmingCharacters(in: .whitespaces),
+                                         keyId: keyId.trimmingCharacters(in: .whitespaces),
+                                         p8: p8, remember: remember, apps: apps)
+        if remember { try SecureStore.save(handoff) }
+        refreshState()
+    }
+
+    func revoke(_ client: TrustedClient) {
+        Task {
+            _ = try? Rust.checked(try await run { Rust.revokeClient(client.id) })
+            refreshState()
+        }
+    }
+
+    // MARK: - settings
+
+    func setDemo(_ on: Bool) {
+        demo = on
+        UserDefaults.standard.set(on, forKey: Keys.demo)
+        Task { _ = try? Rust.checked(try await run { Rust.setDemo(on) }) }
+    }
+
+    func setPairingMode(_ mode: String) {
+        pairingMode = mode
+        UserDefaults.standard.set(mode, forKey: Keys.pairing)
+        Task {
+            _ = try? Rust.checked(try await run { Rust.setPairingMode(mode) })
+            if running { advertise() }
+        }
+    }
+
+    func clearActivity() {
+        events = []
+        stats = TelemetryStats(total: 0, ok: 0, error: 0, apiCalls: 0, avgMs: 0,
+                               buckets: Array(repeating: 0, count: 24), bucketMs: 3_600_000, sinceMs: 0)
+        _ = Rust.clearEvents()
+    }
+
+    func finishOnboarding() {
+        needsOnboarding = false
+        UserDefaults.standard.set(true, forKey: Keys.onboarded)
+    }
+
+    // MARK: - lifecycle
+
+    func appDidEnterBackground() {
+        guard running else { return }
+        #if canImport(UIKit)
+        // Ask for notification permission only when it becomes useful: the
+        // first time the user leaves the app while the server is running.
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "ASC Hub is paused"
+            content.body = "iOS pauses the server while the app is in the background. Return to keep serving your agents."
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+            center.add(UNNotificationRequest(identifier: "asc-hub-paused", content: content, trigger: trigger))
+        }
+        #endif
+    }
+
+    func appWillEnterForeground() {
+        if running { refreshAddress(); refreshState() }
+    }
+
+    // MARK: - derived
+
+    var connectedClients: [TrustedClient] { clients.filter { $0.connected == true } }
+    var credentialSummary: String? {
+        guard credentials.present else { return nil }
+        var s = "Key \(credentials.keyId ?? "")"
+        if let apps = credentials.apps { s += " · \(apps) apps" }
+        return s
+    }
+}

@@ -10,6 +10,11 @@
  *   # Remote (HTTP) — for server deployment
  *   appstore-connect-mcp --transport http --port 3000 --host 0.0.0.0
  *
+ *   # Mobile bridge — the iPhone app (ASC Hub) is the server; this process only
+ *   # relays stdio ⇄ HTTP after a one-time encrypted pairing
+ *   appstore-connect-mcp --mobile
+ *   appstore-connect-mcp --mobile --mobile-url http://192.168.1.5:47470
+ *
  * Environment variables:
  *   APP_STORE_CONNECT_ISSUER_ID    Your App Store Connect issuer ID
  *   APP_STORE_CONNECT_KEY_ID       Your API key ID
@@ -25,6 +30,7 @@ import { readFileSync } from "node:fs";
 import { createMcpServer } from "./server.js";
 import { startStdio, startHttp } from "./transport.js";
 import { getToken, parsePrivateKey, validateCredentials } from "./auth.js";
+import { runMobileBridge } from "./mobile.js";
 import type { ServerConfig } from "./types.js";
 
 function parseArgs(argv: string[]): Record<string, string | boolean> {
@@ -108,6 +114,18 @@ function loadConfig(): ServerConfig {
 }
 
 async function main(): Promise<void> {
+  const args = parseArgs(process.argv);
+
+  if (args.mobile) {
+    try {
+      await runMobileBridge(args);
+    } catch (err) {
+      process.stderr.write(`Error: ${(err as Error).message}\n`);
+      process.exit(1);
+    }
+    return;
+  }
+
   const config = loadConfig();
 
   try {

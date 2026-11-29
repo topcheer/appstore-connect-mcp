@@ -119,6 +119,22 @@ pub struct ApiTrace {
     pub binary: bool,
 }
 
+/// `Display` of reqwest errors hides the cause (DNS, TLS, timeout…); walk
+/// the source chain so the Activity screen explains *why* a call failed.
+fn describe(e: &reqwest::Error) -> String {
+    let mut msg = e.to_string();
+    let mut cur = std::error::Error::source(e);
+    while let Some(src) = cur {
+        let s = src.to_string();
+        if !msg.contains(&s) {
+            msg.push_str(": ");
+            msg.push_str(&s);
+        }
+        cur = src.source();
+    }
+    truncate_chars(&msg, 300)
+}
+
 /// Execute a single App Store Connect API request.
 #[allow(clippy::too_many_arguments)] // mirrors the TypeScript client's ApiRequestOptions shape
 ///
@@ -214,7 +230,7 @@ async fn call_api_inner(
         message: format!("invalid method: {e}"),
     })?;
 
-    let attempt = |token: &str| {
+    let mut attempt = |token: &str| {
         let mut req = http
             .request(method.clone(), url.clone())
             .header("Authorization", format!("Bearer {token}"))
@@ -224,16 +240,31 @@ async fn call_api_inner(
                 .header("Content-Type", "application/json")
                 .json(body.unwrap());
         }
-        req.send()
+        req
     };
+    // Transport-level failures (TLS handshake race, dropped connection) are
+    // often transient: retry the send once before giving up.
+    async fn send_with_retry<'a>(
+        mut attempt: impl FnMut(&'a str) -> reqwest::RequestBuilder,
+        token: &'a str,
+    ) -> Result<reqwest::Response, reqwest::Error> {
+        match attempt(token).send().await {
+            Ok(r) => Ok(r),
+            Err(e) if e.is_connect() || e.is_request() => {
+                tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                attempt(token).send().await
+            }
+            Err(e) => Err(e),
+        }
+    }
 
     let token = tokens.get_token(creds, false).map_err(|e| ApiError {
         status: 0,
         message: e.to_string(),
     })?;
-    let mut response = attempt(&token).await.map_err(|e| ApiError {
+    let mut response = send_with_retry(&mut attempt, &token).await.map_err(|e| ApiError {
         status: 0,
-        message: format!("request failed: {e}"),
+        message: format!("request failed: {}", describe(&e)),
     })?;
 
     // Self-healing: a cached token can be rejected by Apple (clock skew,
@@ -244,9 +275,9 @@ async fn call_api_inner(
             status: 0,
             message: e.to_string(),
         })?;
-        response = attempt(&fresh).await.map_err(|e| ApiError {
+        response = send_with_retry(&mut attempt, &fresh).await.map_err(|e| ApiError {
             status: 0,
-            message: format!("request failed: {e}"),
+            message: format!("request failed: {}", describe(&e)),
         })?;
     }
 
