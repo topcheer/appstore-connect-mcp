@@ -825,8 +825,9 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("asc-codegen-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp).unwrap();
 
-        // Swift: helper + a couple of calls, type-checked together.
-        if which("swiftc") {
+        // Swift: helper + a couple of calls, type-checked together. Only when a
+        // Swift toolchain with CryptoKit (Apple platforms) is present.
+        if which("swiftc") && swift_supports_cryptokit(&tmp) {
             let mut src = String::from(SWIFT_HELPER);
             src.push_str("\nfunc demo() async throws {\n");
             for name in [
@@ -990,6 +991,18 @@ mod tests {
 
     fn which(bin: &str) -> bool {
         which_path(bin).is_some()
+    }
+
+    /// Linux CI may have a Swift toolchain without Apple's CryptoKit; probe
+    /// before relying on it so the test skips rather than fails there.
+    fn swift_supports_cryptokit(tmp: &std::path::Path) -> bool {
+        let probe = tmp.join("probe.swift");
+        std::fs::write(&probe, "import CryptoKit\n").unwrap();
+        std::process::Command::new("swiftc")
+            .args(["-typecheck", probe.to_str().unwrap()])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
     }
 
     fn which_path(bin: &str) -> Option<std::path::PathBuf> {
