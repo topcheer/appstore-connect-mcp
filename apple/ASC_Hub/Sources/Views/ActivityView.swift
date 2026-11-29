@@ -36,13 +36,19 @@ struct ActivityView: View {
                         description: Text("Start the server and pair your Mac — every tool call shows up here live.")
                     )
                 } else {
-                    List(filtered) { event in
-                        EventRow(event: event)
-                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                            .contentShape(Rectangle())
-                            .onTapGesture { selected = event }
+                    // ScrollView+LazyVStack rather than List: fills the screen on iPad
+                    // and keeps the dark theme (List brings its own background).
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(filtered) { event in
+                                EventRow(event: event)
+                                    .padding(.horizontal, 16).padding(.vertical, 8)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { selected = event }
+                                Divider().overlay(Theme.card)
+                            }
+                        }
                     }
-                    .listStyle(.plain)
                     .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.events.first?.id)
                 }
             }
@@ -53,7 +59,7 @@ struct ActivityView: View {
                     Menu {
                         Toggle("Show protocol events", isOn: $showProtocol)
                         Button("Copy preview of last event") {
-                            if let e = model.events.first { copyToClipboard(e.preview) ; model.toast = "Copied" }
+                            if let e = model.events.first { copyToClipboard(e.preview) ; model.showToast("Copied") }
                         }
                         Button("Clear log", role: .destructive) { confirmClear = true }
                     } label: { Image(systemName: "ellipsis.circle") }
@@ -153,7 +159,7 @@ struct EventDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { copyToClipboard(event.preview); model.toast = "Copied" } label: { Image(systemName: "doc.on.doc") }
+                    Button { copyToClipboard(event.preview); model.showToast("Copied") } label: { Image(systemName: "doc.on.doc") }
                     ShareLink(item: shareText)
                     Button("Done") { dismiss() }
                 }

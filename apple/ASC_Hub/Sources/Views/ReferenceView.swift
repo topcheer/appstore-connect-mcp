@@ -28,12 +28,16 @@ struct ReferenceView: View {
                         ForEach(results.results) { op in
                             NavigationLink(value: op.name) {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 8) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                                         MethodBadge(method: op.method)
-                                        Text(op.name).font(Theme.mono).font(.callout).lineLimit(1).truncationMode(.middle)
+                                        // Operation ids are long (`inAppPurchaseLocalizations_createInstance`);
+                                        // shrink to fit on one line so distinct ids stay distinguishable.
+                                        Text(op.name)
+                                            .font(Theme.mono).font(.callout)
+                                            .lineLimit(1).minimumScaleFactor(0.6).allowsTightening(true)
                                     }
                                     Text(op.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                    Text(op.path).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                                    Text(op.path).font(.caption2).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
                                 }
                             }
                         }
@@ -61,7 +65,8 @@ struct ReferenceView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Reference")
-            .searchable(text: $query, prompt: "Search APIs, tasks, error codes")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search 1,216 APIs by task or id")
             .onChange(of: query) { _, q in
                 task?.cancel()
                 let trimmed = q.trimmingCharacters(in: .whitespaces)
@@ -117,6 +122,7 @@ struct OperationDetailView: View {
     @EnvironmentObject var model: AppModel
     @State private var info: [String: Any]?
     @State private var tryIt = false
+    @State private var showParams = false
 
     var body: some View {
         ScrollView {
@@ -130,12 +136,11 @@ struct OperationDetailView: View {
                         Text(info["summary"] as? String ?? "").font(.subheadline).foregroundStyle(.secondary)
                         Text(info["path"] as? String ?? "").font(Theme.mono).font(.footnote).foregroundStyle(.secondary)
                     }
-                    paramSection("Path parameters", info["pathParams"])
-                    paramSection("Query parameters", info["queryParams"])
-                    if let body = info["bodySchema"], !(body is NSNull) {
-                        Text("Request body").font(.subheadline.weight(.semibold))
-                        Text(jsonString(body)).font(Theme.mono).font(.caption).textSelection(.enabled)
-                    }
+                    // Code first: that is what people come for. Parameters and
+                    // examples follow in a disclosure group.
+                    CodePanel(targetId: id, fileStem: id)
+                    Button { tryIt = true } label: { Label("Try it against your account", systemImage: "play.fill").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent)
                     if let recipes = info["recipes"] as? [[String: Any]], !recipes.isEmpty {
                         Text("Used by recipes").font(.subheadline.weight(.semibold))
                         ForEach(Array(recipes.enumerated()), id: \.offset) { _, r in
@@ -144,14 +149,23 @@ struct OperationDetailView: View {
                             }.font(.subheadline)
                         }
                     }
-                    if let example = info["example"] {
-                        Text("Example").font(.subheadline.weight(.semibold))
-                        Text(jsonString(example)).font(Theme.mono).font(.caption).textSelection(.enabled)
+                    DisclosureGroup(isExpanded: $showParams) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            paramSection("Path parameters", info["pathParams"])
+                            paramSection("Query parameters", info["queryParams"])
+                            if let body = info["bodySchema"], !(body is NSNull) {
+                                Text("Request body").font(.subheadline.weight(.semibold))
+                                Text(jsonString(body)).font(Theme.mono).font(.caption).textSelection(.enabled)
+                            }
+                            if let example = info["example"] {
+                                Text("Example arguments").font(.subheadline.weight(.semibold))
+                                Text(jsonString(example)).font(Theme.mono).font(.caption).textSelection(.enabled)
+                            }
+                        }
+                        .padding(.top, 6)
+                    } label: {
+                        Text("Parameters & example").font(.subheadline.weight(.semibold))
                     }
-                    Button { tryIt = true } label: { Label("Try it", systemImage: "play.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent)
-                    Text("Code").font(.subheadline.weight(.semibold))
-                    CodePanel(targetId: id, fileStem: id)
                 } else {
                     ProgressView().padding(.top, 40)
                 }

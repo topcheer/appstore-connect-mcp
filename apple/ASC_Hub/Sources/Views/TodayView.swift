@@ -20,11 +20,6 @@ struct TodayView: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Today")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    if model.demo { Pill(text: "Demo", color: Theme.warning) }
-                }
-            }
             .sheet(isPresented: $showPairHelp) { PairHelpSheet() }
             .sheet(isPresented: $confirmForget) {
                 ConfirmSheet(title: "Forget the App Store Connect key?",
@@ -62,7 +57,7 @@ struct TodayView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                            .onTapGesture { if !model.address.isEmpty { copyToClipboard(model.address); model.toast = "Address copied" } }
+                            .onTapGesture { if !model.address.isEmpty { copyToClipboard(model.address); model.showToast("Address copied") } }
                         HStack(spacing: 6) {
                             Image(systemName: model.bonjourActive ? "bonjour" : "antenna.radiowaves.left.and.right.slash")
                                 .font(.caption2)
@@ -187,9 +182,13 @@ struct TodayView: View {
                     Spacer()
                     if model.credentials.present {
                         if model.hardwareBacked { Pill(text: "Secure Enclave") } else { Pill(text: "Keychain", color: .secondary) }
-                    }
+                    } else if model.demo { Pill(text: "Demo", color: Theme.warning) }
                 }
-                if model.credentials.present {
+                if model.demo && !model.credentials.present {
+                    Text("Demo key · Orbit Labs — calls are answered from fixtures, nothing reaches Apple.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Text("Switch off Demo mode in Settings to use your own key.").font(.caption).foregroundStyle(.secondary)
+                } else if model.credentials.present {
                     Text(model.credentialSummary ?? "").font(Theme.mono).font(.callout)
                     if model.credentials.remember { Text("Saved on this iPhone · used only while a paired client has a session").font(.caption).foregroundStyle(.secondary) }
                     else { Text("Session only · forgotten when the server stops").font(.caption).foregroundStyle(.secondary) }
@@ -308,7 +307,7 @@ struct PairHelpSheet: View {
                         .padding(12)
                         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
                         .textSelection(.enabled)
-                    Button { copyToClipboard(snippet); model.toast = "Copied" } label: {
+                    Button { copyToClipboard(snippet); model.showToast("Copied") } label: {
                         Label("Copy config", systemImage: "doc.on.doc")
                     }
                     .buttonStyle(.borderedProminent)

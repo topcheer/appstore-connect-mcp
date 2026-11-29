@@ -578,20 +578,39 @@ impl Mcp {
             Some(crate::demo::synthetic_write(method, path_template, body))
         };
         match outcome {
-            Some((status, v)) => ToolRun {
+            Some((status, v)) if (200..300).contains(&status) => ToolRun {
                 text: Ok(render_json(v)),
                 request: RequestInfo::default(),
                 response: ResponseInfo {
-                    status: if (200..300).contains(&status) {
-                        "success".into()
-                    } else {
-                        "error".into()
-                    },
+                    status: "success".into(),
                     http_status: Some(status),
                     demo: true,
                     ..Default::default()
                 },
             },
+            Some((status, v)) => {
+                // Fixture errors behave like Apple errors: isError content + code.
+                let detail = v["errors"][0]["detail"]
+                    .as_str()
+                    .or_else(|| v["errors"][0]["title"].as_str())
+                    .unwrap_or("error")
+                    .to_string();
+                let code = v["errors"][0]["code"].as_str().map(str::to_string);
+                let msg = format!("API Error: HTTP {status}: {detail}");
+                ToolRun {
+                    text: Err(msg.clone()),
+                    request: RequestInfo::default(),
+                    response: ResponseInfo {
+                        status: "error".into(),
+                        http_status: Some(status),
+                        apple_error_code: code,
+                        apple_error_detail: Some(detail),
+                        message: Some(msg),
+                        demo: true,
+                        ..Default::default()
+                    },
+                }
+            }
             None => {
                 let msg = format!(
                     "Not available in demo mode: {operation_id}. Demo covers the most common reads; pair real credentials for everything else."
@@ -961,6 +980,23 @@ mod tests {
             .as_str()
             .unwrap();
         assert!(text.starts_with("Unknown operation: bogus_op"));
+    }
+
+    /// Demo fixtures that model an Apple error must surface as isError with the
+    /// HTTP code, exactly like a real 404 would (the Activity screen colours by this).
+    #[tokio::test]
+    async fn demo_fixture_errors_are_reported_as_errors() {
+        let m = mcp();
+        m.set_demo(true);
+        let msg = json!({
+            "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+            "params": { "name": "call_api", "arguments": { "name": "apps_getInstance", "arguments": { "id": "nope" } } }
+        });
+        let resp = m.handle_message(&msg).await.unwrap();
+        assert_eq!(resp["result"]["isError"], json!(true), "{resp}");
+        let text = resp["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("HTTP 404"), "{text}");
+        assert!(text.contains("no resource"), "{text}");
     }
 
     #[tokio::test]

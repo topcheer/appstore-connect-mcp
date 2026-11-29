@@ -20,9 +20,18 @@ xcrun simctl boot "$UDID" 2>/dev/null || true
 "$ROOT/rust/build-ios.sh" >/dev/null
 (cd "$HERE" && xcodegen generate >/dev/null)
 
-xcodebuild -project "$HERE/ASC_Hub.xcodeproj" -scheme ASC_Hub \
-  -destination "platform=iOS Simulator,id=$UDID" -configuration "$CONFIG" \
-  build 2>&1 | grep -E 'error:|BUILD (SUCCEEDED|FAILED)' | grep -v 'ignoring file'
+# Xcode here uses a global derived-data location shared with other builds on
+# this machine; the build DB can be transiently locked, so retry a few times.
+build_log=""
+for attempt in 1 2 3 4 5; do
+  build_log="$(xcodebuild -project "$HERE/ASC_Hub.xcodeproj" -scheme ASC_Hub \
+    -destination "platform=iOS Simulator,id=$UDID" -configuration "$CONFIG" \
+    build 2>&1 || true)"
+  if ! grep -q 'build database.*is locked' <<<"$build_log"; then break; fi
+  echo "build DB locked, retrying ($attempt/5)…" >&2
+  sleep 6
+done
+grep -E 'error:|BUILD (SUCCEEDED|FAILED)' <<<"$build_log" | grep -v 'ignoring file'
 
 PRODUCTS="$(xcodebuild -project "$HERE/ASC_Hub.xcodeproj" -scheme ASC_Hub -configuration "$CONFIG" \
   -destination "platform=iOS Simulator,id=$UDID" -showBuildSettings 2>/dev/null | awk -F' = ' '/ TARGET_BUILD_DIR =/{print $2}')"

@@ -201,10 +201,13 @@ export class MobileBridge {
       if (verbose) process.stderr.write(`[appstore-connect-mcp] ${m}\n`);
     };
 
-    // 1. Saved config that still answers → reuse (unless the phone has no key
-    //    and we have one to deliver: then pair again to hand it over).
+    // 1. Saved config for this phone (explicit URL match or Bonjour probe) that
+    //    still answers → reuse. If the phone has no key and we have one, pair
+    //    again to hand it over.
     const saved = readConfig(configPath);
-    if (!opts.url && saved && (await probe(fetchImpl, saved.url, saved.deviceId))) {
+    const explicitUrl = opts.url?.replace(/\/+$/, "");
+    const savedMatches = !!saved && (explicitUrl ? saved.url === explicitUrl : await probe(fetchImpl, saved.url, saved.deviceId));
+    if (saved && savedMatches) {
       const info = await infoOf(fetchImpl, saved.url).catch(() => undefined);
       const credsNow = opts.credentials ?? credentialsFromEnv();
       if (info && info.credentialsReady) {
@@ -219,7 +222,6 @@ export class MobileBridge {
       log(`${saved.deviceName} has no key yet - pairing again to deliver it (approve on the iPhone)`);
       opts = { ...opts, url: saved.url, credentials: credsNow };
     }
-
     // 2. Resolve the phone (explicit URL or Bonjour).
     let phone: DiscoveredPhone | undefined;
     if (opts.url) {

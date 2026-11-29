@@ -37,14 +37,14 @@ struct CodePanel: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
             if let code {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    Text(code)
-                        .font(.system(.caption, design: .monospaced))
-                        .textSelection(.enabled)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                // Wrapped, not horizontally scrolled: a phone screen is narrow and
+                // every line should be readable at a glance.
+                Text(code)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
                 HStack {
                     Button { copy(includeHelper: false) } label: { Label("Copy", systemImage: "doc.on.doc") }
                         .buttonStyle(.borderedProminent).controlSize(.small)
@@ -99,7 +99,7 @@ struct CodePanel: View {
     private func copy(includeHelper: Bool) {
         guard let code else { return }
         copyToClipboard(includeHelper ? ((helper ?? "") + "\n\n" + code) : code)
-        model.toast = includeHelper ? "Copied snippet + helper" : "Copied"
+        model.showToast(includeHelper ? "Copied snippet + helper" : "Copied")
     }
 
     /// Share as a real file so AirDrop to a Mac lands as `name.ext`.

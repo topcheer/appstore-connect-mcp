@@ -26,18 +26,35 @@ struct ASC_HubApp: App {
 
 struct RootView: View {
     @EnvironmentObject var model: AppModel
+    /// Initial tab for screenshots / UI tests: `-asc-hub.start-tab reference|activity|settings`.
+    @AppStorage("asc-hub.start-tab") private var startTab = "today"
+    @State private var tab: Tab = .today
+
+    enum Tab: Hashable { case today, activity, reference, settings }
 
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             TodayView()
+                .tag(Tab.today)
                 .tabItem { Label("Today", systemImage: "wave.3.right") }
             ActivityView()
+                .tag(Tab.activity)
                 .tabItem { Label("Activity", systemImage: "waveform.path.ecg") }
                 .badge(model.events.filter { !$0.isSuccess && !$0.protocol }.count)
             ReferenceView()
+                .tag(Tab.reference)
                 .tabItem { Label("Reference", systemImage: "books.vertical") }
             SettingsView()
+                .tag(Tab.settings)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
+        }
+        .onAppear {
+            switch startTab {
+            case "activity": tab = .activity
+            case "reference": tab = .reference
+            case "settings": tab = .settings
+            default: break
+            }
         }
         .fullScreenCover(isPresented: $model.needsOnboarding) {
             OnboardingView()

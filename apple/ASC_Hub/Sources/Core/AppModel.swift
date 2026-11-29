@@ -25,6 +25,17 @@ final class AppModel: ObservableObject {
     @Published var busy = false
     @Published var lastError: String?
     @Published var toast: String?
+    private var toastTask: Task<Void, Never>?
+
+    /// Show a transient toast (auto-dismisses after 2.5 s).
+    func showToast(_ text: String) {
+        toast = text
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { self?.toast = nil }
+        }
+    }
     @Published var coreVersion = ""
     let hardwareBacked = SecureStore.isHardwareBacked
     @Published var needsOnboarding: Bool
@@ -71,7 +82,11 @@ final class AppModel: ObservableObject {
     // MARK: - bootstrap
 
     func bootstrap() {
-        if demo { _ = try? Rust.checked(Rust.setDemo(true)) }
+        if demo {
+            _ = try? Rust.checked(Rust.setDemo(true))
+            // No key needed in demo: apps/suggestions come from fixtures.
+            Task { await Task.yield(); loadApps() }
+        }
         if let saved = SecureStore.load() {
             Task { await restore(saved) }
         }
@@ -312,7 +327,7 @@ final class AppModel: ObservableObject {
                let handoff = Rust.decode(CredentialsHandoff.self, from: c) {
                 do {
                     try SecureStore.save(handoff)
-                    toast = "\(handoff.keyId) saved to Keychain"
+                    showToast("\(handoff.keyId) saved to Keychain")
                 } catch {
                     lastError = "Keychain save failed: \(error.localizedDescription)"
                 }
@@ -364,7 +379,7 @@ final class AppModel: ObservableObject {
         SecureStore.delete()
         _ = Rust.clearCredentials()
         credentials = CredentialsInfo()
-        toast = "Key forgotten"
+        showToast("Key forgotten")
     }
 
     func addCredentials(issuerId: String, keyId: String, p8: String, remember: Bool) async throws {
@@ -390,7 +405,10 @@ final class AppModel: ObservableObject {
     func setDemo(_ on: Bool) {
         demo = on
         UserDefaults.standard.set(on, forKey: Keys.demo)
-        Task { _ = try? Rust.checked(try await run { Rust.setDemo(on) }) }
+        Task {
+            _ = try? Rust.checked(try await run { Rust.setDemo(on) })
+            if on { loadApps() }
+        }
     }
 
     func setPairingMode(_ mode: String) {
