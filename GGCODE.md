@@ -114,6 +114,9 @@ A feature-parallel Rust implementation lives in `rust/` (crate `appstore-connect
 
 ## Release & npm publish
 
+Release ownership and the full runbook for both release tracks (this server and the ASC Hub
+iOS app on the App Store) live in `docs/release-handover.md`; owner is **ggops**.
+
 Fully automated via GitHub Actions **OIDC trusted publishing** (no `NPM_TOKEN`):
 
 ```bash
