@@ -17,7 +17,7 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 ## Steps
 
-1. `builds_getCollection` with query `filter[app]`=<app_id>, `sort`=-uploadedDate, `limit`=20, `fields[builds]=version,uploadedDate,processingState,expired,buildNumber,cfBundleVersion`, and include=preReleaseVersion. Add `filter[preReleaseVersion.version]`=<version> if given, and `filter[processingState]`=VALID to hide failed builds.
+1. `builds_getCollection` with query `filter[app]`=<app_id>, `sort`=-uploadedDate, `limit`=20, `fields[builds]=version,uploadedDate,processingState,expired,minOsVersion`, and include=preReleaseVersion. Live-verified: builds have no buildNumber/cfBundleVersion fields (400 PARAMETER_ERROR.INVALID) - the build number is attributes.version and the marketing version is preReleaseVersion.attributes.version. Add `filter[preReleaseVersion.version]`=<version> if given, and `filter[processingState]`=VALID to hide failed builds.
 2. Read data[0] as the newest. Report uploadedDate, processingState (VALID | PROCESSING | FAILED | INVALID), expired flag, and the id for chaining.
 3. For TestFlight state add `builds_betaAppReviewSubmission_getToOneRelated` (path id=buildId) to see betaReviewState.
 

@@ -37,6 +37,41 @@ if (bad.length) {
   process.exit(1);
 }
 
+// ── 1b. Validate `fields[<type>]=a,b,c` lists in recipes against the catalog ─
+// Apple answers 400 PARAMETER_ERROR.INVALID for any field the resource does not
+// expose. Valid names = the fields[<type>] enum on operations (schema.items.enum)
+// plus attribute/relationship names from resourceSchemas.
+const validFields = new Map();
+for (const t of tools.tools) {
+  for (const q of t.queryParams ?? []) {
+    const m = /^fields\[(.+)\]$/.exec(q.name);
+    if (!m) continue;
+    if (!validFields.has(m[1])) validFields.set(m[1], new Set());
+    for (const n of q.schema?.items?.enum ?? []) validFields.get(m[1]).add(n);
+  }
+}
+for (const rs of Object.values(tools.resourceSchemas ?? {})) {
+  const key = rs.resourceType;
+  if (!key) continue;
+  if (!validFields.has(key)) validFields.set(key, new Set());
+  const s = validFields.get(key);
+  for (const n of Object.keys(rs.attributes?.properties ?? {})) s.add(n);
+  for (const n of Object.keys(rs.relationships?.properties ?? {})) s.add(n);
+}
+const badFields = [];
+for (const r of knowledge.recipes) {
+  const text = [...r.steps, ...r.pitfalls].join("\n");
+  for (const m of text.matchAll(/fields\[([^\]=]+)\]=([A-Za-z0-9_,]+)/g)) {
+    const allowed = validFields.get(m[1]);
+    if (!allowed) { badFields.push(`${r.id}: fields[${m[1]}] - unknown resource type`); continue; }
+    for (const f of m[2].split(",").filter(Boolean)) if (!allowed.has(f)) badFields.push(`${r.id}: fields[${m[1]}] has '${f}' (not a field of ${m[1]})`);
+  }
+}
+if (badFields.length) {
+  console.error("build-skills: invalid field names in recipes (Apple would return 400):\n  " + badFields.join("\n  "));
+  process.exit(1);
+}
+
 // ── 2. Mirror into the Rust crate ──────────────────────────────────────────
 writeFileSync(join(root, "rust/recipes.json"), JSON.stringify(knowledge, null, 2) + "\n");
 
