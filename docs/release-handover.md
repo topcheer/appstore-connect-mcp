@@ -117,9 +117,15 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
   then AirDrop the `.mov` to the Mac and `attach` it.
 - Apple's API occasionally returns an undici `ConnectTimeoutError`; verify state, then retry.
 
-## Current state (2026-11-28)
+## Current state (2026-11-30)
 
-- Server: v1.3.0 published (npm, tag `v1.3.0`, crates, Docker); CI green on `c5e11bb`.
-- ASC Hub 1.0 (build 1): **WAITING_FOR_REVIEW** (reviewSubmission `5e181089-...`,
-  version `d375b62a-...`, appInfo `f5e3758a-...`, build `3d5ded3e-...`, $1.99). After approval
-  it auto-releases; nothing to do unless Apple rejects -> fix, bump build, re-run the procedure.
+- Server: v1.3.0 published (npm, tag `v1.3.0`, crates, Docker); CI green on `54f2b6f`.
+- ASC Hub 1.0, **build 2** (iOS 16.0 deployment target): **WAITING_FOR_REVIEW** after the
+  Guideline 2.1 rejection of build 1. reviewSubmission `5e181089-...` (the same submission the
+  version stayed attached to), version `d375b62a-...`, appInfo `f5e3758a-...`, build
+  `50eded7e-...`, $1.99, `AFTER_APPROVAL`. App Review notes (3,167 chars) cover Apple's six
+  requested items and an 84 s screen recording from a physical iPhone X (iOS 16.7.16) is attached
+  as `appStoreReviewAttachments`. After approval it auto-releases; if Apple rejects again:
+  fix -> bump build (`archive-appstore.sh 1.0.0 3`) -> upload -> `beta` -> `review` -> `submit`.
+- Leftover: an empty `READY_FOR_REVIEW` reviewSubmission (`a38ed7ca-...`) created while working
+  out the re-submission path. Harmless (it holds no items) and cannot be deleted.
