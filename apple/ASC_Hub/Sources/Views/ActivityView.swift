@@ -30,11 +30,20 @@ struct ActivityView: View {
                 .padding(.horizontal).padding(.vertical, 8)
 
                 if filtered.isEmpty {
-                    ContentUnavailableView(
-                        "No calls yet",
-                        systemImage: "waveform.path.ecg",
-                        description: Text("Start the server and pair your Mac — every tool call shows up here live.")
-                    )
+                    // Custom empty state (ContentUnavailableView is iOS 17+; we support iOS 16).
+                    VStack(spacing: 10) {
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 40))
+                            .foregroundStyle(Theme.accent.opacity(0.7))
+                        Text("No calls yet")
+                            .font(.headline)
+                        Text("Start the server and pair your Mac — every tool call shows up here live.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     // ScrollView+LazyVStack rather than List: fills the screen on iPad
                     // and keeps the dark theme (List brings its own background).

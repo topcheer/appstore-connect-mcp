@@ -52,6 +52,29 @@ asc-hub-metadata audit                  # must show: build VALID attached, price
 asc-hub-metadata submit                 # AFTER the owner confirmed the UI-only items below
 ```
 
+TestFlight build for the physical-device QA / App Review recording:
+
+```bash
+xcrun altool --upload-app -f build/ASC_Hub.ipa -t ios --apiKey 8KNYUZ47F2 --apiIssuer <issuer>
+ASC_BUILD_NUMBER=<n> asc-hub-metadata beta   # wait for THIS build to be VALID + write "what to test"
+asc-hub-metadata attach <recording.mov>      # App Review attachment on the reviewDetail
+ASC_RECORDING_NOTE="SCREEN RECORDING: ..." asc-hub-metadata review   # fold the note into the notes
+```
+
+### Device support
+
+Deployment target is **iOS 16.0** (was 17.0) so the app installs on the oldest physical test
+
+device, an **iPhone X / iPhone10,3, iOS 16.7.16** (that model's last supported iOS). Two iOS 17
+APIs had to go: `ContentUnavailableView` (replaced by a hand-rolled empty state in
+`ActivityView`) and the two-parameter `onChange(of:)` (now single-parameter in `ReferenceView`).
+No iOS 16 simulator runtime is available on this host, so iOS 16 behaviour is verified on the
+physical device via TestFlight, not locally.
+
+Physical-device installs go through **TestFlight internal testing** (`internalBuildState`
+`READY_FOR_BETA_TESTING`): Xcode on this host cannot deploy to that device
+(`pairingState: unsupported`, `ddiServicesAvailable: false`).
+
 `submit` creates/reuses a reviewSubmission, adds the version and sends `submitted:true`;
 success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROVAL` (auto-release).
 
@@ -73,6 +96,12 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
 - Relationships need explicit includes: `appStoreVersions?include=build`,
   `appInfos?include=primaryCategory,secondaryCategory`.
 - First version must not set `whatsNew` (409).
+- Internal TestFlight groups reject build assignment ("Cannot add internal group to a build");
+  account holders/admins see every VALID build automatically. Only external groups take builds.
+- App Review attachments accept images/video but a `.txt` file returns 500 UNEXPECTED_ERROR;
+  upload a real `.mov`/`.mp4`/`.png` (create -> PUT uploadOperations -> PATCH uploaded+md5 -> COMPLETE).
+- A fresh upload is not listed in `builds` for a few minutes: wait for the *expected build number*,
+  not merely the newest VALID build, or you will distribute the previous one.
 - Apple's API occasionally returns an undici `ConnectTimeoutError`; verify state, then retry.
 
 ## Current state (2026-11-28)

@@ -6,8 +6,9 @@
 //   review      → review notes + demo hint + attach build 1.0.0 (1)
 //   shots <lang> <displayType> <files...> → screenshot set + uploads
 //   audit       → print submission readiness (version, build, price, localization, shots, review)
-//   submit      → reviewSubmission + item + submitted:true (run audit first; UI-only prerequisites:
-//                 App Privacy "Data Not Collected" + active Paid Apps Agreement must be done by the owner)
+//   submit      → reviewSubmission + item + submitted:true (run audit first)
+//   beta        → wait for a build number to process (ASC_BUILD_NUMBER) and write TestFlight what-to-test
+//   attach <file> → App Review attachment (the physical-device screen recording)
 // Env: APP_STORE_CONNECT_ISSUER_ID / _KEY_ID / _P8_FILE; review also needs ASC_REVIEW_FIRST/_LAST/_PHONE/_EMAIL
 import fs from "node:fs";
 import path from "node:path";
@@ -31,6 +32,40 @@ const CONTACT = {
   contactFirstName: process.env.ASC_REVIEW_FIRST, contactLastName: process.env.ASC_REVIEW_LAST,
   contactPhone: process.env.ASC_REVIEW_PHONE, contactEmail: process.env.ASC_REVIEW_EMAIL,
 };
+// Filled in once the physical-device recording exists, e.g.
+// "SCREEN RECORDING: captured on a physical iPhone (iOS 26.1) via QuickTime; starts from app launch."
+const RECORDING_NOTE = process.env.ASC_RECORDING_NOTE ?? "";
+
+// App Review notes (Apple's `notes` field is capped at 4,000 chars). Structured to mirror
+// the numbered items in Apple's Guideline 2.1 "Information Needed" request.
+const NOTES = [
+  "PURPOSE & AUDIENCE",
+  "ASC Hub is a developer utility: it runs an App Store Connect (MCP) server on the iPhone so AI coding agents on the user's own Mac (ggcode, Claude Desktop, Cursor, VS Code...) can manage the user's OWN App Store Connect account. Audience: iOS developers who hold their own App Store Connect API key. Problem solved: agents can read builds, versions, TestFlight, IAPs and run release workflows while the .p8 key never leaves the phone. Value: 1,216 operations + 20 workflow recipes with copy-ready Swift/TypeScript/cURL/Python code, and a per-app 'what to do next' list.",
+  "",
+  "NO ACCOUNTS, NO PAID CONTENT IN-APP",
+  "No account creation or login, no user-generated content, no in-app purchase (paid up front), no ads, no analytics. Account deletion is not applicable. Face ID is used only to approve pairing and optionally destructive calls.",
+  "",
+  "HOW TO REVIEW (no credentials needed)",
+  "1. Launch the app: Today shows server status and 'Next steps'.",
+  "2. Settings -> turn ON Demo Mode: fully offline fixtures of a fictional studio ('Orbit Labs' / 'Rocket Notes'); no key or network needed.",
+  "3. Activity lists API calls. Reference is the searchable catalog of all 1,216 operations and 20 recipes; tap one for parameters, the JSON:API body shape, verified pitfalls and generated Swift / TypeScript / cURL / Python code (Code tab, copy/share).",
+  "4. Optional live flow (not required): on a Mac on the same Wi-Fi run `npx @ggaiteam/appstore-connect-mcp --mobile`; it discovers the phone over Bonjour, does an encrypted pairing handshake the user approves on the phone, and the user's own .p8 key is sealed in the Secure Enclave. Calls then go from the phone directly to api.appstoreconnect.apple.com.",
+  "The attached screen recording shows: launch -> Today -> Activity -> Reference -> code generation -> Settings (Demo Mode).",
+  RECORDING_NOTE,
+  "",
+  "EXTERNAL SERVICES / PLATFORMS",
+  "- App Store Connect API (api.appstoreconnect.apple.com): only in live mode, with the user's own key, called from the device.",
+  "- Bonjour / local network: pairing with the user's own Mac on the same Wi-Fi only. No servers of ours.",
+  "- npm package @ggaiteam/appstore-connect-mcp: the optional Mac-side bridge, open source (github.com/topcheer/appstore-connect-mcp).",
+  "- No third-party AI, analytics, crash reporting, ads or payment services.",
+  "",
+  "REGIONAL DIFFERENCES",
+  "None. One build, identical behaviour in every region, world-wide availability, en-US content.",
+  "",
+  "REGULATED INDUSTRY / THIRD-PARTY MATERIAL",
+  "Not applicable: a developer tool using Apple's public App Store Connect API with the developer's own key; no regulated services or protected content. Sold to any developer on the public App Store (not a custom enterprise app).",
+].filter(Boolean).join("\n");
+
 function requireContact() {
   const missing = Object.entries(CONTACT).filter(([, v]) => !v).map(([k]) => k);
   if (missing.length) throw new Error(`missing App Review contact env: ${missing.join(", ")} (set ASC_REVIEW_FIRST/LAST/PHONE/EMAIL; phone must be +CC)`);
@@ -140,6 +175,7 @@ async function category() {
 
 async function review() {
   requireContact();
+  if (NOTES.length > 4000) throw new Error(`notes are ${NOTES.length} chars; Apple's limit is 4000`);
   let detail = await api("GET", `/v1/appStoreVersions/${VERSION}/appStoreReviewDetail`);
   if (!detail.data) {
     detail = await api("POST", "/v1/appStoreReviewDetails", {
@@ -150,14 +186,10 @@ async function review() {
   await api("PATCH", `/v1/appStoreReviewDetails/${r.id}`, {
     data: {
       type: "appStoreReviewDetails", id: r.id,
-      attributes: {
-        ...CONTACT,
-        notes: "No sign-in required. The app is a local App Store Connect API (MCP) server for developers.\n\nTo review without an App Store Connect API key: open Settings → enable Demo mode. Today shows the server status and 'Next steps'; Activity lists API calls; Reference lists all operations and recipes with generated code. With Demo mode on, run the bridge (npx @ggaiteam/appstore-connect-mcp --mobile) on a Mac on the same Wi‑Fi to see live calls in Activity.\n\nLive API calls need a Team Agent/App Manager App Store Connect API key (.p8); the reviewer is not expected to supply one.",
-        demoAccountRequired: false,
-      },
+      attributes: { ...CONTACT, notes: NOTES, demoAccountRequired: false },
     },
   });
-  console.log("review detail written");
+  console.log("review detail written (notes", NOTES.length, "chars)");
 
   // Attach the processed build.
   const builds = await api("GET", `/v1/builds?filter[app]=${APP}&filter[preReleaseVersion.version]=1.0.0&sort=-uploadedDate&limit=1`);
@@ -250,6 +282,81 @@ async function audit() {
   console.log("REVIEW: contact:", r.contactFirstName, r.contactLastName, r.contactPhone, r.contactEmail, "| demoAcctReq:", r.demoAccountRequired, "| notes:", r.notes?.length);
 }
 
+// beta → wait for the newest build to process, then distribute it to the internal TestFlight group
+// (physical-device installs for QA / the App Review screen recording).
+async function beta() {
+  const market = process.env.ASC_MARKETING_VERSION ?? "1.0.0";
+  // Wait for THIS build number, not merely the newest VALID one (a fresh upload is not listed
+  // for a few minutes, so the previous build would otherwise be picked).
+  const expected = process.env.ASC_BUILD_NUMBER;
+  let build;
+  for (let i = 0; i < 80; i++) {
+    const r = await api("GET", `/v1/builds?filter[app]=${APP}&filter[preReleaseVersion.version]=${market}&sort=-uploadedDate&limit=10`);
+    const list = r.data ?? [];
+    build = expected ? list.find((b) => String(b.attributes.version) === String(expected)) : list[0];
+    const st = build?.attributes.processingState;
+    if (!build) { if (i % 4 === 0) console.log(`waiting for build ${expected ?? "?"} to appear in App Store Connect`); }
+    else if (st === "VALID") break;
+    else if (st === "FAILED" || st === "INVALID") throw new Error(`build ${build.id} processingState ${st}`);
+    else if (i % 4 === 0) console.log("waiting for processing:", st);
+    await new Promise((res) => setTimeout(res, 15000));
+  }
+  if (!build) throw new Error(`build ${expected ?? "(latest)"} never appeared`);
+  if (expected && String(build.attributes.version) !== String(expected)) throw new Error(`newest build is ${build.attributes.version}, expected ${expected}`);
+  console.log("build", build.attributes.version, build.attributes.processingState, build.id);
+
+  // TestFlight app info is required before a build can be handed to testers.
+  const bl = await api("GET", `/v1/apps/${APP}/betaAppLocalizations`);
+  if (!bl.data?.some((l) => l.attributes.locale === "en-US")) {
+    await api("POST", "/v1/betaAppLocalizations", {
+      data: { type: "betaAppLocalizations", attributes: { locale: "en-US", description: "ASC Hub runs an App Store Connect (MCP) server on your iPhone for the AI agents on your Mac.", feedbackEmail: "support@ggcode.dev" }, relationships: { app: { data: { type: "apps", id: APP } } } },
+    });
+    console.log("created beta app localization (en-US)");
+  }
+
+  const groups = await api("GET", `/v1/betaGroups?filter[app]=${APP}`);
+  const internal = groups.data.filter((g) => g.attributes.isInternalGroup);
+  const external = groups.data.filter((g) => !g.attributes.isInternalGroup);
+  // Live-verified: internal groups reject build assignment ("Cannot add internal group to a
+  // build") - account holders/admins see every valid build in TestFlight automatically.
+  for (const g of process.env.ASC_BETA_EXTERNAL === "1" ? external : []) {
+    await api("POST", `/v1/betaGroups/${g.id}/relationships/builds`, { data: [{ type: "builds", id: build.id }] });
+  }
+
+  const whatsNew = process.env.ASC_BETA_WHATS_NEW ?? "First TestFlight build of ASC Hub 1.0: Today / Activity / Reference, offline Demo Mode in Settings, and generated code for 1,216 App Store Connect operations.";
+  const bls = await api("GET", `/v1/builds/${build.id}/betaBuildLocalizations`);
+  const en = bls.data?.find((l) => l.attributes.locale === "en-US");
+  if (en) await api("PATCH", `/v1/betaBuildLocalizations/${en.id}`, { data: { type: "betaBuildLocalizations", id: en.id, attributes: { whatsNew } } });
+  else await api("POST", "/v1/betaBuildLocalizations", { data: { type: "betaBuildLocalizations", attributes: { locale: "en-US", whatsNew }, relationships: { build: { data: { type: "builds", id: build.id } } } } });
+  console.log("distributed to internal group(s):", internal.map((g) => g.attributes.name).join(", "), "| what to test written");
+}
+
+// attach <file> → App Review attachment on the reviewDetail (e.g. the physical-device recording).
+async function attach(file) {
+  const detail = await api("GET", `/v1/appStoreVersions/${VERSION}/appStoreReviewDetail`);
+  if (!detail.data) throw new Error("no reviewDetail yet; run `review` first");
+  const bytes = fs.readFileSync(file);
+  const fileName = path.basename(file);
+  const md5 = crypto.createHash("md5").update(bytes).digest("hex");
+  const res = await api("POST", "/v1/appStoreReviewAttachments", {
+    data: { type: "appStoreReviewAttachments", attributes: { fileName, fileSize: bytes.length }, relationships: { appStoreReviewDetail: { data: { type: "appStoreReviewDetails", id: detail.data.id } } } },
+  });
+  const a = res.data;
+  for (const op of a.attributes.uploadOperations ?? []) {
+    const headers = Object.fromEntries((op.requestHeaders ?? []).map((h) => [h.name, h.value]));
+    const up = await fetch(op.url, { method: op.method, headers, body: bytes.subarray(op.offset, op.offset + op.length) });
+    if (!up.ok) throw new Error(`upload ${fileName} @${op.offset} → ${up.status} ${await up.text()}`);
+  }
+  await api("PATCH", `/v1/appStoreReviewAttachments/${a.id}`, { data: { type: "appStoreReviewAttachments", id: a.id, attributes: { uploaded: true, sourceFileChecksum: md5 } } });
+  for (let i = 0; i < 20; i++) {
+    const st = (await api("GET", `/v1/appStoreReviewAttachments/${a.id}`)).data.attributes.assetDeliveryState;
+    if (st?.state === "COMPLETE") { console.log("attached", fileName, bytes.length, "bytes →", a.id); return; }
+    if (st?.state === "FAILED") throw new Error(`attachment failed: ${JSON.stringify(st.errors)}`);
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  console.log("uploaded", fileName, "but state did not reach COMPLETE yet; id", a.id);
+}
+
 // Follows skills/submit-for-review: reuse an open submission, never create one speculatively.
 async function submit() {
   const v = await api("GET", `/v1/appStoreVersions/${VERSION}`);
@@ -283,5 +390,5 @@ async function submit() {
 }
 
 const [step, ...args] = process.argv.slice(2);
-const steps = { text: upsertLocalization, category, review, shots, audit, submit };
+const steps = { text: upsertLocalization, category, review, shots, audit, submit, beta, attach };
 await steps[step]?.(...args);

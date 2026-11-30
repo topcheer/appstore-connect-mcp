@@ -67,7 +67,8 @@ struct ReferenceView: View {
             .navigationTitle("Reference")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search 1,216 APIs by task or id")
-            .onChange(of: query) { _, q in
+            // Single-parameter form: the two-parameter closure is iOS 17+.
+            .onChange(of: query) { q in
                 task?.cancel()
                 let trimmed = q.trimmingCharacters(in: .whitespaces)
                 guard !trimmed.isEmpty else { results = SearchResults(total: 0, results: [], recipes: []); return }
