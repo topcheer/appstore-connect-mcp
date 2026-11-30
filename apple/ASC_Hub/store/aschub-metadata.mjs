@@ -50,7 +50,7 @@ const NOTES = [
   "2. Settings -> turn ON Demo Mode: fully offline fixtures of a fictional studio ('Orbit Labs' / 'Rocket Notes'); no key or network needed.",
   "3. Activity lists API calls. Reference is the searchable catalog of all 1,216 operations and 20 recipes; tap one for parameters, the JSON:API body shape, verified pitfalls and generated Swift / TypeScript / cURL / Python code (Code tab, copy/share).",
   "4. Optional live flow (not required): on a Mac on the same Wi-Fi run `npx @ggaiteam/appstore-connect-mcp --mobile`; it discovers the phone over Bonjour, does an encrypted pairing handshake the user approves on the phone, and the user's own .p8 key is sealed in the Secure Enclave. Calls then go from the phone directly to api.appstoreconnect.apple.com.",
-  "The attached screen recording shows: launch -> Today -> Activity -> Reference -> code generation -> Settings (Demo Mode).",
+  "The attached screen recording shows: launch from the Home Screen -> Today -> Settings (Demo Mode ON) -> Activity -> Reference -> search -> recipe detail -> Code.",
   RECORDING_NOTE,
   "",
   "EXTERNAL SERVICES / PLATFORMS",
@@ -357,7 +357,12 @@ async function attach(file) {
   console.log("uploaded", fileName, "but state did not reach COMPLETE yet; id", a.id);
 }
 
-// Follows skills/submit-for-review: reuse an open submission, never create one speculatively.
+// Submits (or RE-submits) version VERSION for App Review.
+// Live-verified flow after a rejection: the version stays attached to the rejected submission
+// (state UNRESOLVED_ISSUES, item REJECTED), so adding it to a NEW submission fails with
+// STATE_ERROR.ITEM_PART_OF_ANOTHER_SUBMISSION - the fix is to PATCH the submission that already
+// holds the version. Right after metadata/build changes Apple answers 409 "Version is not ready
+// to be submitted yet, please try again later", so submission is retried with backoff.
 async function submit() {
   const v = await api("GET", `/v1/appStoreVersions/${VERSION}`);
   const state = v.data.attributes.appStoreState;
@@ -368,25 +373,54 @@ async function submit() {
   if (!/PREPARE_FOR_SUBMISSION|READY_FOR_REVIEW|PREORDER_READY_FOR_REVIEW|DEVELOPER_REJECTED|REJECTED|REPLACED_WITH_NEW_DEVELOPER_REJECTED_VERSION/.test(state)) {
     throw new Error(`version state ${state} is not submittable; run \`audit\` and fix metadata first`);
   }
-  const open = await api("GET", `/v1/reviewSubmissions?filter[platform]=IOS&filter[app]=${APP}`);
-  let sub = open.data.find((s) => /READY_FOR_REVIEW|UNRESOLVED_ISSUES/.test(s.attributes.state));
-  if (!sub) {
-    sub = (await api("POST", "/v1/reviewSubmissions", {
+
+  // Which submission already holds this version?
+  const all = await api("GET", `/v1/reviewSubmissions?filter[platform]=IOS&filter[app]=${APP}&limit=20`);
+  let holder = null;
+  for (const s of all.data ?? []) {
+    if (!/READY_FOR_REVIEW|UNRESOLVED_ISSUES/.test(s.attributes.state)) continue;
+    const items = await api("GET", `/v1/reviewSubmissions/${s.id}/items`);
+    if ((items.data ?? []).some((it) => it.relationships?.appStoreVersion?.data?.id === VERSION)) { holder = s; break; }
+  }
+
+  if (!holder) {
+    holder = (await api("POST", "/v1/reviewSubmissions", {
       data: { type: "reviewSubmissions", attributes: { platform: "IOS" }, relationships: { app: { data: { type: "apps", id: APP } } } },
     })).data;
-    console.log("created review submission", sub.id);
+    console.log("created review submission", holder.id);
+    await api("POST", "/v1/reviewSubmissionItems", {
+      data: { type: "reviewSubmissionItems", relationships: { reviewSubmission: { data: { type: "reviewSubmissions", id: holder.id } }, appStoreVersion: { data: { type: "appStoreVersions", id: VERSION } } } },
+    });
+    console.log("added version to", holder.id);
   } else {
-    console.log("reusing open review submission", sub.id, sub.attributes.state);
+    console.log("submission already holds this version:", holder.id, holder.attributes.state);
   }
-  await api("POST", "/v1/reviewSubmissionItems", {
-    data: { type: "reviewSubmissionItems", relationships: { reviewSubmission: { data: { type: "reviewSubmissions", id: sub.id } }, appStoreVersion: { data: { type: "appStoreVersions", id: VERSION } } } },
-  });
-  const done = await api("PATCH", `/v1/reviewSubmissions/${sub.id}`, {
-    data: { type: "reviewSubmissions", id: sub.id, attributes: { submitted: true } },
-  });
-  console.log("submitted →", done.data.attributes.state);
-  const items = await api("GET", `/v1/reviewSubmissions/${sub.id}/items`);
+
+  let done;
+  for (let attempt = 1; attempt <= 30; attempt++) {
+    try {
+      done = (await api("PATCH", `/v1/reviewSubmissions/${holder.id}`, {
+        data: { type: "reviewSubmissions", id: holder.id, attributes: { submitted: true } },
+      })).data;
+      break;
+    } catch (e) {
+      const transient = /not ready to be submitted|try again later/i.test(e.message);
+      if (!transient) {
+        if (/state does not allow adding more items/i.test(e.message) || /ITEM_PART_OF_ANOTHER_SUBMISSION/.test(e.message)) {
+          throw new Error(`${e.message}\n\nA submission that holds this version must be updated, not replaced; ` +
+            `check \`/v1/reviewSubmissions?filter[app]=${APP}\` and its items.`);
+        }
+        throw e;
+      }
+      if (attempt % 3 === 1) console.log(`attempt ${attempt}: version not ready yet, retrying in 20s`);
+      await new Promise((r) => setTimeout(r, 20000));
+    }
+  }
+  if (!done) throw new Error("submission still not accepted after retries; try again later");
+  console.log("submitted →", done.attributes.state);
+  const items = await api("GET", `/v1/reviewSubmissions/${holder.id}/items`);
   for (const it of items.data ?? []) console.log("  item", it.attributes.state, it.relationships?.appStoreVersion?.data?.id === VERSION ? "version" : "");
+  console.log("VERSION NOW:", (await api("GET", `/v1/appStoreVersions/${VERSION}`)).data.attributes.appStoreState);
 }
 
 const [step, ...args] = process.argv.slice(2);

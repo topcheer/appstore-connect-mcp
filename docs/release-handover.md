@@ -102,6 +102,19 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
   upload a real `.mov`/`.mp4`/`.png` (create -> PUT uploadOperations -> PATCH uploaded+md5 -> COMPLETE).
 - A fresh upload is not listed in `builds` for a few minutes: wait for the *expected build number*,
   not merely the newest VALID build, or you will distribute the previous one.
+- Re-submitting after a rejection: the version stays attached to the rejected submission
+  (`UNRESOLVED_ISSUES`, item `REJECTED`), so adding it to a *new* submission fails
+  `STATE_ERROR.ITEM_PART_OF_ANOTHER_SUBMISSION`, and a submission that already holds an item
+  rejects `createInstance` on it. `submit` therefore finds the submission that holds the version
+  and PATCHes `submitted:true` on it, retrying while Apple answers the transient 409
+  "Version is not ready to be submitted yet, please try again later" (observed to clear within
+  about a minute after metadata/build changes).
+- App Review recordings: `record-device.sh` can capture a USB-attached trusted iPhone screen via
+  ffmpeg/AVFoundation, but on this host an iOS 16 device exposes no capture source
+  (`idb screenshot` -> `secureStartService ... service is invalid`, `screen_dimensions 0x0`,
+  device reports `pairingState: unsupported` because Xcode only ships the iOS 27 DDI). Use the
+  phone's own screen recording instead (Settings -> Control Center -> add "Screen Recording"),
+  then AirDrop the `.mov` to the Mac and `attach` it.
 - Apple's API occasionally returns an undici `ConnectTimeoutError`; verify state, then retry.
 
 ## Current state (2026-11-28)
