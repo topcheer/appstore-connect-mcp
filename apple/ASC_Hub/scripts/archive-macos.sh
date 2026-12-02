@@ -1,0 +1,95 @@
+#!/bin/bash
+# Release path of the Mac app: archive (universal, Apple Distribution) → installer
+# .pkg (productbuild, signed with "3rd Party Mac Developer Installer") → validate
+# → upload to App Store Connect with the API key (altool, no Xcode account needed).
+#
+#   scripts/archive-macos.sh            archive + pkg + validate + upload
+#   scripts/archive-macos.sh archive    archive + pkg + validate only
+#   BUILD_NUMBER=3 scripts/archive-macos.sh
+#
+# We do not use `xcodebuild -exportArchive`: its re-sign step maps the app's
+# provisioning profile onto every Mach-O in the bundle, including the bare
+# asc-mcp tool (same code-signing identifier as the app so it shares the sandbox
+# container), and fails with "asc-mcp does not support provisioning profiles".
+# productbuild + Transporter accept the same archive.
+#
+# Requires scripts/profiles.mjs store ("gg.ai.aschub Mac AppStore") and a
+# "3rd Party Mac Developer Installer" identity in the keychain.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+MODE="${1:-upload}"
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
+PROFILE="gg.ai.aschub Mac AppStore"
+KEY_ID="${APP_STORE_CONNECT_KEY_ID:-8KNYUZ47F2}"
+KEY_PATH="${APP_STORE_CONNECT_P8_FILE:-$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8}"
+ISSUER="${APP_STORE_CONNECT_ISSUER_ID:-}"
+ARCHIVE="$ROOT/build/ASC_Hub-macOS.xcarchive"
+EXPORT="$ROOT/build/export-macos"
+# The installer identity: by SHA-1 when installer-cert.mjs recorded one (several
+# same-named identities may exist in the keychain, some revoked); otherwise the
+# first valid one under the `basic` policy (the `codesigning` policy hides them).
+SHA1_FILE="$HOME/.appstoreconnect/private_keys/MacInstaller.sha1"
+if [[ -n "${INSTALLER_IDENTITY_SHA1:-}" ]]; then
+  INSTALLER="$INSTALLER_IDENTITY_SHA1"
+elif [[ -f "$SHA1_FILE" ]]; then
+  INSTALLER="$(tr -d '[:space:]' < "$SHA1_FILE")"
+else
+  INSTALLER="$(security find-identity -v -p basic | awk -F'"' '/Mac Developer Installer|Mac Installer Distribution/{print $2; exit}')"
+fi
+if [[ "$INSTALLER" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+  security find-identity -v -p basic | grep -qi "$INSTALLER" || { echo "installer identity $INSTALLER not found in the keychain"; exit 1; }
+fi
+
+if [[ -z "$ISSUER" ]]; then
+  ISSUER=$(grep -h 'APP_STORE_CONNECT_ISSUER_ID' "$HOME/.ggcode/mcp_servers.yaml" 2>/dev/null | awk '{print $2}' | head -1 || true)
+fi
+[[ -n "$ISSUER" ]] || { echo "set APP_STORE_CONNECT_ISSUER_ID"; exit 1; }
+[[ -f "$KEY_PATH" ]] || { echo "api key not found: $KEY_PATH"; exit 1; }
+
+mkdir -p "$ROOT/build"
+cd "$ROOT"
+
+# The helper must be current (universal + embedded Info.plist).
+[[ -x Prebuilt/asc-mcp ]] || ../../rust/build-macos.sh
+
+rm -rf "$ARCHIVE" "$EXPORT"
+echo "== archive (Release, universal, build $BUILD_NUMBER)"
+xcodebuild archive -project ASC_Hub.xcodeproj -scheme ASC_HubMac -configuration Release \
+  -destination 'generic/platform=macOS' -archivePath "$ARCHIVE" \
+  PROVISIONING_PROFILE_SPECIFIER="$PROFILE" CODE_SIGN_IDENTITY="Apple Distribution" \
+  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" \
+  2>&1 | grep -E 'error:|warning: .*(SourcesMac|embed)|ARCHIVE (SUCCEEDED|FAILED)|OK  helper|reseal|bound Info.plist' || true
+[[ -d "$ARCHIVE" ]] || { echo "archive failed"; exit 1; }
+
+APP="$ARCHIVE/Products/Applications/ASC Hub.app"
+echo "== signature of the archived app"
+codesign --verify --deep --strict "$APP" && echo "seal OK"
+codesign -d --entitlements :- "$APP" 2>/dev/null | plutil -p - | sed 's/^/  /'
+echo "== helper"
+lipo -info "$APP/Contents/Resources/asc-mcp"
+codesign -d --verbose=4 "$APP/Contents/Resources/asc-mcp" 2>&1 | grep -E 'Identifier=|Info.plist' | sed 's/^/  /'
+
+VERSION=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
+PKG="$EXPORT/ASC-Hub-$VERSION-$BUILD_NUMBER.pkg"
+mkdir -p "$EXPORT"
+echo "== pkg: $PKG"
+if [[ -z "$INSTALLER" ]]; then
+  echo "no \"3rd Party Mac Developer Installer\" identity in the keychain → unsigned pkg (validation/upload will fail; see scripts/installer-cert.mjs)"
+  productbuild --component "$APP" /Applications --version "$VERSION" --identifier gg.ai.aschub "$PKG"
+else
+  productbuild --component "$APP" /Applications --version "$VERSION" --identifier gg.ai.aschub --sign "$INSTALLER" "$PKG"
+fi
+pkgutil --check-signature "$PKG" 2>&1 | head -2 || true
+
+echo "== validate (Transporter)"
+xcrun altool --validate-app -f "$PKG" -t macos --apiKey "$KEY_ID" --apiIssuer "$ISSUER" --output-format json 2>&1 \
+  | grep -E '"message"|VERIFY|SUCCEEDED|FAILED|No errors' | sed 's/^ *//' | head -20
+
+if [[ "$MODE" == "upload" ]]; then
+  echo "== upload $(basename "$PKG")"
+  # Xcode 27 ships no iTMSTransporter any more; altool wraps the same Transporter.
+  xcrun altool --upload-app -f "$PKG" -t macos --apiKey "$KEY_ID" --apiIssuer "$ISSUER" --output-format json 2>&1 \
+    | grep -E '"success-message"|"message"|UPLOAD|FAILED|No errors' | sed 's/^ *//' | head -20
+else
+  echo "== archive only: $PKG"
+fi

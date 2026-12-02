@@ -42,6 +42,11 @@ impl Mcp {
         Self::build(Some(creds), verbose, None)
     }
 
+    /// Desktop helper: credentials up front, telemetry attached (ASC Hub Mac app).
+    pub fn new_with_telemetry(creds: Credentials, verbose: bool, telemetry: Arc<Telemetry>) -> Self {
+        Self::build(Some(creds), verbose, Some(telemetry))
+    }
+
     /// Mobile: no credentials until pairing succeeds, telemetry attached.
     pub fn new_mobile(telemetry: Arc<Telemetry>) -> Self {
         Self::build(None, false, Some(telemetry))
@@ -742,6 +747,12 @@ fn stringify_arg(v: Option<&Value>) -> String {
 
 /// Stdio transport: newline-delimited JSON-RPC on stdin/stdout.
 pub async fn run_stdio(mcp: Arc<Mcp>) {
+    run_stdio_as(mcp, Source::system()).await
+}
+
+/// Like [`run_stdio`], attributing every request to `source` — the MCP client
+/// that spawned us (`ASCHUB_CLIENT`), so the Activity view shows who called what.
+pub async fn run_stdio_as(mcp: Arc<Mcp>, source: Source) {
     eprintln!("[appstore-connect-mcp] stdio transport ready");
     let stdin = tokio::io::stdin();
     let mut lines = BufReader::new(stdin).lines();
@@ -754,7 +765,7 @@ pub async fn run_stdio(mcp: Arc<Mcp>) {
         }
         match serde_json::from_str::<Value>(line) {
             Ok(msg) => {
-                if let Some(resp) = mcp.handle_message(&msg).await {
+                if let Some(resp) = mcp.handle_message_from(&msg, Some(&source)).await {
                     let mut rendered = serde_json::to_string(&resp).unwrap_or_default();
                     rendered.push('\n');
                     if stdout.write_all(rendered.as_bytes()).await.is_err() {

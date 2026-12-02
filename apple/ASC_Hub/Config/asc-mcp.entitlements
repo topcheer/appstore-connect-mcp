@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.app-sandbox</key><true/>
+  <key>com.apple.security.network.client</key><true/>
+  <!-- No application-identifier here on purpose: the helper is a bare executable
+       spawned by other apps, so AMFI would demand its own provisioning profile.
+       Its container is the app's container because the code-signing identifier and
+       the embedded __info_plist both say gg.ai.aschub (see embed-helper.sh). -->
+</dict>
+</plist>

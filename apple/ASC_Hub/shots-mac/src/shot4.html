@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+.shot { position: absolute; left: 160px; top: 56px; }
+.shot img { height: 1480px; display: block; }
+.copy { position: absolute; left: 1120px; top: 230px; width: 1280px; }
+.code { margin-top: 64px; padding: 36px 44px; border-radius: 24px; background: #0c0e13; border: 1px solid rgba(255,255,255,0.10);
+  font-family: "SF Mono", Menlo, monospace; font-size: 28px; line-height: 1.6; color: #aab3c7; }
+.code .ok { color: #5ad17a; font-weight: 600; } .code .k { color: #8b9bff; }
+</style></head><body>
+<div class="shot"><img class="window" src="popover.png" alt=""></div>
+<div class="copy">
+  <div class="eyebrow">Sandboxed &amp; verified</div>
+  <h1>Your key never<br><span class="dim">leaves the app.</span></h1>
+  <p class="sub">The bundled <b>asc-mcp</b> server ships inside ASC Hub.app and runs in the macOS sandbox, reading only the credentials stored in the app's own container.</p>
+  <div class="checks">
+    <div class="check"><div class="tick">✓</div><div><span><b>One entry per tool</b> — backed up before it is written.</span></div></div>
+    <div class="check"><div class="tick">✓</div><div><span><b>Repair built in</b> — stale paths are fixed after the app moves.</span></div></div>
+    <div class="check"><div class="tick">✓</div><div><span><b>Mac App Store build</b> — notarized, sandboxed, signed by Apple.</span></div></div>
+  </div>
+  <div class="code"><span class="k">$</span> claude mcp list<br>appstore-connect: …/ASC Hub.app/Contents/Resources/asc-mcp  <span class="ok">✔ Connected</span></div>
+</div>
+</body></html>

@@ -1,0 +1,85 @@
+#!/bin/bash
+# Runs as the LAST build phase of the ASC_HubMac target:
+#   1. make sure the universal Rust MCP server exists (Prebuilt/asc-mcp),
+#   2. copy it into Contents/MacOS/ and codesign it with asc-mcp.entitlements
+#      (sandbox + network client, same application identifier as the app),
+#   3. re-seal the app bundle so the helper is covered by the app signature.
+set -euo pipefail
+
+ROOT="$SRCROOT"
+PREBUILT="$ROOT/Prebuilt/asc-mcp"
+if [[ ! -x "$PREBUILT" || -n "${ASC_HUB_REBUILD_RUST:-}" ]]; then
+  "$ROOT/../../rust/build-macos.sh" --force
+fi
+
+APP="$TARGET_BUILD_DIR/$PRODUCT_NAME.app"
+[[ -d "$APP" ]] || APP="$BUILT_PRODUCTS_DIR/$PRODUCT_NAME.app"
+[[ -d "$APP" ]] || { echo "error: app bundle not found at $APP"; exit 1; }
+# The helper is a sealed resource, not a nested executable: Xcode's export step
+# re-signs everything in Contents/MacOS with the app's profile, which a bare
+# tool "does not support". Contents/Resources keeps it out of that path.
+mkdir -p "$APP/Contents/Resources"
+cp -f "$PREBUILT" "$APP/Contents/Resources/asc-mcp"
+chmod 755 "$APP/Contents/Resources/asc-mcp"
+
+IDENT="${EXPANDED_CODE_SIGN_IDENTITY:-}"
+if [[ -z "$IDENT" ]]; then
+  case "$CONFIGURATION" in
+    Debug)   IDENT=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/{print $2; exit}') ;;
+    *)       IDENT=$(security find-identity -v -p codesigning | awk -F'"' '/Apple Distribution/{print $2; exit}') ;;
+  esac
+fi
+[[ -n "$IDENT" ]] || { echo "error: no code signing identity (EXPANDED_CODE_SIGN_IDENTITY empty)"; exit 1; }
+
+TEAM="${DEVELOPMENT_TEAM:-}"
+[[ -n "$TEAM" ]] || { echo "error: DEVELOPMENT_TEAM is not set"; exit 1; }
+
+expand() { # expand $(AppIdentifierPrefix) the way Xcode does for entitlements files
+  sed "s/\$(AppIdentifierPrefix)/$TEAM./g" "$1"
+}
+HELPER_ENT=$(mktemp -t asc-ent).entitlements
+APP_ENT=$(mktemp -t asc-ent).entitlements
+expand "$ROOT/Config/asc-mcp.entitlements" > "$HELPER_ENT"
+if [[ -n "${CODE_SIGN_ENTITLEMENTS:-}" ]]; then
+  expand "$ROOT/$CODE_SIGN_ENTITLEMENTS" > "$APP_ENT"
+else
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict/></plist>\n' > "$APP_ENT"
+fi
+
+RUNTIME=()
+[[ "${ENABLE_HARDENED_RUNTIME:-NO}" == "YES" ]] && RUNTIME=(--options runtime)
+
+echo "== codesign asc-mcp ($IDENT)"
+# Same code-signing identifier as the app: libsystem_secinit derives the sandbox
+# container from it, so the helper shares the app's container (credentials.json).
+codesign --force --sign "$IDENT" --identifier gg.ai.aschub \
+  --entitlements "$HELPER_ENT" --timestamp=none "$APP/Contents/Resources/asc-mcp"
+codesign -d --verbose=4 "$APP/Contents/Resources/asc-mcp" 2>&1 | grep -q 'Info.plist entries' \
+  || echo "warning: asc-mcp signature has no bound Info.plist (rebuild with rust/build-macos.sh --force)"
+
+# Debug builds of Xcode 27 carry a `*.debug.dylib` (and __preview.dylib) next to
+# the executor; the bundle can only be sealed when every Mach-O in MacOS is signed.
+for dylib in "$APP"/Contents/MacOS/*.dylib; do
+  [[ -e "$dylib" ]] || continue
+  codesign --force --sign "$IDENT" --timestamp=none --options runtime "$dylib"
+done
+incomplete=0
+# `xcodebuild test` embeds the test bundle in PlugIns before signing the app. It may
+# still be incomplete when this phase runs; then the outer seal is left to Xcode's
+# own CodeSign step, which runs after this phase in that case.
+for plugin in "$APP"/Contents/PlugIns/*.xctest "$APP"/Contents/Frameworks/*.framework; do
+  [[ -e "$plugin" ]] || continue
+  bin="$plugin/Contents/MacOS/$(basename "$plugin" | sed 's/\.xctest$//; s/\.framework$//')"
+  [[ -f "$bin" ]] || { incomplete=1; continue; }
+  codesign --force --sign "$IDENT" --timestamp=none --options runtime "$plugin"
+done
+
+if [[ "$incomplete" == 1 ]]; then
+  echo "note: test bundle not complete yet; outer seal left to Xcode"
+else
+  echo "== reseal $APP"
+  codesign --force --sign "$IDENT" --entitlements "$APP_ENT" --timestamp=none "${RUNTIME[@]}" "$APP"
+  codesign --verify --deep --strict "$APP"
+fi
+rm -f "$HELPER_ENT" "$APP_ENT"
+echo "OK  helper embedded and signed"

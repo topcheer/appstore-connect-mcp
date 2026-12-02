@@ -1,5 +1,5 @@
-//! telemetry.rs — in-memory ring buffer of call events for the mobile app's
-//! Activity screen.
+//! telemetry.rs — in-memory ring buffer of call events for the Activity screen
+//! (iOS) plus an optional append-only JSONL sink the macOS app reads.
 //!
 //! Every MCP request (and the Apple API request it triggers) is recorded as
 //! one [`Event`]. Swift drains new events with `asc_take_events()` while the
@@ -9,12 +9,18 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::VecDeque;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const RING_CAPACITY: usize = 1000;
 const PREVIEW_BYTES: usize = 2048;
 const RECENT_IN_SNAPSHOT: usize = 200;
+/// The macOS sink is compacted to the last `SINK_KEEP_LINES` events once it
+/// grows past `SINK_MAX_BYTES` (one line per event, ~2 KB with a preview).
+const SINK_MAX_BYTES: u64 = 1_048_576;
+const SINK_KEEP_LINES: usize = 300;
 
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -132,6 +138,8 @@ struct Inner {
 
 pub struct Telemetry {
     inner: Mutex<Inner>,
+    /// JSONL file every event is appended to (the ASC Hub Mac app's Activity view).
+    sink: Option<PathBuf>,
 }
 
 impl Default for Telemetry {
@@ -142,6 +150,11 @@ impl Default for Telemetry {
 
 impl Telemetry {
     pub fn new() -> Self {
+        Self::with_sink(None)
+    }
+
+    /// Ring buffer that also appends every event as one JSON line to `path`.
+    pub fn with_sink(path: Option<PathBuf>) -> Self {
         Self {
             inner: Mutex::new(Inner {
                 ring: VecDeque::with_capacity(RING_CAPACITY),
@@ -149,6 +162,7 @@ impl Telemetry {
                 drained_seq: 0,
                 since_ms: now_ms(),
             }),
+            sink: path,
         }
     }
 
@@ -160,13 +174,39 @@ impl Telemetry {
             let seq = g.seq;
             ev.seq = seq;
             ev.ts = now_ms();
-            g.ring.push_back(ev.into_event());
+            let event = ev.into_event();
+            if let Some(path) = &self.sink {
+                Self::persist(path, &event);
+            }
+            g.ring.push_back(event);
             while g.ring.len() > RING_CAPACITY {
                 g.ring.pop_front();
             }
             seq
         };
         format!("{seq:08x}")
+    }
+
+    /// Append one event as a JSON line; compact the file when it grows too large.
+    /// Best effort: a read-only or missing directory must never fail a tool call.
+    fn persist(path: &Path, event: &Event) {
+        let line = match serde_json::to_string(event) {
+            Ok(l) => l,
+            Err(_) => return,
+        };
+        let written = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .and_then(|mut f| writeln!(f, "{line}"));
+        if written.is_err() {
+            return;
+        }
+        if let Ok(meta) = std::fs::metadata(path)
+            && meta.len() > SINK_MAX_BYTES
+        {
+            compact(path);
+        }
     }
 
     /// Events recorded since the previous drain (Swift polls this).
@@ -234,6 +274,27 @@ impl Telemetry {
         g.ring.clear();
         g.drained_seq = g.seq;
         g.since_ms = now_ms();
+    }
+}
+
+/// Keep only the last `SINK_KEEP_LINES` lines of the sink (atomic replace).
+fn compact(path: &Path) {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return;
+    };
+    let mut lines: Vec<&str> = text.lines().collect();
+    if lines.len() <= SINK_KEEP_LINES {
+        return;
+    }
+    lines.drain(..lines.len() - SINK_KEEP_LINES);
+    let mut out = String::new();
+    for l in lines {
+        out.push_str(l);
+        out.push('\n');
+    }
+    let tmp = path.with_extension("jsonl.tmp");
+    if std::fs::write(&tmp, out).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
     }
 }
 
@@ -436,5 +497,68 @@ mod tests {
             3,
             "snapshot includes protocol events for the list"
         );
+    }
+
+    #[test]
+    fn sink_appends_one_json_line_per_event_and_compacts() {
+        let dir = std::env::temp_dir().join(format!("asc-tel-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("activity.jsonl");
+        let t = Telemetry::with_sink(Some(path.clone()));
+        t.record(EventBuilder::protocol(
+            Source {
+                kind: "client".into(),
+                client: Some("claude-code".into()),
+                ..Default::default()
+            },
+            None,
+            "initialize",
+            true,
+            1,
+        ));
+        t.record(EventBuilder::tool_call(
+            Source {
+                kind: "client".into(),
+                client: Some("codex".into()),
+                ..Default::default()
+            },
+            Some(Value::String("rpc-1".into())),
+            "call_api",
+            RequestInfo {
+                operation_id: Some("apps_getCollection".into()),
+                http: Some("GET".into()),
+                ..Default::default()
+            },
+            ResponseInfo {
+                status: "success".into(),
+                http_status: Some(200),
+                duration_ms: 42,
+                ..Default::default()
+            },
+            "{}".into(),
+        ));
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2);
+        let first: Value = serde_json::from_str(lines[0]).unwrap();
+        assert_eq!(first["source"]["kind"], "client");
+        assert_eq!(first["source"]["client"], "claude-code");
+        assert_eq!(first["method"], "initialize");
+        assert_eq!(first["protocol"], true);
+        let second: Value = serde_json::from_str(lines[1]).unwrap();
+        assert_eq!(second["source"]["client"], "codex");
+        assert_eq!(second["tool"], "call_api");
+        assert_eq!(second["request"]["operationId"], "apps_getCollection");
+        assert_eq!(second["response"]["durationMs"], 42);
+        assert_eq!(second["rpcId"], "rpc-1");
+
+        // Over the size cap: the next record compacts to the last SINK_KEEP_LINES lines.
+        std::fs::write(&path, format!("{}\n", "x".repeat(5000))).unwrap();
+        t.record(EventBuilder::protocol(Source::system(), None, "ping", true, 1));
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(lines.len() <= SINK_KEEP_LINES);
+        assert!(text.contains("\"ping\""));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

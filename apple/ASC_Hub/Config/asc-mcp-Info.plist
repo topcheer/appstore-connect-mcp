@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Embedded into the asc-mcp Mach-O as a __TEXT,__info_plist section (see
+       rust/build-macos.sh). libsystem_secinit reads it at sandbox init to learn the
+       bundle identifier / container of a bare executable spawned by other apps. -->
+  <key>CFBundleIdentifier</key><string>gg.ai.aschub</string>
+  <key>CFBundleName</key><string>ASC Hub MCP</string>
+  <key>CFBundleExecutable</key><string>asc-mcp</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+</dict>
+</plist>

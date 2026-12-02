@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: gg.ai
   deploymentTarget:
     iOS: "16.0"
+    macOS: "13.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -54,6 +55,74 @@ targets:
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
         "ONLY_ACTIVE_ARCH[config=Debug]": "YES"
         OTHER_LDFLAGS: "-ObjC"
+  ASC_HubMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: SourcesMac
+      - path: ResourcesMac
+    info:
+      path: ResourcesMac/Info.plist
+      properties:
+        CFBundleDisplayName: ASC Hub
+        CFBundleName: ASC Hub
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSApplicationCategoryKey: public.app-category.developer-tools
+        # App Store validation (ITMS-90242) checks this legacy key name as well.
+        LSApplicationCategoryType: public.app-category.developer-tools
+        ITSAppUsesNonExemptEncryption: false
+        NSHumanReadableCopyright: Copyright © 2026 Junjun Zhang. All rights reserved.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: gg.ai.aschub
+        PRODUCT_NAME: ASC Hub
+        PRODUCT_MODULE_NAME: ASC_Hub_Mac
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Config/ASC_HubMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_PREVIEWS: NO
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        OTHER_LDFLAGS: ""
+        "ONLY_ACTIVE_ARCH[config=Debug]": "YES"
+        # Debug: sign to run locally (no Xcode account needed). Release: manual
+        # signing with the MAC_OS_APP_STORE profile passed by archive-macos.sh.
+        CODE_SIGN_STYLE: Manual
+        "CODE_SIGN_IDENTITY[config=Debug]": "Apple Development"
+        "PROVISIONING_PROFILE_SPECIFIER[config=Debug]": gg.ai.aschub Mac Development
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        "CODE_SIGN_IDENTITY[config=Release]": "Apple Distribution"
+    postBuildScripts:
+      - name: Embed and sign asc-mcp
+        basedOnDependencyAnalysis: false
+        shell: /bin/bash
+        script: |
+          set -euo pipefail
+          "$SRCROOT/scripts/embed-helper.sh"
+  ASC_HubMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: TestsMac
+    dependencies:
+      - target: ASC_HubMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: gg.ai.aschub.mactests
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        OTHER_LDFLAGS: ""
+        # Same team identity as the host app. An ad-hoc ("-") test bundle is
+        # rejected by dlopen on macOS 27 ("different Team IDs") as soon as Xcode
+        # re-signs it after a test edit.
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: EGZFS7M525
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/ASC Hub.app/Contents/MacOS/ASC Hub
+        BUNDLE_LOADER: $(TEST_HOST)
 schemes:
   ASC_Hub:
     build:
@@ -61,3 +130,14 @@ schemes:
         ASC_Hub: all
     run:
       config: Debug
+  ASC_HubMac:
+    build:
+      targets:
+        ASC_HubMac: all
+        ASC_HubMacTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - ASC_HubMacTests
