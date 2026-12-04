@@ -74,6 +74,28 @@ jobs:
         if: steps.release.outputs.publish == 'true'
         run: npm publish --access public --provenance=false
 
+      # Google Play wrapper (@ggaiteam/google-play-mcp). Opt-in via the repository variable
+      # NPM_PUBLISH_GOOGLE_PLAY=1, because a NEW scoped package cannot be created through
+      # OIDC: the owner first publishes it once by hand (`npm login`, then
+      # `cd packages/google-play-mcp && npm publish --access public`) and configures npm
+      # trusted publishing for this repo + workflow. Until then the variable stays unset and
+      # this step is skipped (an ungated step would fail every release with ENEEDAUTH).
+      # Its binary is not in the tarball: postinstall downloads play-mcp-<os>-<arch>.tar.gz
+      # from the GitHub Release that release.yml attaches to the same tag, so never publish
+      # the wrapper before that release exists (latest release without the asset → 404).
+      - name: Publish Google Play wrapper to npm (opt-in)
+        if: steps.release.outputs.publish == 'true' && vars.NPM_PUBLISH_GOOGLE_PLAY == '1'
+        run: |
+          cd packages/google-play-mcp
+          npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          if npm view "${name}@${version}" --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "${name}@${version} already exists on npm; skipping."
+            exit 0
+          fi
+          npm publish --access public --provenance=false
+
       - name: Create GitHub Release
         if: steps.release.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2

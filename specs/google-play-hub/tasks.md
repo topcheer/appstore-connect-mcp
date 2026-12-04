@@ -154,7 +154,11 @@ Phases A, B, C are all v1 (decision Q4); the order minimizes risk. Do not start 
 
 - [ ] 43. Publish npm `@ggaiteam/google-play-mcp`, Docker `:gplay`, crates.io release notes
   (R-PKG-2). Verify: `npx @ggaiteam/google-play-mcp --check` works on a clean machine.
-  Handed to ggops (owner decision): tag-driven Track A in `docs/release-handover.md`.
+  2026-12-04: release chain verified (npm pack dry-run clean, postinstall asset names + sha256 match
+  release.yml, play-mcp assets attached); `npm-publish.yml` gained an opt-in wrapper step
+  (`NPM_PUBLISH_GOOGLE_PLAY=1`). Tag/Docker/crates: ggops after CI. BLOCKER owner-only: the first
+  npm publish needs `npm login` (ENEEDAUTH for agents, package 404 on the registry) and must come
+  after the v1.4.0 release assets exist.
 - [x] 44. Update root README (two servers, two apps), `docs/release-handover.md`, and save a project
   memory with the quota buckets and Discovery refresh cadence. Verify: links resolve.
   (README sections "iOS apps: ASC Hub & Play Console Hub" + "Google Play server (play-mcp)";

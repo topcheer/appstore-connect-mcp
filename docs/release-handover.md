@@ -38,8 +38,15 @@ runtime. Once a month (and before any release that touches Google ops):
 
 - `release.yml` now attaches `play-mcp-<os>-<arch>.tar.gz` next to the Apple binary;
   `install.sh` takes `BIN=play-mcp`; `packages/google-play-mcp` is the npm wrapper
-  (`@ggaiteam/google-play-mcp`, postinstall downloads + verifies the asset - publish it from
-  that directory, it is not part of the root npm package).
+  (`@ggaiteam/google-play-mcp`, postinstall downloads + verifies the asset). **First publish is
+  manual and owner-only:** the package does not exist on npm (registry 404) and a new scoped
+  package cannot be created via OIDC, so `npm login` + `cd packages/google-play-mcp && npm
+  publish --access public` - agents hit ENEEDAUTH. Do it only AFTER the `vX.Y.Z` GitHub Release
+  exists with the `play-mcp-*.tar.gz` assets: postinstall resolves the *latest* release, so an
+  early publish makes every install fail with `download failed: HTTP 404`. Afterwards configure
+  npm trusted publishing for this repo/workflow and set the repository variable
+  `NPM_PUBLISH_GOOGLE_PLAY=1`: `npm-publish.yml` then syncs the wrapper's version from the tag
+  and publishes it (skipped while the variable is unset).
 - `rust/Dockerfile` copies `gplay-tools.json` / `gplay-recipes.json` (embedded via
   `include_str!` - forgetting them breaks the image build) and takes `--build-arg BIN=play-mcp`
   for the Google image. The runtime stage installs `ca-certificates`: reqwest's rustls platform
