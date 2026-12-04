@@ -15,6 +15,11 @@ name: Release binaries
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to (re)build binaries for (e.g. v1.4.0)
+        required: true
 
 permissions:
   contents: write
@@ -28,15 +33,25 @@ jobs:
           - os: macos-14
             target: aarch64-apple-darwin
             asset: darwin-arm64
-          - os: macos-13
+          # macos-13 (the last Intel image) is retired: the job queued forever. Cross-compile
+          # x86_64-apple-darwin on the arm64 runner instead (aws-lc-sys honours CMAKE_OSX_ARCHITECTURES).
+          - os: macos-15
             target: x86_64-apple-darwin
             asset: darwin-x86_64
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             asset: linux-x86_64
     runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      CC_x86_64_apple_darwin: clang -arch x86_64
+      CXX_x86_64_apple_darwin: clang++ -arch x86_64
+      CMAKE_OSX_ARCHITECTURES: x86_64
     steps:
       - uses: actions/checkout@v4
+      - name: SDK root (macOS)
+        if: startsWith(matrix.os, 'macos')
+        run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -60,6 +75,7 @@ jobs:
       - name: Attach to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: |
             appstore-connect-mcp-*.tar.gz
             appstore-connect-mcp-*.sha256
