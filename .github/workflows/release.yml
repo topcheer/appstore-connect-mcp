@@ -30,7 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          # macos-13/14 labels are retired (job cancelled in 1 s, no runner): macos-15 only.
+          - os: macos-15
             target: aarch64-apple-darwin
             asset: darwin-arm64
           # macos-13 (the last Intel image) is retired: the job queued forever. Cross-compile
