@@ -145,9 +145,10 @@ Phases A, B, C are all v1 (decision Q4); the order minimizes risk. Do not start 
   file's Play section must be merged to `main` before submit - see handover.)
 - [ ] 42. App Store Connect submission of Play Console Hub (iOS + Mac, $1.99) through this repo's
   MCP (R-ASC-1, Q3). Verify: version in Waiting for Review; demo mode reachable without a key.
-  Handed to ggops (owner decision): remaining = archive + upload both builds, `--play review`,
-  `--play audit`, `--play submit`; merge `docs/privacy-policy.md` to `main` first.
-  Everything else on the records is already written (copy, categories, age rating, shots, price).
+  Prepared 2026-12-04: both builds 1.0.0 (1) uploaded, VALID and attached (iOS 1d760110…, macOS
+  10691947…), review contact + notes written, audit clean on both versions. Only `--play submit`
+  remains - handed to ggops (owner decision: 发版交给ggops), after merging
+  `docs/privacy-policy.md`'s Play section to `main` (the store privacy URL points there).
 
 ## Phase E - Release (board: task-12)
 

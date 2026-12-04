@@ -171,6 +171,13 @@ creates the App Store records first (the API cannot create apps):
    ```
    Upload the IPA with `skills/upload-build` or Transporter, wait for
    `processingState=VALID` on both builds before touching the versions.
+   Mac pitfall (hit 2026-12-04): `ResourcesPlay/Assets.xcassets/AppIcon.appiconset` shipped
+   with only `Contents.json` - Transporter rejects the pkg with "Missing required icon
+   ... 512pt x 512pt @2x". The ten PNGs must exist next to the manifest (regenerate with
+   `sips -z <n> <n> ResourcesPlayIOS/.../AppIcon.png --out ...`); `ResourcesMac` is the
+   reference set. Also `xcodebuild` under a custom build location can fail with
+   "BuildProductsPath couldn't be opened" while another build holds the shared build DB -
+   just re-run when it finishes.
 4. **Metadata** (from `apple/ASC_Hub/store/`): `node aschub-metadata.mjs --play text`
    (run once per version: add `ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion>` for the Mac
    one), `--play category` (also writes the age-rating questionnaire; Apple added
@@ -213,9 +220,15 @@ dedicated simulators in `.simulator-udid-play` / the iPad created alongside it.
    listing copy on both versions, privacy-policy URL + subtitle, categories + age rating,
    price tier ($1.99, set by the owner), and **all 11 screenshots COMPLETE**
    (`screenshots-play/`: iPhone 6.9" 4 + iPad 13" 3 on the iOS version, Mac 4 on the macOS
-   version). Code verified 2026-12-04: `ASC_HubMac` tests 29/29 (two-stores ConfigEditor
-   included), iOS `PlayConsoleHub` builds. **Remaining (ggops):** step 3 (archive + upload
-   both builds), `--play review` per version, `--play audit`, `--play submit`.
+   version). **Builds uploaded and attached (2026-12-04):** iOS 1.0.0 (1)
+   `1d760110-9c28-4438-8743-b81a76c320d2` on the iOS version, macOS 1.0.0 (1)
+   `10691947-015b-4bec-946c-12444fdc6c73` on the macOS version, both VALID; review contact +
+   notes written on both; `--play audit` is clean for both. Code verified: `ASC_HubMac` tests
+   29/29 (two-stores ConfigEditor included), iOS `PlayConsoleHub` builds. The macOS App Store
+   profile `gg.ai.playconsolehub Mac AppStore` (VZW29Q5MP5) was created for this.
+   **Remaining (ggops):** the two 发版 acts only - (1) merge this tree to `main` (see gate),
+   (2) `node aschub-metadata.mjs --play submit` for iOS and
+   `ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion> ... --play submit` for Mac, (3) Track A publish.
    **Gate before submit:** the store's privacy URL is `docs/privacy-policy.md` on `main`,
    and the Play Console Hub / `*.googleapis.com` section is still unpushed - merge this
    tree (or at least that file) to `main` before submitting, or reviewers see a policy that
