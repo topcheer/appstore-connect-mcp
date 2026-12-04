@@ -15,7 +15,10 @@ pub use http::Runtime;
 /// Status of the production track for the Play Console Hub popover (R-MAC-2):
 /// what `play-mcp --status <package>` prints. Pure; the CLI feeds it the
 /// `edits_tracks` reply (or the error in place of the reply).
-pub fn production_status(package: &str, tracks: &Result<serde_json::Value, String>) -> serde_json::Value {
+pub fn production_status(
+    package: &str,
+    tracks: &Result<serde_json::Value, String>,
+) -> serde_json::Value {
     use serde_json::json;
     let reply = match tracks {
         Ok(v) => v,
@@ -26,22 +29,40 @@ pub fn production_status(package: &str, tracks: &Result<serde_json::Value, Strin
         .and_then(|t| t.as_array())
         .cloned()
         .unwrap_or_default();
-    let Some(prod) = list.iter().find(|t| t.get("track").and_then(|s| s.as_str()) == Some("production")) else {
+    let Some(prod) = list
+        .iter()
+        .find(|t| t.get("track").and_then(|s| s.as_str()) == Some("production"))
+    else {
         return json!({
             "ok": true, "package": package, "track": null, "versionCodes": [],
             "releaseName": null, "status": "none", "userFraction": 0.0, "rolloutPercent": 0,
             "inProgress": false,
         });
     };
-    let releases = prod.get("releases").and_then(|r| r.as_array()).cloned().unwrap_or_default();
+    let releases = prod
+        .get("releases")
+        .and_then(|r| r.as_array())
+        .cloned()
+        .unwrap_or_default();
     let release = releases.first().cloned().unwrap_or(serde_json::Value::Null);
     let codes: Vec<String> = release
         .get("versionCodes")
         .and_then(|c| c.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
         .unwrap_or_default();
-    let status = release.get("status").and_then(|s| s.as_str()).unwrap_or("unknown").to_string();
-    let fraction = release.get("userFraction").and_then(|f| f.as_f64()).unwrap_or(1.0);
+    let status = release
+        .get("status")
+        .and_then(|s| s.as_str())
+        .unwrap_or("unknown")
+        .to_string();
+    let fraction = release
+        .get("userFraction")
+        .and_then(|f| f.as_f64())
+        .unwrap_or(1.0);
     let in_progress = status == "inProgress" || status == "draft";
     json!({
         "ok": true,

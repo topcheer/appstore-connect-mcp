@@ -55,8 +55,14 @@ fn mcp() -> Arc<Mcp> {
     if let Some(m) = MCP.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
         return m.clone();
     }
-    let fresh = Arc::new(Mcp::new_mobile_for(crate::provider::APP_STORE_CONNECT, telemetry().clone()));
-    let _ = MCP.write().unwrap_or_else(|e| e.into_inner()).replace(fresh.clone());
+    let fresh = Arc::new(Mcp::new_mobile_for(
+        crate::provider::APP_STORE_CONNECT,
+        telemetry().clone(),
+    ));
+    let _ = MCP
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .replace(fresh.clone());
     fresh
 }
 
@@ -77,7 +83,10 @@ fn set_provider(provider: &str) {
     }
     let fresh = Arc::new(Mcp::new_mobile_for(provider, telemetry().clone()));
     fresh.set_demo(current.is_demo());
-    let _ = MCP.write().unwrap_or_else(|e| e.into_inner()).replace(fresh);
+    let _ = MCP
+        .write()
+        .unwrap_or_else(|e| e.into_inner())
+        .replace(fresh);
     state().set_provider(provider);
 }
 
@@ -329,12 +338,19 @@ pub extern "C" fn asc_set_credentials(config_json: *const c_char) -> *mut c_char
         if provider == crate::provider::GOOGLE_PLAY {
             let text = match (&input.service_account_json, &input.service_account_file) {
                 (Some(json), _) => json.clone(),
-                (None, Some(path)) => std::fs::read_to_string(crate::gplay::auth::shellexpand(path))
-                    .map_err(|e| format!("cannot read service-account file {path}: {e}"))?,
-                (None, None) => return Err("google-play credentials need serviceAccountJson or serviceAccountFile".into()),
+                (None, Some(path)) => {
+                    std::fs::read_to_string(crate::gplay::auth::shellexpand(path))
+                        .map_err(|e| format!("cannot read service-account file {path}: {e}"))?
+                }
+                (None, None) => {
+                    return Err(
+                        "google-play credentials need serviceAccountJson or serviceAccountFile"
+                            .into(),
+                    );
+                }
             };
-            let sa = crate::gplay::auth::ServiceAccount::from_json(&text)
-                .map_err(|e| format!("{e}"))?;
+            let sa =
+                crate::gplay::auth::ServiceAccount::from_json(&text).map_err(|e| format!("{e}"))?;
             let creds = crate::gplay::auth::GoogleCredentials {
                 service_account: Some(sa),
                 ..Default::default()
@@ -622,7 +638,10 @@ pub extern "C" fn asc_get_operation(id_json: *const c_char) -> *mut c_char {
             .ok_or_else(|| format!("unknown operation: {}", d.id))?;
         let mut details = crate::tools::tool_details(tool, &m.data);
         if let Value::Object(o) = &mut details {
-            o.insert("recipes".into(), Value::Array(recipes_using(m.as_ref(), &d.id)));
+            o.insert(
+                "recipes".into(),
+                Value::Array(recipes_using(m.as_ref(), &d.id)),
+            );
             o.insert("example".into(), crate::tools::build_example(tool, &m.data));
         }
         ok(details)
@@ -938,12 +957,18 @@ mod tests {
             json!({ "port": 0, "provider": "google-play", "deviceName": "Play Hub", "deviceId": "dev-play-test", "pairingMode": "ask" }).to_string(),
         )));
         assert_eq!(started["provider"], json!("google-play"), "{started}");
-        assert_eq!(started["info"]["provider"], json!("google-play"), "{started}");
+        assert_eq!(
+            started["info"]["provider"],
+            json!("google-play"),
+            "{started}"
+        );
         let state = take(asc_server_state());
         assert_eq!(state["provider"], json!("google-play"), "{state}");
 
         // The Google catalog is served and the Apple one is not.
-        let found = take(asc_search(to_c(json!({ "query": "edits tracks" }).to_string())));
+        let found = take(asc_search(to_c(
+            json!({ "query": "edits tracks" }).to_string(),
+        )));
         assert!(found.to_string().contains("edits_tracks"), "{found}");
         assert!(!found.to_string().contains("apps_getCollection"), "{found}");
         let apps = take(asc_list_apps());
@@ -968,7 +993,9 @@ mod tests {
             json!({ "port": 0, "provider": "appstore-connect", "deviceName": "Test", "deviceId": "dev-test", "pairingMode": "ask" }).to_string(),
         )));
         assert_eq!(back["provider"], json!("appstore-connect"), "{back}");
-        let found = take(asc_search(to_c(json!({ "query": "list apps" }).to_string())));
+        let found = take(asc_search(to_c(
+            json!({ "query": "list apps" }).to_string(),
+        )));
         assert!(found.to_string().contains("apps_getCollection"), "{found}");
         let _ = take(asc_server_stop());
     }
@@ -1167,9 +1194,16 @@ mod tests {
         let apps = out["apps"].as_array().unwrap();
         let ids: Vec<&str> = apps.iter().map(|a| a["id"].as_str().unwrap()).collect();
         assert!(ids.contains(&"dev.fixture.app"), "{ids:?}");
-        assert!(apps.iter().all(|a| a["bundleId"] == a["id"] && a["name"].is_string()), "{apps:?}");
+        assert!(
+            apps.iter()
+                .all(|a| a["bundleId"] == a["id"] && a["name"].is_string()),
+            "{apps:?}"
+        );
         let stats = take(asc_catalog_stats());
-        assert!(stats["operations"].as_u64().unwrap() > 0 && stats["recipes"].as_u64().unwrap() > 0, "{stats}");
+        assert!(
+            stats["operations"].as_u64().unwrap() > 0 && stats["recipes"].as_u64().unwrap() > 0,
+            "{stats}"
+        );
         // The Reference "Try it" path (asc_call_operation → tools/call call_api) must be
         // answered from the fixtures in demo mode without any service-account key.
         let run = take(asc_call_operation(to_c(
@@ -1177,11 +1211,16 @@ mod tests {
         )));
         assert_eq!(run["ok"], json!(true), "{run}");
         assert_eq!(run["isError"], json!(false), "{run}");
-        assert!(run["text"].as_str().unwrap().contains("dev.fixture.app"), "{run}");
+        assert!(
+            run["text"].as_str().unwrap().contains("dev.fixture.app"),
+            "{run}"
+        );
         // ...and the same call must still reach the Activity feed (no draining of the ring).
         let events = take(asc_take_events());
         assert!(
-            events["events"].as_array().is_some_and(|v| v.iter().any(|e| e["method"] == "tools/call")),
+            events["events"]
+                .as_array()
+                .is_some_and(|v| v.iter().any(|e| e["method"] == "tools/call")),
             "{events}"
         );
         let stopped = take(asc_server_stop());

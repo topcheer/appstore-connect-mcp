@@ -322,7 +322,10 @@ impl MobileState {
         }
         *self.cred_status.lock().unwrap_or_else(|e| e.into_inner()) = CredentialStatus {
             present: true,
-            key_id: creds.service_account.as_ref().map(|s| s.client_email.clone()),
+            key_id: creds
+                .service_account
+                .as_ref()
+                .map(|s| s.client_email.clone()),
             issuer_id: Some("google-play".into()),
             apps: Some(check.apps.len() as u64),
             verified_ms: Some(now_ms()),

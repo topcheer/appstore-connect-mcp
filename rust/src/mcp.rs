@@ -87,7 +87,12 @@ impl Mcp {
             let runtime = std::sync::Arc::new(crate::gplay::http::Runtime::new(
                 crate::gplay::auth::GoogleCredentials::default(),
             ));
-            return Self::with_google_catalog(Self::build(None, false, Some(telemetry), Some(runtime)));
+            return Self::with_google_catalog(Self::build(
+                None,
+                false,
+                Some(telemetry),
+                Some(runtime),
+            ));
         }
         Self::build(None, false, Some(telemetry), None)
     }

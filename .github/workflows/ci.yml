@@ -83,6 +83,10 @@ jobs:
         run: cargo test
         working-directory: rust
 
+      - name: Docker build test (Rust)
+        # Context is the repo root: the crate embeds src/tools.json
+        run: docker build -f rust/Dockerfile -t appstore-connect-mcp-rust:ci .
+
   # Swift type-check of the generated helpers + the RS256 vector (needs Apple platforms).
   rust-codegen-macos:
     runs-on: macos-latest
@@ -95,7 +99,3 @@ jobs:
       - name: Generated Swift code compiles
         run: cargo test --lib codegen
         working-directory: rust
-
-      - name: Docker build test (Rust)
-        # Context is the repo root: the crate embeds src/tools.json
-        run: docker build -f rust/Dockerfile -t appstore-connect-mcp-rust:ci .

@@ -511,9 +511,17 @@ pub async fn run(provider: Provider) {
     };
     // `--status <package>`: what the Play Console Hub popover refreshes.
     if let Some(package) = status_package() {
-        let tracks = mcp.query_gplay("edits_tracks", serde_json::json!({ "packageName": package })).await;
+        let tracks = mcp
+            .query_gplay(
+                "edits_tracks",
+                serde_json::json!({ "packageName": package }),
+            )
+            .await;
         let report = crate::gplay::production_status(&package, &tracks);
-        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).unwrap_or_default()
+        );
         if report["ok"] != serde_json::Value::Bool(true) {
             std::process::exit(1);
         }
