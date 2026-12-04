@@ -200,6 +200,10 @@ creates the App Store records first (the API cannot create apps):
    price, shot counts, review contact. Then `--play submit` **after the owner confirmed
    the UI-only items** (agreements, pricing availability, age rating done in 1).
    For the Mac record set `ASC_PLATFORM=MAC_OS` and its own `ASC_APP`/`ASC_VERSION`/`ASC_APP_INFO`.
+   `submit` is idempotent per version: it reuses the submission that already holds the version,
+   otherwise an open EMPTY submission before creating a new one (concurrent-submission cap).
+   If it still fails with CONCURRENT_REVIEW_SUBMISSION_LIMIT_EXCEEDED, list
+   `/v1/apps/<app>/reviewSubmissions?include=items` and add the version item to an empty one by hand.
 6. If Apple asks for a demo recording, `record-device.sh` cannot capture this iOS 16
    phone (see pitfalls); use the phone's own Screen Recording and attach it with
    `--play attach <file>` and `ASC_RECORDING_NOTE`.
@@ -226,13 +230,17 @@ dedicated simulators in `.simulator-udid-play` / the iPad created alongside it.
    notes written on both; `--play audit` is clean for both. Code verified: `ASC_HubMac` tests
    29/29 (two-stores ConfigEditor included), iOS `PlayConsoleHub` builds. The macOS App Store
    profile `gg.ai.playconsolehub Mac AppStore` (VZW29Q5MP5) was created for this.
-   **Remaining (ggops):** the two 发版 acts only - (1) merge this tree to `main` (see gate),
-   (2) `node aschub-metadata.mjs --play submit` for iOS and
-   `ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion> ... --play submit` for Mac, (3) Track A publish.
-   **Gate before submit:** the store's privacy URL is `docs/privacy-policy.md` on `main`,
-   and the Play Console Hub / `*.googleapis.com` section is still unpushed - merge this
-   tree (or at least that file) to `main` before submitting, or reviewers see a policy that
-   does not cover the app (Guideline 5.1.1).
+   **Submitted 2026-12-04 (ggops):** iOS submission `648cab6b`, macOS `aa97f16a`, both
+   WAITING_FOR_REVIEW. Two live pitfalls, now handled by the script: (a) the version item needs
+   `contentRightsDeclaration` on **/v1/apps/{id}** (409 otherwise; not on appInfos or
+   appStoreVersions) - `submit` sets DOES_NOT_USE_THIRD_PARTY_CONTENT when missing; (b) Apple
+   caps concurrent submissions per app (CONCURRENT_REVIEW_SUBMISSION_LIMIT_EXCEEDED, 5) and an
+   empty submission can be neither cancelled nor deleted, so each failed `submit` that created
+   one burned a slot (three leaked IOS ones: 4c28a6b6, 36afd666, 3570e60d) - `submit` now
+   reuses an open empty submission before creating a new one.
+   **Remaining (ggops):** Track A publish only. `@ggaiteam/google-play-mcp` does not exist on
+   npm yet; its first publish needs an `npm login` on the release machine
+   (`cd packages/google-play-mcp && npm publish --access public`).
    Build tip: another Xcode build on this Mac holds `/Volumes/new/XCode/.../build.db`
    (Xcode uses a custom build location); add `OBJROOT=/tmp/<dir>/Intermediates.noindex
    SYMROOT=/tmp/<dir>/Products` to `xcodebuild` when that happens (`-derivedDataPath`

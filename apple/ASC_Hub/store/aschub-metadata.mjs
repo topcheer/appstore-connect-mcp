@@ -135,6 +135,18 @@ async function ensureCopyright() {
   console.log("copyright set:", JSON.stringify(COPYRIGHT));
 }
 
+// Apple requires contentRightsDeclaration on the APP before a version can be added to a
+// submission (409 "must provide contentRightsDeclaration" on reviewSubmissionItems; the
+// attribute lives on /v1/apps/{id}, not on appInfos/appStoreVersions). Neither Hub ships
+// third-party content; set it only when missing, never override an owner's explicit choice.
+async function ensureContentRights() {
+  const a = await api("GET", `/v1/apps/${APP}?fields[apps]=contentRightsDeclaration`);
+  const cur = a.data.attributes.contentRightsDeclaration;
+  if (cur) return;
+  await api("PATCH", `/v1/apps/${APP}`, { data: { type: "apps", id: APP, attributes: { contentRightsDeclaration: "DOES_NOT_USE_THIRD_PARTY_CONTENT" } } });
+  console.log("contentRightsDeclaration: unset → DOES_NOT_USE_THIRD_PARTY_CONTENT");
+}
+
 async function upsertLocalization() {
   await ensureCopyright();
   // Find (or create) the en-US version localization.
@@ -407,26 +419,37 @@ async function submit() {
   const state = v.data.attributes.appStoreState;
   console.log("version", v.data.attributes.versionString, state);
   await ensureCopyright();
+  await ensureContentRights();
   // PREPARE_FOR_SUBMISSION is the normal "ready to add for review" state; the others are
   // re-submission states listed in skills/submit-for-review.
   if (!/PREPARE_FOR_SUBMISSION|READY_FOR_REVIEW|PREORDER_READY_FOR_REVIEW|DEVELOPER_REJECTED|REJECTED|REPLACED_WITH_NEW_DEVELOPER_REJECTED_VERSION/.test(state)) {
     throw new Error(`version state ${state} is not submittable; run \`audit\` and fix metadata first`);
   }
 
-  // Which submission already holds this version?
-  const all = await api("GET", `/v1/reviewSubmissions?filter[platform]=${PLATFORM}&filter[app]=${APP}&limit=20`);
+  // Which submission already holds this version? Keep the first open EMPTY one as a
+  // fallback: Apple caps concurrent submissions per app (CONCURRENT_REVIEW_SUBMISSION_LIMIT_EXCEEDED,
+  // 5 on 2026-12-04) and an empty submission can be neither cancelled nor deleted through the
+  // API, so every failed attempt that creates a new one burns a slot for good. Reuse instead.
+  const all = await api("GET", `/v1/reviewSubmissions?filter[platform]=${PLATFORM}&filter[app]=${APP}&limit=50`);
   let holder = null;
+  let empty = null;
   for (const s of all.data ?? []) {
     if (!/READY_FOR_REVIEW|UNRESOLVED_ISSUES/.test(s.attributes.state)) continue;
     const items = await api("GET", `/v1/reviewSubmissions/${s.id}/items`);
     if ((items.data ?? []).some((it) => it.relationships?.appStoreVersion?.data?.id === VERSION)) { holder = s; break; }
+    if (!empty && (items.data ?? []).length === 0) empty = s;
   }
 
   if (!holder) {
-    holder = (await api("POST", "/v1/reviewSubmissions", {
-      data: { type: "reviewSubmissions", attributes: { platform: PLATFORM }, relationships: { app: { data: { type: "apps", id: APP } } } },
-    })).data;
-    console.log("created review submission", holder.id);
+    if (empty) {
+      holder = empty;
+      console.log("reusing open empty review submission", holder.id, "(avoids the concurrent-submission cap)");
+    } else {
+      holder = (await api("POST", "/v1/reviewSubmissions", {
+        data: { type: "reviewSubmissions", attributes: { platform: PLATFORM }, relationships: { app: { data: { type: "apps", id: APP } } } },
+      })).data;
+      console.log("created review submission", holder.id);
+    }
     await api("POST", "/v1/reviewSubmissionItems", {
       data: { type: "reviewSubmissionItems", relationships: { reviewSubmission: { data: { type: "reviewSubmissions", id: holder.id } }, appStoreVersion: { data: { type: "appStoreVersions", id: VERSION } } } },
     });
