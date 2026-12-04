@@ -1,0 +1,117 @@
+ASC HUB — APP STORE FEATURING NOMINATION
+=========================================
+入口：App Store Connect → Apps → ASC Hub → 左栏 Featuring → Nominations → 「+」→ Create Nomination
+类型：App Enhancements（本次 = Mac 版上线 + 一键自动注册 MCP）
+填写方式：每个字段下方「粘贴内容」里的英文直接复制到表单；中文说明不要粘贴。
+注意：Apple 要求发布日至少提前 3 周提交；日期可事后修改，但宁可早不可晚。
+
+
+1. NAME（提名称，一行，编辑会扫这一行）
+--------------------------------------
+粘贴内容：
+
+ASC Hub comes to Mac — one switch puts App Store Connect into every AI agent
+
+
+2. TYPE（提名类型）
+--------------------------------------
+选择：App Enhancements
+
+说明：这不是修 bug，而是新平台（macOS）+ 新能力（自动检测并注册到 Claude Code / Codex / Cursor 等）。
+
+
+3. DESCRIPTION（给编辑团队的说明，< 250 词；结构：是什么 → 新增什么 → 为什么是现在 → 给谁 → 用了哪些 Apple 技术）
+--------------------------------------
+粘贴内容：
+
+ASC Hub is how an independent developer ships to the App Store by talking to the AI agents they already use. It holds the App Store Connect key on the device and exposes all 1,216 App Store Connect operations as four MCP tools, plus more than 20 task recipes that generate ready-to-run Swift, TypeScript, cURL and Python.
+
+What's new in this release:
+- ASC Hub for Mac, a menu bar app on the Mac App Store. It detects the agentic CLIs and IDEs installed on the Mac — Claude Code, Claude Desktop, Codex, Cursor, VS Code and Copilot, Windsurf, Kiro, Gemini CLI, OpenCode, Copilot CLI — and registers itself as their MCP server with one switch per tool, backing up every configuration file it touches and repairing itself if the app is moved.
+- One purchase for both platforms. Buy on iPhone or on Mac and use ASC Hub everywhere with the same Bundle ID.
+- A redesigned iPhone onboarding: pair the Mac by approving one request, or add the key manually in seconds.
+
+Why now: in 2026 AI coding agents became the way small teams script App Store Connect, and copying an API key into each agent's config file is the last manual step left. This release removes it.
+
+Who it is for: indie developers and small teams who ship with Claude Code, Codex, Cursor or VS Code and want one trusted place for their key.
+
+Apple technologies: SwiftUI, MenuBarExtra, App Sandbox with security-scoped bookmarks for the single home-folder consent, SMAppService for start-at-login, a Rust MCP server bundled as a sandboxed helper, and on iOS Secure Enclave-wrapped credentials with local-network pairing. A Demo Mode with offline sample data lets anyone try the app without a key.
+
+（约 290 词，超了一点。下面是已压到 < 250 词的版本，建议直接用这个：）
+
+ASC Hub is how an independent developer ships to the App Store by talking to the AI agents they already use. It keeps the App Store Connect key on the device and exposes all 1,216 App Store Connect operations as four MCP tools, plus 20+ task recipes that generate ready-to-run Swift, TypeScript, cURL and Python.
+
+What's new:
+- ASC Hub for Mac, a menu bar app. It detects the agentic tools installed on the Mac — Claude Code, Claude Desktop, Codex, Cursor, VS Code and Copilot, Windsurf, Kiro, Gemini CLI, OpenCode, Copilot CLI — and registers itself as their MCP server with one switch per tool, backing up every configuration file it touches and repairing itself if the app is moved.
+- One purchase for iPhone and Mac through the same Bundle ID.
+- A redesigned iPhone onboarding: pair the Mac by approving one request, or add the key in seconds.
+
+Why now: AI coding agents became how small teams script App Store Connect in 2026, and copying an API key into each agent's config is the last manual step. This release removes it.
+
+Who it is for: indie developers and small teams who ship with Claude Code, Codex, Cursor or VS Code.
+
+Apple technologies: SwiftUI, MenuBarExtra, App Sandbox with security-scoped bookmarks, SMAppService, a Rust MCP server bundled as a sandboxed helper, and on iOS Secure Enclave-wrapped credentials with local-network pairing. Demo Mode with offline sample data lets anyone try it without a key.
+
+
+4. PUBLISH DATE（发布日，可填一个区间）
+--------------------------------------
+建议：2026-12-23（单日）。前提：Mac 版在 12/9 前提交审核并上线。
+若 Mac 版审核延后，回到这条提名把日期改掉——过期的日期比暂定的日期更糟。
+
+
+5. RELATED APPS
+--------------------------------------
+留空（本账号只有这一个 App 受影响）。
+
+
+6. PLATFORMS
+--------------------------------------
+勾选：iOS、macOS 两个都保留（本次更新两边都有）。
+
+
+7. COUNTRIES OR REGIIONS
+--------------------------------------
+保持全部（App 全球上架，内容 en-US）。
+
+
+8. LOCALIZATIONS
+--------------------------------------
+保持 English (U.S.)。
+
+
+9. IN-APP EVENT
+--------------------------------------
+不附加（不是 New Content 类型）。
+
+
+10. SUPPLEMENTAL MATERIALS（最多 5 个 URL，让编辑不用安装就能看懂）
+--------------------------------------
+粘贴内容（按行）：
+
+https://github.com/topcheer/appstore-connect-mcp
+https://apps.apple.com/app/id【填：ASC → ASC Hub → App 信息 → Apple ID】
+https://github.com/topcheer/appstore-connect-mcp/blob/main/docs/privacy-policy.md
+【可选：60 秒演示视频链接（Mac 首次启动 → 授权 → 开关 → 填 Key → 在 Claude Code 里 tools/list），上传到任意可公开访问的位置后粘贴】
+【可选：Mac 版审核通过后，App Store 预览页链接】
+
+说明：第 2 行的 Apple ID 需要你在 ASC「App 信息」页复制（API 不返回这个数字）。
+
+
+11. HELPFUL DETAILS（无障碍、包容性、优先级、其他）
+--------------------------------------
+粘贴内容：
+
+Accessibility: every row in the Mac popover and every iOS screen is a single VoiceOver element with a label and hint; Dynamic Type on iOS; full keyboard navigation (Space toggles a tool, ⌘, opens the key sheet) on Mac.
+Privacy: App Sandbox on both platforms, no analytics, no tracking, no account. The App Store Connect key never leaves the device except to api.appstoreconnect.apple.com; the Mac app edits only the MCP configuration files of the tools the user switches on, keeps a timestamped backup of each, and offers Restore.
+Inclusivity: built by a solo developer in Hangzhou, China; works fully offline with no key in Demo Mode, so students and developers without a paid Apple Developer account can still learn the App Store Connect API.
+Priority: this is our major release of the year and the first Mac App Store version; we would love to be considered for Developer Tools featuring on the Discover tab on Mac.
+
+
+12. 提交前检查
+--------------------------------------
+[ ] Description 用的是 < 250 词版本
+[ ] Publish date ≥ 提交日 + 3 周
+[ ] Supplemental materials 第 2 行的 Apple ID 已填
+[ ] Mac 版已在 ASC 处于 WAITING_FOR_REVIEW 或已通过（编辑会去看产品页）
+[ ] Mac 产品页至少有 3 张 2880×1800 截图（菜单栏弹窗、首次启动窗口、Claude Code 里的工具列表）
+[ ] 提交后无需等待回复；Apple 不会回复提名，效果看 App Analytics → Sources → App Store Browse

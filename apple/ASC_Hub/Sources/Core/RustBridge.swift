@@ -46,6 +46,12 @@ enum Rust {
 
     // MARK: credentials
     static func setCredentials(_ c: JSON) -> JSON { withInput(c) { decode(asc_set_credentials($0)) } }
+    /// Play Console Hub: a service-account key instead of the App Store Connect .p8.
+    static func installGoogleCredentials(serviceAccountJson: String, remember: Bool) -> JSON {
+        withInput(["provider": "google-play", "serviceAccountJson": serviceAccountJson, "remember": remember]) {
+            decode(asc_set_credentials($0))
+        }
+    }
     static func clearCredentials() -> JSON { decode(asc_clear_credentials()) }
     static func takeCredentials() -> JSON { decode(asc_take_credentials()) }
 
@@ -69,6 +75,7 @@ enum Rust {
     static func search(_ q: String, limit: Int = 30) -> JSON { withInput(["query": q, "limit": limit]) { decode(asc_search($0)) } }
     static func operation(_ id: String) -> JSON { withInput(["id": id]) { decode(asc_get_operation($0)) } }
     static func recipes() -> JSON { decode(asc_list_recipes()) }
+    static func catalogStats() -> JSON { decode(asc_catalog_stats()) }
     static func recipe(_ id: String, args: [String: String] = [:]) -> JSON {
         withInput(["id": id, "args": args]) { decode(asc_get_recipe($0)) }
     }
@@ -81,6 +88,8 @@ enum Rust {
         withInput(["lang": lang, "id": id, "args": args, "ids": ids, "helper": helper]) { decode(asc_codegen($0)) }
     }
     static func suggest(appId: String) -> JSON { withInput(["id": appId]) { decode(asc_suggest($0)) } }
+    /// Play Console Hub: next steps for one package (same shape as `suggest`).
+    static func gplayNextSteps(package: String) -> JSON { withInput(["id": package]) { decode(asc_gplay_next_steps($0)) } }
     static func listApps() -> JSON { decode(asc_list_apps()) }
 
     // MARK: decoding helpers

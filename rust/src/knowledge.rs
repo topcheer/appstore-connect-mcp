@@ -16,6 +16,8 @@ use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
 pub const RECIPES_JSON: &str = include_str!("../recipes.json");
+/// Google Play task knowledge (specs/google-play-hub R-FLOW-1); same schema.
+pub const GPLAY_RECIPES_JSON: &str = include_str!("../gplay-recipes.json");
 
 // ── Knowledge data ─────────────────────────────────────────────────────────
 
@@ -53,6 +55,20 @@ pub struct Knowledge {
 
 pub fn load_knowledge() -> Knowledge {
     serde_json::from_str(RECIPES_JSON).expect("embedded recipes.json must parse")
+}
+
+/// Knowledge of the `play-mcp` binary (Google recipes, synonyms, phrases).
+pub fn load_gplay_knowledge() -> Knowledge {
+    serde_json::from_str(GPLAY_RECIPES_JSON).expect("embedded gplay-recipes.json must parse")
+}
+
+/// Knowledge for a provider id ("google-play" or App Store Connect).
+pub fn load_knowledge_for(provider: &str) -> Knowledge {
+    if provider == crate::provider::GOOGLE_PLAY {
+        load_gplay_knowledge()
+    } else {
+        load_knowledge()
+    }
 }
 
 // ── Tokenization ───────────────────────────────────────────────────────────
@@ -459,6 +475,15 @@ impl OpSearch {
 
 /// Substitute {{arg}} placeholders with caller-supplied values.
 pub fn render_recipe(recipe: &Recipe, args: &HashMap<String, String>) -> String {
+    render_recipe_for(crate::provider::APP_STORE_CONNECT, recipe, args)
+}
+
+/// `render_recipe` with the provider-specific preamble.
+pub fn render_recipe_for(
+    provider: &str,
+    recipe: &Recipe,
+    args: &HashMap<String, String>,
+) -> String {
     let sub = |text: &str| -> String {
         let mut out = text.to_string();
         for a in &recipe.args {
@@ -473,12 +498,23 @@ pub fn render_recipe(recipe: &Recipe, args: &HashMap<String, String>) -> String 
 
     let mut lines = vec![format!("# {}", recipe.title), String::new()];
     lines.push(
-        "Every operation below is called through `call_api` with `name` = the operation name. \
-         Call `get_tool_details(name)` before the first POST/PATCH of each operation to get the exact \
-         body schema and attribute enums. Responses are JSON:API: ids come from `data.id` / `data[].id`. \
-         Operation names and body fields are verified against the API catalog; the step order follows Apple's \
-         documented workflows - if a step fails with 403/409, re-read the error and adjust rather than retrying blindly."
-            .to_string(),
+        if provider == crate::provider::GOOGLE_PLAY {
+            "Every operation below is called through `call_api` with `name` = the operation name. \
+             Call `get_tool_details(name)` before the first POST/PATCH of each operation: `_body` is the JSON body, \
+             `filePath` (or `_file`) uploads a file, collections page with `pageToken`/`token` and dangerous \
+             operations need `confirm: true`. Responses are plain JSON: ids come from the body \
+             (editId, versionCode, reviewId...). The server keeps the newest edit per package open for 2 h, \
+             so `edits_*` calls may omit editId; nothing is live until `edits_commit`. \
+             If a step fails with 400/403/409, read the hint in the error and adjust instead of retrying blindly."
+                .to_string()
+        } else {
+            "Every operation below is called through `call_api` with `name` = the operation name. \
+             Call `get_tool_details(name)` before the first POST/PATCH of each operation to get the exact \
+             body schema and attribute enums. Responses are JSON:API: ids come from `data.id` / `data[].id`. \
+             Operation names and body fields are verified against the API catalog; the step order follows Apple's \
+             documented workflows - if a step fails with 403/409, re-read the error and adjust rather than retrying blindly."
+                .to_string()
+        },
     );
     lines.push(String::new());
     for step in &recipe.steps {
@@ -496,6 +532,14 @@ pub fn render_recipe(recipe: &Recipe, args: &HashMap<String, String>) -> String 
 
 /// Server instructions injected into the model's context at initialize.
 pub fn instructions(knowledge: &Knowledge, total_ops: usize) -> String {
+    instructions_for(crate::provider::APP_STORE_CONNECT, knowledge, total_ops)
+}
+
+/// `instructions` for one provider ("google-play" gets the Google Play section).
+pub fn instructions_for(provider: &str, knowledge: &Knowledge, total_ops: usize) -> String {
+    if provider == crate::provider::GOOGLE_PLAY {
+        return google_instructions(knowledge, total_ops);
+    }
     let mut s = String::new();
     s.push_str(&format!(
         "App Store Connect API with {total_ops} operations exposed through 4 tools (search_apis, get_tool_details, call_api, list_categories).\n\n"
@@ -528,6 +572,38 @@ pub fn instructions(knowledge: &Knowledge, total_ops: usize) -> String {
     s.push_str("- TestFlight state machine: read builds_buildBetaDetail_getToOneRelated (internalBuildState/externalBuildState) after every step. Export compliance must be linked FROM the declaration (appEncryptionDeclarations_builds_createToManyRelationship) - the build-side link returns 204 but has no effect. Internal groups with hasAccessToAllBuilds=true reject explicit build assignment (422). External review needs beta app description (betaAppLocalizations.description) and a non-beta SDK build (BUILD_SDK_NOT_ALLOWED_FOR_EXTERNAL_TESTING).\n");
     s.push_str("- IAP & subscriptions (live-verified): first product of each type cannot be submitted standalone (FIRST_*_MUST_BE_SUBMITTED_ON_VERSION) - READY_TO_SUBMIT is the terminal state; required before that: localizations, price for every available territory, a 640x920 review screenshot (inAppPurchaseAppStoreReviewScreenshots / subscriptionAppStoreReviewScreenshots), and for IAP the app privacyPolicyUrl. IAP price schedule is a compound create (included + ${local-id} ids); subscription equalizations need include=territory to map territories; availability relationships cannot be replaced. On 409 always print meta.associatedErrors - it names the exact field to fix.\n");
     s.push_str("- Collections that reject GET although in the spec: subscriptions, inAppPurchases (list via groups). appEncryptionDeclarations/{id}/builds is CREATE-only. Device/profile/certificate deletes need a Developer+ key role.\n");
+    s
+}
+
+/// Server instructions of the `play-mcp` binary (design 5.9).
+pub fn google_instructions(knowledge: &Knowledge, total_ops: usize) -> String {
+    let mut s = String::new();
+    s.push_str(&format!(
+        "Google Play Developer API (androidpublisher v3, Play Developer Reporting, Play Games Services, Play Integrity, custom apps) with {total_ops} operations exposed through 4 tools (search_apis, get_tool_details, call_api, list_categories).\n\n"
+    ));
+    s.push_str("## How to find the right operation\n");
+    s.push_str("- search_apis is tokenized and ranked; use 1-4 keywords (e.g. 'upload bundle', 'staged rollout', 'base plan', 'crash rate'). Names follow the Discovery flatName: `edits_tracks_update` = edits.tracks.update, `monetization_subscriptions_basePlans_activate`; the category names the API and resource (androidpublisher.edits.tracks, reporting.vitals.crashrate).\n");
+    s.push_str("- Always call get_tool_details(name) before POST/PATCH/PUT: it returns path/query params, the body schema (nested refs inlined, enums expanded), the response schema and an example body. GETs only need the path params shown in the path. Placeholders written {+name} (users, grants, externalTransactions, Reporting) take a multi-segment value such as `developer/1234567890/users/me@example.com` or `apps/com.example.app/crashRateMetricSet`; {parent=apps/*} takes `apps/com.example.app`.\n");
+    s.push_str("- call_api arguments: path and query params by name, the JSON body under `_body` (remaining keys are accepted as the body when `_body` is absent), `confirm: true` for the 24 dangerous operations flagged `dangerous` by search_apis/get_tool_details (refund, revoke, delete products/users/grants, deleteall, app signing, price migration, app recovery deploy).\n");
+    s.push_str("- Uploads (bundles, apks, images, expansion/deobfuscation files, internal app sharing): pass `filePath` (absolute path under GPLAY_UPLOAD_ROOTS) or `contentBase64` (<= 20 MiB), optional `_uploadType` (media | multipart | resumable; resumable is the default for large files and when `_body` metadata is given). Downloads (generatedApks, systemApk variants) write a file: pass `_saveTo` and read `savedTo`/`bytes`/`sha256` from the result.\n");
+    s.push_str("- Edits are transactions: edits_insert opens one (the server registers it per package for 2 h), mutations (tracks, listings, images, testers, bundles) change nothing until edits_validate + edits_commit; edits_commit/edits_delete close it. A 404 'invalid edit id' drops the session - call edits_insert again. Only one edit per package can be open.\n");
+    s.push_str("- Collections page with pageToken/token and return nextPageToken verbatim; the server never auto-paginates. updateMask is an ordinary query param (comma-separated field paths).\n");
+    s.push_str("- Errors: {error:{httpStatus, code, title, detail, reasons[], hint, retryable}} - read `hint`, it names the Play Console page or the follow-up operation (403 -> Users and permissions; API not enabled -> Cloud Console; 409 on an edit -> edits_delete + edits_insert; 412 -> edits_validate). 429/5xx are retried by the server with backoff; quotas are per bucket (publishing 60/min, reporting 10/min by default; GOOGLE_PLAY_QPM_<BUCKET> overrides).\n");
+    s.push_str("- Scopes: the service account needs androidpublisher, playdeveloperreporting (+ games, playintegrity when used) and must be added under Play Console > Users and permissions; the Google Play Android Developer API must be enabled in the Cloud project linked in Play Console > API access.\n\n");
+    s.push_str("## Catalog-only operations (call them directly, no recipe)\n");
+    s.push_str("- Play App Signing: `appsigning_enrollApp` / `appsigning_rotateAppSigningKey` are for self-hosted Cloud KMS keys only (dangerous: a key change cannot be undone); everything else is Play Console > App integrity.\n");
+    s.push_str("- Google Play hosted app store (experimental): `appstoreappsreview_createappstorehostedapp`, `appstoreappsreview_updateappstorehostedapp`, `appstoreappsreview_uploadapk` / `_uploadimage` / `_uploadappstoreapppolicydeclarationfile`, `appstorecatalog_recentappviews_get` / `_recentupdateevents_list`.\n");
+    s.push_str("- `edits_deobfuscationfiles_upload` (ProGuard mapping, application/octet-stream) and `edits_expansionfiles_*` (OBB: get/patch/update/upload) work like the other edit uploads.\n\n");
+    s.push_str("## Task recipes (multi-call workflows)\n");
+    s.push_str("For these tasks, fetch the recipe first with prompts/get (name = recipe id, pass its arguments) instead of discovering the chain by searching:\n");
+    for r in &knowledge.recipes {
+        let d = r
+            .description
+            .strip_prefix("Use when the user wants to ")
+            .unwrap_or(&r.description);
+        s.push_str(&format!("- {}: {}\n", r.id, d));
+    }
+    s.push_str("\nDestructive calls (flagged dangerous) require confirm: true and the user's explicit go-ahead; refunds, revokes, deletes and app-recovery deploys cannot be undone.\n");
     s
 }
 

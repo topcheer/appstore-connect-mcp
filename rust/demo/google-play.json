@@ -1,0 +1,145 @@
+{
+  "$comment": "Google Play demo fixtures (specs/google-play-hub R-DEMO-1): a fictional studio 'Orbit Labs' with two packages. Served and mutated in memory by rust/src/gplay/demo.rs; never sent to Google.",
+  "studio": "Orbit Labs",
+  "developerId": "1234567890",
+  "packages": [
+    { "packageName": "dev.fixture.app", "appName": "Rocket Notes", "defaultLanguage": "en-US", "contactEmail": "support@orbitlabs.example", "contactWebsite": "https://orbitlabs.example" },
+    { "packageName": "dev.fixture.clock", "appName": "Orbit Clock", "defaultLanguage": "en-US", "contactEmail": "support@orbitlabs.example", "contactWebsite": "https://orbitlabs.example" }
+  ],
+  "tracks": {
+    "dev.fixture.app": [
+      { "track": "production", "releases": [ { "name": "1038", "versionCodes": [ "1038" ], "status": "inProgress", "userFraction": 0.2, "releaseNotes": [ { "language": "en-US", "text": "Faster launch, new widgets." } ], "countryTargeting": [] } ] },
+      { "track": "beta", "releases": [ { "name": "1039", "versionCodes": [ "1039" ], "status": "completed", "releaseNotes": [ { "language": "en-US", "text": "Beta of the sync rework." } ], "countryTargeting": [] } ] },
+      { "track": "alpha", "releases": [ { "name": "1040", "versionCodes": [ "1040" ], "status": "completed", "releaseNotes": [ { "language": "en-US", "text": "Internal alpha." } ], "countryTargeting": [] } ] },
+      { "track": "internal", "releases": [ { "name": "1041", "versionCodes": [ "1041" ], "status": "completed", "releaseNotes": [ { "language": "en-US", "text": "Nightly." } ], "countryTargeting": [] } ] }
+    ],
+    "dev.fixture.clock": [
+      { "track": "production", "releases": [ { "name": "20", "versionCodes": [ "20" ], "status": "completed", "releaseNotes": [ { "language": "en-US", "text": "World clock." } ], "countryTargeting": [] } ] }
+    ]
+  },
+  "testers": {
+    "dev.fixture.app": {
+      "internal": { "googleGroups": [ "orbit-testers@googlegroups.com" ] },
+      "alpha": { "googleGroups": [ "orbit-alpha@googlegroups.com" ] },
+      "beta": { "googleGroups": [] },
+      "production": { "googleGroups": [] }
+    }
+  },
+  "listings": {
+    "dev.fixture.app": {
+      "en-US": { "language": "en-US", "title": "Rocket Notes", "shortDescription": "Notes that sync themselves", "fullDescription": "Rocket Notes keeps notes, todos and voice memos in sync across your devices instantly.", "video": "https://www.youtube.com/watch?v=demo", "contactEmail": "support@orbitlabs.example", "contactWebsite": "https://orbitlabs.example" },
+      "de-DE": { "language": "de-DE", "title": "Rocket Notes", "shortDescription": "Notizen, die sich selbst synchronisieren", "fullDescription": "", "video": "", "contactEmail": "support@orbitlabs.example", "contactWebsite": "https://orbitlabs.example" },
+      "ja-JP": { "language": "ja-JP", "title": "Rocket Notes", "shortDescription": "自動で同期するメモ", "fullDescription": "Rocket Notes はメモ、ToDo、ボイスメモをすべてのデバイスに即座に同期します。", "video": "", "contactEmail": "support@orbitlabs.example", "contactWebsite": "https://orbitlabs.example" }
+    },
+    "dev.fixture.clock": {
+      "en-US": { "language": "en-US", "title": "Orbit Clock", "shortDescription": "A calm world clock", "fullDescription": "Orbit Clock shows every time zone you care about at a glance.", "video": "", "contactEmail": "support@orbitlabs.example", "contactWebsite": "https://orbitlabs.example" }
+    }
+  },
+  "images": {
+    "dev.fixture.app": {
+      "en-US": {
+        "icon": [ { "id": "1:icon-en", "url": "https://demo/icon-en.png", "sha1": "aaa", "sha256": "aaa", "dimensions": { "width": 512, "height": 512 } } ],
+        "featureGraphic": [ { "id": "1:fg-en", "url": "https://demo/fg-en.png", "sha1": "bbb", "sha256": "bbb", "dimensions": { "width": 1024, "height": 500 } } ],
+        "phoneScreenshots": [
+          { "id": "1:ps-en-1", "url": "https://demo/ps-en-1.png", "sha1": "ccc", "sha256": "ccc", "dimensions": { "width": 1080, "height": 1920 } },
+          { "id": "1:ps-en-2", "url": "https://demo/ps-en-2.png", "sha1": "ddd", "sha256": "ddd", "dimensions": { "width": 1080, "height": 1920 } }
+        ],
+        "sevenInchScreenshots": [],
+        "tenInchScreenshots": [],
+        "tvScreenshots": [],
+        "tvBanner": []
+      },
+      "de-DE": {
+        "icon": [ { "id": "1:icon-de", "url": "https://demo/icon-de.png", "sha1": "aaa", "sha256": "aaa", "dimensions": { "width": 512, "height": 512 } } ],
+        "featureGraphic": [ { "id": "1:fg-de", "url": "https://demo/fg-de.png", "sha1": "bbb", "sha256": "bbb", "dimensions": { "width": 1024, "height": 500 } } ],
+        "phoneScreenshots": [],
+        "sevenInchScreenshots": [],
+        "tenInchScreenshots": [],
+        "tvScreenshots": [],
+        "tvBanner": []
+      },
+      "ja-JP": {
+        "icon": [ { "id": "1:icon-ja", "url": "https://demo/icon-ja.png", "sha1": "aaa", "sha256": "aaa", "dimensions": { "width": 512, "height": 512 } } ],
+        "featureGraphic": [],
+        "phoneScreenshots": [
+          { "id": "1:ps-ja-1", "url": "https://demo/ps-ja-1.png", "sha1": "eee", "sha256": "eee", "dimensions": { "width": 1080, "height": 1920 } }
+        ],
+        "sevenInchScreenshots": [],
+        "tenInchScreenshots": [],
+        "tvScreenshots": [],
+        "tvBanner": []
+      }
+    },
+    "dev.fixture.clock": {
+      "en-US": {
+        "icon": [ { "id": "2:icon-en", "url": "https://demo/clock-icon.png", "sha1": "fff", "sha256": "fff", "dimensions": { "width": 512, "height": 512 } } ],
+        "featureGraphic": [],
+        "phoneScreenshots": [
+          { "id": "2:ps-en-1", "url": "https://demo/clock-ps-1.png", "sha1": "ggg", "sha256": "ggg", "dimensions": { "width": 1080, "height": 1920 } }
+        ],
+        "sevenInchScreenshots": [],
+        "tenInchScreenshots": [],
+        "tvScreenshots": [],
+        "tvBanner": []
+      }
+    }
+  },
+  "oneTimeProducts": [
+    { "productId": "coins_small", "listingTitles": [ { "languageCode": "en-US", "title": "100 coins" } ], "purchaseOptions": [ { "purchaseOptionId": "coins_small_default", "offers": [ { "offerId": "coins_small_default:full", "state": "ACTIVE" } ] } ] },
+    { "productId": "coins_big", "listingTitles": [ { "languageCode": "en-US", "title": "1000 coins" } ], "purchaseOptions": [ { "purchaseOptionId": "coins_big_default", "offers": [ { "offerId": "coins_big_default:full", "state": "INACTIVE" } ] } ] }
+  ],
+  "subscriptions": [
+    {
+      "productId": "premium_monthly",
+      "listingTitles": [ { "languageCode": "en-US", "title": "Rocket Notes Premium" } ],
+      "basePlans": [
+        { "basePlanId": "premium-monthly", "state": "ACTIVE", "autoRenewingBasePlanType": { "billingPeriodDuration": "P1M" }, "regionalConfigs": [ { "regionCode": "US", "legacyPricing": { "priceMicros": 1990000, "currencyCode": "USD" } } ], "offers": [ { "offerId": "intro-50", "state": "DRAFT", "phases": [ { "duration": "P1W", "regionalConfigs": [ { "regionCode": "US", "priceMicros": 990000, "currencyCode": "USD" } ] } ] } ] },
+        { "basePlanId": "premium-yearly", "state": "DRAFT", "prepaidBasePlanType": { "billingPeriodDuration": "P1Y" }, "regionalConfigs": [ { "regionCode": "US", "legacyPricing": { "priceMicros": 19990000, "currencyCode": "USD" } } ], "offers": [] }
+      ]
+    }
+  ],
+  "reviews": [
+    { "reviewId": "gp:AOqpTOE-demo-1", "authorName": "Lena K.", "starRating": 5, "createTime": "2026-11-28T10:00:00Z", "comments": [ { "userComment": { "text": "Best notes app I have used. Sync is instant.", "language": "en", "lastModified": { "seconds": 1794000000 }, "starRating": 5, "reviewerLanguage": "en", "device": "Pixel 8", "androidOsVersion": "34", "appVersionCode": 1038, "appVersionName": "2.3.0", "thumbsUpCount": 12, "thumbsDownCount": 0 } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-2", "authorName": "Marco", "starRating": 2, "createTime": "2026-11-29T08:30:00Z", "comments": [ { "userComment": { "text": "Crashes on the tablet when I open a checklist. Android 13.", "language": "en", "lastModified": { "seconds": 1794000000 }, "starRating": 2, "reviewerLanguage": "en", "device": "Galaxy Tab S8", "androidOsVersion": "33", "appVersionCode": 1038, "appVersionName": "2.3.0", "thumbsUpCount": 4, "thumbsDownCount": 0 }, "developerComment": { "text": "Sorry about that - the fix is in the 2.3.1 beta, rolling out this week.", "lastModified": { "seconds": 1794100000 } } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-3", "authorName": "Aiko", "starRating": 1, "createTime": "2026-12-01T19:10:00Z", "comments": [ { "userComment": { "text": "Widgets stopped updating after the update.", "language": "en", "lastModified": { "seconds": 1794100000 }, "starRating": 1, "reviewerLanguage": "en", "device": "Pixel 7", "androidOsVersion": "34", "appVersionCode": 1038, "appVersionName": "2.3.0", "thumbsUpCount": 7, "thumbsDownCount": 1 } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-4", "authorName": "Sofia", "starRating": 4, "createTime": "2026-12-01T12:00:00Z", "comments": [ { "userComment": { "text": "Great, would love a dark widget.", "language": "en", "lastModified": { "seconds": 1794100000 }, "starRating": 4, "reviewerLanguage": "en", "device": "Pixel 9", "androidOsVersion": "35", "appVersionCode": 1039, "appVersionName": "2.3.1", "thumbsUpCount": 2, "thumbsDownCount": 0 }, "developerComment": { "text": "Dark widgets are in 2.4, thanks!", "lastModified": { "seconds": 1794110000 } } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-5", "authorName": "Tom", "starRating": 5, "createTime": "2026-11-20T09:00:00Z", "comments": [ { "userComment": { "text": "Reliable and fast.", "language": "en", "lastModified": { "seconds": 1793900000 }, "starRating": 5, "reviewerLanguage": "en", "device": "Pixel 6", "androidOsVersion": "34", "appVersionCode": 1037, "appVersionName": "2.2.0", "thumbsUpCount": 1, "thumbsDownCount": 0 }, "developerComment": { "text": "Thank you!", "lastModified": { "seconds": 1793910000 } } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-6", "authorName": "Priya", "starRating": 4, "createTime": "2026-11-18T14:00:00Z", "comments": [ { "userComment": { "text": "Voice memos are handy.", "language": "en", "lastModified": { "seconds": 1793800000 }, "starRating": 4, "reviewerLanguage": "en", "device": "OnePlus 11", "androidOsVersion": "33", "appVersionCode": 1037, "appVersionName": "2.2.0", "thumbsUpCount": 0, "thumbsDownCount": 0 }, "developerComment": { "text": "Glad you like them.", "lastModified": { "seconds": 1793810000 } } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-7", "authorName": "Jonas", "starRating": 3, "createTime": "2026-11-15T07:45:00Z", "comments": [ { "userComment": { "text": "Synchronisation ist manchmal langsam.", "language": "de", "lastModified": { "seconds": 1793600000 }, "starRating": 3, "reviewerLanguage": "de", "device": "Pixel 8", "androidOsVersion": "34", "appVersionCode": 1036, "appVersionName": "2.1.0", "thumbsUpCount": 0, "thumbsDownCount": 0 }, "developerComment": { "text": "Wir arbeiten an einem schnelleren Sync.", "lastModified": { "seconds": 1793610000 } } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-8", "authorName": "Yuki", "starRating": 5, "createTime": "2026-11-12T22:00:00Z", "comments": [ { "userComment": { "text": "シンクが速い！", "language": "ja", "lastModified": { "seconds": 1793400000 }, "starRating": 5, "reviewerLanguage": "ja", "device": "Pixel 7a", "androidOsVersion": "34", "appVersionCode": 1036, "appVersionName": "2.1.0", "thumbsUpCount": 3, "thumbsDownCount": 0 }, "developerComment": { "text": "ありがとうございます！", "lastModified": { "seconds": 1793410000 } } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-9", "authorName": "Hana", "starRating": 4, "createTime": "2026-12-02T06:30:00Z", "comments": [ { "userComment": { "text": "Love the new widgets, but the yearly plan is confusing.", "language": "en", "lastModified": { "seconds": 1794200000 }, "starRating": 4, "reviewerLanguage": "en", "device": "Pixel 9 Pro", "androidOsVersion": "35", "appVersionCode": 1041, "appVersionName": "2.4.0-beta", "thumbsUpCount": 0, "thumbsDownCount": 0 } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-10", "authorName": "Omar", "starRating": 2, "createTime": "2026-11-25T16:20:00Z", "comments": [ { "userComment": { "text": "Premium price increased without notice.", "language": "en", "lastModified": { "seconds": 1793700000 }, "starRating": 2, "reviewerLanguage": "en", "device": "Galaxy S23", "androidOsVersion": "34", "appVersionCode": 1037, "appVersionName": "2.2.0", "thumbsUpCount": 1, "thumbsDownCount": 0 }, "developerComment": { "text": "The price change was announced in-app 30 days ahead; we can help at support@orbitlabs.example.", "lastModified": { "seconds": 1793710000 } } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-11", "authorName": "Chloe", "starRating": 5, "createTime": "2026-11-22T11:00:00Z", "comments": [ { "userComment": { "text": "Perfect for lecture notes.", "language": "en", "lastModified": { "seconds": 1793500000 }, "starRating": 5, "reviewerLanguage": "en", "device": "Pixel 8", "androidOsVersion": "34", "appVersionCode": 1036, "appVersionName": "2.1.0", "thumbsUpCount": 0, "thumbsDownCount": 0 }, "developerComment": { "text": "Thanks for studying with us.", "lastModified": { "seconds": 1793510000 } } } ] },
+    { "reviewId": "gp:AOqpTOE-demo-12", "authorName": "Ibrahim", "starRating": 3, "createTime": "2026-12-01T21:50:00Z", "comments": [ { "userComment": { "text": "Good, but the Android widget picker shows two entries.", "language": "en", "lastModified": { "seconds": 1794150000 }, "starRating": 3, "reviewerLanguage": "en", "device": "Pixel 6a", "androidOsVersion": "33", "appVersionCode": 1038, "appVersionName": "2.3.0", "thumbsUpCount": 0, "thumbsDownCount": 0 } } ] }
+  ],
+  "orders": [
+    { "orderId": "GPA.0000-0000-0000-00001", "packageName": "dev.fixture.app", "purchaseTime": "2026-11-20T10:15:00Z", "state": "COMPLETED", "totalValue": { "priceMicros": 1990000, "currencyCode": "USD" }, "lineItems": [ { "productId": "premium_monthly", "type": "SUBSCRIPTION", "quantity": 1, "refundableQuantity": 1 } ], "countryCode": "US" },
+    { "orderId": "GPA.0000-0000-0000-00002", "packageName": "dev.fixture.app", "purchaseTime": "2026-11-28T18:02:00Z", "state": "COMPLETED", "totalValue": { "priceMicros": 990000, "currencyCode": "USD" }, "lineItems": [ { "productId": "coins_small", "type": "INAPP", "quantity": 1, "refundableQuantity": 1 } ], "countryCode": "DE" },
+    { "orderId": "GPA.0000-0000-0000-00003", "packageName": "dev.fixture.app", "purchaseTime": "2026-12-01T09:40:00Z", "state": "CANCELLED", "totalValue": { "priceMicros": 1990000, "currencyCode": "USD" }, "lineItems": [ { "productId": "premium_monthly", "type": "SUBSCRIPTION", "quantity": 1, "refundableQuantity": 0 } ], "refundments": [ { "refundTime": "2026-12-01T11:00:00Z", "refundAmount": { "priceMicros": 1990000, "currencyCode": "USD" }, "refundType": "FULL" } ], "countryCode": "US" }
+  ],
+  "voidedPurchases": [
+    { "orderId": "GPA.0000-0000-0000-00003", "voidedTime": "2026-12-01T11:00:00Z", "voidedPurchaseTime": "2026-12-01T09:40:00Z", "voidedSource": "USER", "voidedReason": "DEVELOPER", "purchaseToken": "demo-voided-token" }
+  ],
+  "anomalies": [
+    { "name": "apps/dev.fixture.app/anomalies/2026-12-01T00:00:00Z_crashRate", "metricSet": "apps/dev.fixture.app/crashRateMetricSet", "metric:crashRate": { "value": 0.0341 }, "timelineSpec": { "aggregationPeriod": "DAILY", "startTime": "2026-12-01", "endTime": "2026-12-02" }, "deadnessAnomaly": {}, "metricAnomaly": { "anomalySeverity": "HIGH", "expectedValueHint": { "value": 0.0098 } }, "dimensionValues": [ { "name": "versionCode", "value": "1038" } ], "title": "Crash rate 3.4% on version 1038 (expected 1.0%)", "actions": [ { "actionType": "TRACK_THE_ANOMALY", "link": "https://play.google.com/console/u/0/developers/1234567890/app/dev.fixture.app/vitals/crashes?anchor=anomaly-1" } ] }
+  ],
+  "errorIssues": [
+    { "issueId": "demo-issue-1", "name": "apps/dev.fixture.app/errorIssues/demo-issue-1", "cause": "java.lang.NullPointerException in com.orbit.notes.widget.WidgetUpdater.update (WidgetUpdater.java:88)", "type": "CRASH", "location": "com.orbit.notes.widget.WidgetUpdater.update", "annotations": [ { "category": "STACK_FRAME", "stringValue": "com.orbit.notes.widget.WidgetUpdater.update" } ], "activePeriod": { "activeTime": { "seconds": 1794180000 }, "recentTime": { "seconds": 1794180000 } }, "numReports": 412, "distinctUsers": 389, "firstSeenTime": { "seconds": 1793600000 }, "lastSeenTime": { "seconds": 1794180000 }, "reports": [ { "reportId": "demo-report-1", "reportHeads": [ { "stackTrace": "java.lang.NullPointerException: Attempt to invoke virtual method 'void android.appwidget.AppWidgetManager.updateAppWidget(int, android.widget.RemoteViews)' on a null object reference\\n  at com.orbit.notes.widget.WidgetUpdater.update(WidgetUpdater.java:88)\\n  at android.appwidget.AppWidgetProvider.onUpdate(AppWidgetProvider.java:63)", "deviceModel": "Pixel 7", "deviceType": "PHONE", "osVersion": "Android 14 (SDK 34)", "appVersionCode": 1038, "appVersionName": "2.3.0", "type": "USER_PERCEIVED_CRASH", "video": "" } ] } ] }
+  ],
+  "errorReports": [
+    { "reportId": "demo-report-1", "issueId": "demo-issue-1", "reportHeads": [ { "stackTrace": "java.lang.NullPointerException: Attempt to invoke virtual method 'void android.appwidget.AppWidgetManager.updateAppWidget(int, android.widget.RemoteViews)' on a null object reference\\n  at com.orbit.notes.widget.WidgetUpdater.update(WidgetUpdater.java:88)", "deviceModel": "Pixel 7", "deviceType": "PHONE", "osVersion": "Android 14 (SDK 34)", "appVersionCode": 1038, "appVersionName": "2.3.0", "type": "USER_PERCEIVED_CRASH", "video": "" } ] }
+  ],
+  "metricRows": {
+    "crashRate": [
+      { "startTime": "2026-11-26", "endTime": "2026-11-27", "dimensionValues": [ { "value": "1037" } ], "metricValues": [ { "decimalValue": { "value": "0.0091" } }, { "decimalValue": { "value": "0.0094" } } ] },
+      { "startTime": "2026-11-27", "endTime": "2026-11-28", "dimensionValues": [ { "value": "1037" } ], "metricValues": [ { "decimalValue": { "value": "0.0090" } }, { "decimalValue": { "value": "0.0092" } } ] },
+      { "startTime": "2026-11-28", "endTime": "2026-11-29", "dimensionValues": [ { "value": "1038" } ], "metricValues": [ { "decimalValue": { "value": "0.0120" } }, { "decimalValue": { "value": "0.0101" } } ] },
+      { "startTime": "2026-11-29", "endTime": "2026-11-30", "dimensionValues": [ { "value": "1038" } ], "metricValues": [ { "decimalValue": { "value": "0.0195" } }, { "decimalValue": { "value": "0.0133" } } ] },
+      { "startTime": "2026-11-30", "endTime": "2026-12-01", "dimensionValues": [ { "value": "1038" } ], "metricValues": [ { "decimalValue": { "value": "0.0288" } }, { "decimalValue": { "value": "0.0184" } } ] },
+      { "startTime": "2026-12-01", "endTime": "2026-12-02", "dimensionValues": [ { "value": "1038" } ], "metricValues": [ { "decimalValue": { "value": "0.0341" } }, { "decimalValue": { "value": "0.0221" } } ] }
+    ]
+  },
+  "internalAppSharing": [
+    { "packageName": "dev.fixture.app", "bundleUrl": "https://play.google.com/apps/test/dev.fixture.app/demo-bundle", "apkUrl": "https://play.google.com/apps/test/dev.fixture.app/demo-apk", "versionCode": 1042, "sha256": "demo-sha256" }
+  ]
+}

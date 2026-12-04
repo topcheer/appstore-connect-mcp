@@ -6,19 +6,24 @@ import UIKit
 enum DeviceInfo {
     /// Stable per-install identifier (stored in UserDefaults).
     static var deviceId: String {
-        let key = "asc-hub.device-id"
+        let key = Store.current.displayName + ".device-id"
         if let existing = UserDefaults.standard.string(forKey: key) { return existing }
         let id = UUID().uuidString
         UserDefaults.standard.set(id, forKey: key)
         return id
     }
 
+    /// "iPhone" or "iPad" — the device this app runs on, for user-facing copy.
+    static var noun: String {
+        UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+    }
+
     static var name: String {
         #if canImport(UIKit)
         let n = UIDevice.current.name
-        return n.isEmpty ? "ASC Hub" : n
+        return n.isEmpty ? Store.current.displayName : n
         #else
-        return Host.current().localizedName ?? "ASC Hub"
+        return Host.current().localizedName ?? Store.current.displayName
         #endif
     }
 
@@ -44,11 +49,11 @@ enum DeviceInfo {
         return (candidates.first { $0.0 == "en0" } ?? candidates.first)?.1
     }
 
-    /// Application Support/ASC Hub — trusted clients file lives here.
+    /// Application Support/<hub name> - trusted clients file lives here.
     static var stateDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
-        let dir = base.appendingPathComponent("ASC Hub", isDirectory: true)
+        let dir = base.appendingPathComponent(Store.current.stateDirectoryName, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }

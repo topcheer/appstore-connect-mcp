@@ -55,11 +55,52 @@ targets:
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
         "ONLY_ACTIVE_ARCH[config=Debug]": "YES"
         OTHER_LDFLAGS: "-ObjC"
+  PlayConsoleHub:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: ResourcesPlayIOS
+    dependencies:
+      - framework: Frameworks/ASCConnectCore.xcframework
+        embed: false
+    info:
+      path: ResourcesPlayIOS/Info.plist
+      properties:
+        CFBundleDisplayName: Play Console Hub
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        HubStore: google-play
+        UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: Play Console Hub runs a small MCP server on your Wi‑Fi so the AI agents on your Mac can use your Google Play service account. The local network is used only to talk to clients you have paired.
+        NSBonjourServices:
+          - _mcp._tcp
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: gg.ai.playconsolehub
+        PRODUCT_NAME: Play Console Hub
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+        "ONLY_ACTIVE_ARCH[config=Debug]": "YES"
   ASC_HubMac:
     type: application
     platform: macOS
     sources:
       - path: SourcesMac
+      # Shared menu-bar hub (model, config editors, views) also used by the Play Console Hub.
+      - path: ../HubKit/Sources/HubKit
       - path: ResourcesMac
     info:
       path: ResourcesMac/Info.plist
@@ -102,6 +143,57 @@ targets:
         script: |
           set -euo pipefail
           "$SRCROOT/scripts/embed-helper.sh"
+  PlayConsoleHubMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: SourcesPlay
+      - path: ../HubKit/Sources/HubKit
+      - path: ResourcesPlay
+    info:
+      path: ResourcesPlay/Info.plist
+      properties:
+        CFBundleDisplayName: Play Console Hub
+        CFBundleName: Play Console Hub
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSApplicationCategoryKey: public.app-category.developer-tools
+        LSApplicationCategoryType: public.app-category.developer-tools
+        ITSAppUsesNonExemptEncryption: false
+        NSHumanReadableCopyright: Copyright © 2026 Junjun Zhang. All rights reserved.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: gg.ai.playconsolehub
+        PRODUCT_NAME: Play Console Hub
+        PRODUCT_MODULE_NAME: PlayConsoleHub_Mac
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Config/PlayConsoleHub.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_PREVIEWS: NO
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        OTHER_LDFLAGS: ""
+        "ONLY_ACTIVE_ARCH[config=Debug]": "YES"
+        # Same signing approach as ASC_HubMac: Debug signs with the Mac Development
+        # profile (scripts/profiles.mjs dev --play); Release with the Mac App Store
+        # profile (scripts/profiles.mjs store --play, passed by archive-macos.sh).
+        CODE_SIGN_STYLE: Manual
+        "CODE_SIGN_IDENTITY[config=Debug]": "Apple Development"
+        "PROVISIONING_PROFILE_SPECIFIER[config=Debug]": gg.ai.playconsolehub Mac Development
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        "CODE_SIGN_IDENTITY[config=Release]": "Apple Distribution"
+        # Embeds play-mcp instead of asc-mcp (scripts/embed-helper.sh).
+        HELPER_NAME: play-mcp
+        HELPER_IDENTIFIER: gg.ai.playconsolehub
+    postBuildScripts:
+      - name: Embed and sign play-mcp
+        basedOnDependencyAnalysis: false
+        shell: /bin/bash
+        script: |
+          set -euo pipefail
+          "$SRCROOT/scripts/embed-helper.sh"
   ASC_HubMacTests:
     type: bundle.unit-test
     platform: macOS
@@ -124,6 +216,12 @@ targets:
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/ASC Hub.app/Contents/MacOS/ASC Hub
         BUNDLE_LOADER: $(TEST_HOST)
 schemes:
+  PlayConsoleHubMac:
+    build:
+      targets:
+        PlayConsoleHubMac: all
+    run:
+      config: Debug
   ASC_Hub:
     build:
       targets:

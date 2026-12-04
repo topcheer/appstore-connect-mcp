@@ -1,10 +1,15 @@
 #!/usr/bin/env node
-// Profiles for the ASC Hub Mac app, created through the App Store Connect API so
+// Profiles for the hub Mac apps, created through the App Store Connect API so
 // no Xcode account is needed on this machine.
 //
-//   node profiles.mjs dev     MAC_APP_DEVELOPMENT profile for this Mac (Debug builds)
-//   node profiles.mjs store   MAC_APP_STORE profile (archive-macos.sh)
+//   node profiles.mjs dev            MAC_APP_DEVELOPMENT profile for this Mac (Debug builds)
+//   node profiles.mjs store          MAC_APP_STORE profile (archive-macos.sh)
+//   node profiles.mjs ios            IOS_APP_STORE profile (archive-appstore.sh)
 //   node profiles.mjs list
+//
+// Append --play for the Play Console Hub (gg.ai.playconsolehub); the default is
+// the ASC Hub (gg.ai.aschub). Both bundle ids are UNIVERSAL (iOS + Mac, one purchase),
+// so the same bundleId resource serves the iOS and the Mac app.
 //
 // Credentials come from the same env vars as aschub-metadata.mjs:
 //   APP_STORE_CONNECT_ISSUER_ID / APP_STORE_CONNECT_KEY_ID / APP_STORE_CONNECT_P8_FILE
@@ -17,11 +22,21 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const jwt = require("jsonwebtoken");
 
-const BUNDLE_ID = "D59J99PHP6"; // bundleId resource for gg.ai.aschub (UNIVERSAL)
+const PLAY = process.argv.includes("--play");
+const APP = PLAY
+  ? { identifier: "gg.ai.playconsolehub", name: "Play Console Hub", dev: "gg.ai.playconsolehub Mac Development", store: "gg.ai.playconsolehub Mac AppStore" }
+  : { identifier: "gg.ai.aschub", name: "ASC Hub", dev: "gg.ai.aschub Mac Development", store: "gg.ai.aschub Mac AppStore" };
 const TEAM = "EGZFS7M525";
 const APPLE_TEAM = "8KNYUZ47F2"; // App Store Connect API key id (same team)
-const DEV_PROFILE = "gg.ai.aschub Mac Development";
-const STORE_PROFILE = "gg.ai.aschub Mac AppStore";
+// Profile kinds: App Store Connect name / type / certificate, device-bound or not.
+// `ios` is the IOS_APP_STORE profile archive-appstore.sh signs with; the iOS and the
+// Mac app share the UNIVERSAL bundle id but need their own profile types.
+const KINDS = {
+  dev:   { name: APP.dev,                      type: "MAC_APP_DEVELOPMENT", cert: "DEVELOPMENT",  device: true },
+  store: { name: APP.store,                    type: "MAC_APP_STORE",       cert: "DISTRIBUTION", device: false },
+  ios:   { name: `${APP.identifier} AppStore`, type: "IOS_APP_STORE",       cert: "DISTRIBUTION", device: false },
+};
+
 const API = "https://api.appstoreconnect.apple.com";
 
 const p8 = fs.readFileSync(process.env.APP_STORE_CONNECT_P8_FILE, "utf8");
@@ -38,6 +53,17 @@ async function req(method, p, body) {
 }
 const rel = (type, id) => ({ data: { type, id } });
 const list = (type, ids) => ({ data: ids.map((id) => ({ type, id })) });
+
+let bundleResourceId = null;
+/** The bundleId resource of APP: looked up by identifier, registered once when missing. */
+async function bundleId() {
+  if (bundleResourceId) return bundleResourceId;
+  const found = await req("GET", `/v1/bundleIds?filter[identifier]=${encodeURIComponent(APP.identifier)}`);
+  if (found.data.length) return (bundleResourceId = found.data[0].id);
+  const created = await req("POST", "/v1/bundleIds", { data: { type: "bundleIds", attributes: { identifier: APP.identifier, name: APP.name, platform: "UNIVERSAL" } } });
+  console.log(`bundle id registered: ${APP.identifier} (${created.data.id})`);
+  return (bundleResourceId = created.data.id);
+}
 
 function macUDID() {
   // The identifier Xcode uses for this Mac ("Provisioning UDID" in System Information),
@@ -83,10 +109,11 @@ async function certificate(type) {
 }
 
 async function ensureProfile(kind) {
-  const isDev = kind === "dev";
-  const name = isDev ? DEV_PROFILE : STORE_PROFILE;
-  const profileType = isDev ? "MAC_APP_DEVELOPMENT" : "MAC_APP_STORE";
-  const certType = isDev ? "DEVELOPMENT" : "DISTRIBUTION";
+  const k = KINDS[kind];
+  const isDev = k.device;
+  const name = k.name;
+  const profileType = k.type;
+  const certType = k.cert;
   const existing = await req("GET", `/v1/profiles?filter[name]=${encodeURIComponent(name)}&filter[profileType]=${profileType}&filter[profileState]=ACTIVE`);
   const cert = await certificate(certType);
   let device = null;
@@ -99,25 +126,29 @@ async function ensureProfile(kind) {
     const deviceIds = (rels.devices?.data ?? []).map((d) => d.id);
     const ok = certIds.includes(cert.id) && (!isDev || deviceIds.includes(device.id));
     if (ok && p.attributes.profileState === "ACTIVE") {
-      await install(p);
+      await install(p, kind);
       console.log(`profile exists: ${name} (${p.id}) ${p.attributes.expirationDate.slice(0, 10)}`);
       return;
     }
     await req("DELETE", `/v1/profiles/${p.id}`);
     console.log(`deleted stale profile ${name} (${p.id})`);
   }
-  const rels = { bundleId: rel("bundleIds", BUNDLE_ID), certificates: list("certificates", [cert.id]) };
+  const rels = { bundleId: rel("bundleIds", await bundleId()), certificates: list("certificates", [cert.id]) };
   if (isDev) rels.devices = list("devices", [device.id]);
   // `platform` is derived by Apple from the bundle id / certificates; it is read-only.
   const created = await req("POST", "/v1/profiles", { data: { type: "profiles", attributes: { name, profileType }, relationships: rels } });
-  await install(created.data);
+  await install(created.data, kind);
   console.log(`profile created: ${name} (${created.data.id}) exp ${created.data.attributes.expirationDate.slice(0, 10)} cert=${cert.attributes.name}`);
 }
 
-async function install(profile) {
-  const dir = path.join(os.homedir(), "Library/Developer/Xcode/UserData/Provisioning Profiles");
+async function install(profile, kind) {
+  // Xcode reads Mac profiles from its own UserData dir and iOS profiles from MobileDevice.
+  const ios = kind === "ios";
+  const dir = ios
+    ? path.join(os.homedir(), "Library/MobileDevice/Provisioning Profiles")
+    : path.join(os.homedir(), "Library/Developer/Xcode/UserData/Provisioning Profiles");
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${profile.id}.provisionprofile`);
+  const file = path.join(dir, `${profile.id}.${ios ? "mobileprovision" : "provisionprofile"}`);
   fs.writeFileSync(file, Buffer.from(profile.attributes.profileContent, "base64"));
   console.log(`installed: ${file}`);
 }
@@ -126,10 +157,11 @@ async function main() {
   const cmd = process.argv[2] ?? "list";
   if (cmd === "dev") await ensureProfile("dev");
   else if (cmd === "store") await ensureProfile("store");
+  else if (cmd === "ios") await ensureProfile("ios");
   else {
-    const profiles = await req("GET", "/v1/profiles?filter[name]=aschub&limit=50");
+    const profiles = await req("GET", `/v1/profiles?filter[name]=${PLAY ? "playconsolehub" : "aschub"}&limit=50`);
     for (const p of profiles.data) console.log(`${p.id}  ${p.attributes.name}  ${p.attributes.profileState}  ${p.attributes.platform}  exp ${p.attributes.expirationDate.slice(0, 10)}`);
-    console.log(`team ${TEAM}, api key ${APPLE_TEAM}`);
+    console.log(`team ${TEAM}, api key ${APPLE_TEAM}, app ${APP.identifier}`);
   }
 }
 main().catch((e) => { console.error(e.message); process.exit(1); });

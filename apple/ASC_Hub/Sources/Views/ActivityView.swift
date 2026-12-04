@@ -141,7 +141,7 @@ struct EventDetailView: View {
                     if event.response.demo { row("Source", "Demo fixtures") }
                 }
                 if let op = event.request.operationId {
-                    Section("App Store Connect request") {
+                    Section("\(model.store.apiName) request") {
                         row("Operation", op)
                         row("Endpoint", "\(event.request.http ?? "") \(event.request.path ?? "")")
                         if let q = event.request.query, !q.isEmpty {

@@ -22,8 +22,8 @@ struct TodayView: View {
             .navigationTitle("Today")
             .sheet(isPresented: $showPairHelp) { PairHelpSheet() }
             .sheet(isPresented: $confirmForget) {
-                ConfirmSheet(title: "Forget the App Store Connect key?",
-                             message: "Paired clients keep working until you restart; new calls will fail until a key is paired again. The key is removed from this iPhone.",
+                ConfirmSheet(title: "Forget the \(model.store.keyLabel)?",
+                             message: "Paired clients keep working until you restart; new calls will fail until a key is paired again. The key is removed from this \(DeviceInfo.noun).",
                              destructive: "Forget key") { model.forgetCredentials() }
             }
         }
@@ -178,19 +178,19 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Image(systemName: "key.fill").foregroundStyle(Theme.accent)
-                    Text("App Store Connect key").font(.headline)
+                    Text(model.store.keyLabel).font(.headline)
                     Spacer()
                     if model.credentials.present {
                         if model.hardwareBacked { Pill(text: "Secure Enclave") } else { Pill(text: "Keychain", color: .secondary) }
                     } else if model.demo { Pill(text: "Demo", color: Theme.warning) }
                 }
                 if model.demo && !model.credentials.present {
-                    Text("Demo key · Orbit Labs — calls are answered from fixtures, nothing reaches Apple.")
+                    Text("Demo key · Orbit Labs — calls are answered from fixtures, nothing reaches \(model.store == .googlePlay ? "Google" : "Apple").")
                         .font(.subheadline).foregroundStyle(.secondary)
                     Text("Switch off Demo mode in Settings to use your own key.").font(.caption).foregroundStyle(.secondary)
                 } else if model.credentials.present {
                     Text(model.credentialSummary ?? "").font(Theme.mono).font(.callout)
-                    if model.credentials.remember { Text("Saved on this iPhone · used only while a paired client has a session").font(.caption).foregroundStyle(.secondary) }
+                    if model.credentials.remember { Text("Saved on this \(DeviceInfo.noun) · used only while a paired client has a session").font(.caption).foregroundStyle(.secondary) }
                     else { Text("Session only · forgotten when the server stops").font(.caption).foregroundStyle(.secondary) }
                     Button("Forget key", role: .destructive) { confirmForget = true }.font(.subheadline)
                 } else if model.pendingRestore != nil {
@@ -201,7 +201,7 @@ struct TodayView: View {
                         Button("Retry") { model.retryRestore() }.buttonStyle(.bordered)
                     }
                 } else {
-                    Text("No key on this iPhone yet. Pair your Mac and its key is sent here over an encrypted handshake — or add one manually in Settings.")
+                    Text("No key on this \(DeviceInfo.noun) yet. Pair your Mac and its key is sent here over an encrypted handshake — or add one manually in Settings.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
@@ -300,8 +300,8 @@ struct PairHelpSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    step(1, "Same Wi‑Fi", "Your Mac and this iPhone must be on the same network.")
-                    step(2, "Add one config block", "In ggcode, Claude Desktop, Cursor or VS Code, point the appstore-connect server at the bridge. It discovers this iPhone automatically.")
+                    step(1, "Same Wi‑Fi", "Your Mac and this \(DeviceInfo.noun) must be on the same network.")
+                    step(2, "Add one config block", "In ggcode, Claude Desktop, Cursor or VS Code, point the appstore-connect server at the bridge. It discovers this \(DeviceInfo.noun) automatically.")
                     Text(snippet)
                         .font(Theme.mono).font(.caption)
                         .padding(12)
@@ -311,7 +311,7 @@ struct PairHelpSheet: View {
                         Label("Copy config", systemImage: "doc.on.doc")
                     }
                     .buttonStyle(.borderedProminent)
-                    step(3, "Approve once", "The first connection shows a pairing request here. Approve with Face ID — your .p8 key is sent encrypted and stays on this iPhone.")
+                    step(3, "Approve once", "The first connection shows a pairing request here. Approve with Face ID — your \(model.store.keyPhrase) is sent encrypted and stays on this \(DeviceInfo.noun).")
                     Text("Direct HTTP clients can also connect to \(model.address) with the device token issued at pairing.")
                         .font(.caption).foregroundStyle(.secondary)
                 }

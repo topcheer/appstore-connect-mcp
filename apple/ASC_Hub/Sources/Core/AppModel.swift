@@ -43,10 +43,18 @@ final class AppModel: ObservableObject {
     /// Saved key that could not be verified at launch (network not ready);
     /// the UI offers a retry.
     @Published var pendingRestore: CredentialsHandoff?
-    /// The account's apps (for pickers and "insert my ids").
+    /// Saved Google service account that could not be verified at launch.
+    @Published var pendingGoogleRestore: GoogleCredentialsHandoff?
+    /// The store this build serves (App Store Connect, or Google Play in the Play Console Hub).
+    let store: Store
+    /// The account's apps (for pickers and "insert my ids"); packages for Google Play.
     @Published var apps: [AppSummary] = []
     @Published var selectedApp: AppSummary? {
-        didSet { if let id = selectedApp?.id { UserDefaults.standard.set(id, forKey: "asc-hub.selected-app") } }
+        didSet {
+            if let id = selectedApp?.id {
+                UserDefaults.standard.set(id, forKey: store == .googlePlay ? GoogleOnboarding.defaultPackageKey : "asc-hub.selected-app")
+            }
+        }
     }
     @Published var suggestions: [Suggestion] = []
     @Published var suggestionsFor: AppStateInfo?
@@ -66,7 +74,8 @@ final class AppModel: ObservableObject {
         static let autoStart = "asc-hub.auto-start"
     }
 
-    init() {
+    init(store: Store = .current) {
+        self.store = store
         let d = UserDefaults.standard
         demo = d.bool(forKey: Keys.demo)
         pairingMode = d.string(forKey: Keys.pairing) ?? "ask"
@@ -87,7 +96,11 @@ final class AppModel: ObservableObject {
             // No key needed in demo: apps/suggestions come from fixtures.
             Task { await Task.yield(); loadApps() }
         }
-        if let saved = SecureStore.load() {
+        if store == .googlePlay {
+            if let saved = SecureStore.load(GoogleCredentialsHandoff.self, service: store.keychainService) {
+                Task { await restoreGoogle(saved) }
+            }
+        } else if let saved = SecureStore.load(CredentialsHandoff.self) {
             Task { await restore(saved) }
         }
         if UserDefaults.standard.object(forKey: Keys.autoStart) == nil {
@@ -106,6 +119,23 @@ final class AppModel: ObservableObject {
 
     func loadApps() {
         Task {
+            if store == .googlePlay {
+                // Live: the Play API has no "list my packages"; the packages come from the
+                // credentials check (R-IOS-2) and the user's pick is remembered. Demo: the
+                // fixtures' packages (R-DEMO-1).
+                var list = GoogleOnboarding.storedPackages(defaults: UserDefaults.standard)
+                if list.isEmpty, demo {
+                    let r = await Task.detached(priority: .userInitiated) { Rust.listApps() }.value
+                    list = Rust.decodeArray(AppSummary.self, from: r["apps"])
+                }
+                apps = list
+                let saved = UserDefaults.standard.string(forKey: GoogleOnboarding.defaultPackageKey)
+                if selectedApp == nil {
+                    selectedApp = list.first { $0.id == saved } ?? list.first
+                }
+                if let app = selectedApp { await loadSuggestions(for: app) }
+                return
+            }
             let r = await Task.detached(priority: .userInitiated) { Rust.listApps() }.value
             let list = Rust.decodeArray(AppSummary.self, from: r["apps"])
             apps = list
@@ -119,7 +149,10 @@ final class AppModel: ObservableObject {
 
     func loadSuggestions(for app: AppSummary) async {
         suggestionsLoading = true
-        let r = await Task.detached(priority: .userInitiated) { Rust.suggest(appId: app.id) }.value
+        let store = self.store
+        let r = await Task.detached(priority: .userInitiated) {
+            store == .googlePlay ? Rust.gplayNextSteps(package: app.id) : Rust.suggest(appId: app.id)
+        }.value
         if (r["ok"] as? Bool) != false {
             suggestions = Rust.decodeArray(Suggestion.self, from: r["suggestions"])
             suggestionsFor = Rust.decode(AppStateInfo.self, from: r["state"] ?? [:])
@@ -162,6 +195,7 @@ final class AppModel: ObservableObject {
                     "deviceName": DeviceInfo.name,
                     "deviceId": DeviceInfo.deviceId,
                     "pairingMode": pairingMode,
+                    "provider": store.providerID,
                     "portRange": 10,
                     "sessionIdleMs": 30 * 60_000,
                     "statePath": stateDir.appendingPathComponent("trusted.json").path,
@@ -301,7 +335,7 @@ final class AppModel: ObservableObject {
                 }
                 do {
                     let ok = try await ctx.evaluatePolicy(.deviceOwnerAuthentication,
-                                                          localizedReason: "Allow \(approval.clientName) to use your App Store Connect key")
+                                                          localizedReason: "Allow \(approval.clientName) to use your \(store.keyLabel)")
                     await resolve(approval, ok)
                 } catch {
                     lastError = error.localizedDescription
@@ -376,10 +410,61 @@ final class AppModel: ObservableObject {
     }
 
     func forgetCredentials() {
-        SecureStore.delete()
+        SecureStore.delete(service: store.keychainService)
         _ = Rust.clearCredentials()
         credentials = CredentialsInfo()
-        showToast("Key forgotten")
+        if store == .googlePlay { GoogleOnboarding.storePackages([], defaults: UserDefaults.standard) }
+        showToast(store == .googlePlay ? "Service account forgotten" : "Key forgotten")
+    }
+
+    /// Play Console Hub onboarding (R-IOS-2): validate the service-account JSON
+    /// locally, verify it through the core, remember the packages it can see and
+    /// pick the default package.
+    func installGoogle(serviceAccountJson: String, remember: Bool) async throws {
+        // `validate` only checks the file and returns a summary; the trimmed JSON is
+        // what the core receives and what the Keychain remembers.
+        _ = try GoogleOnboarding.validate(serviceAccountJson)
+        let text = serviceAccountJson.trimmingCharacters(in: .whitespacesAndNewlines)
+        let r = try await run { Rust.installGoogleCredentials(serviceAccountJson: text, remember: remember) }
+        let checked = try Rust.checked(r)
+        let packages = GoogleOnboarding.apps(in: checked)
+        GoogleOnboarding.storePackages(packages, defaults: UserDefaults.standard)
+        if remember {
+            try SecureStore.save(GoogleCredentialsHandoff(serviceAccountJson: text, remember: remember), service: store.keychainService)
+        }
+        refreshState()
+        loadApps()
+    }
+
+    func restoreGoogle(_ saved: GoogleCredentialsHandoff) async {
+        for attempt in 0..<4 {
+            do {
+                try await installGoogle(serviceAccountJson: saved.serviceAccountJson, remember: saved.remember)
+                pendingGoogleRestore = nil
+                return
+            } catch {
+                if attempt == 3 {
+                    pendingGoogleRestore = saved
+                    lastError = "Saved Google key could not be verified yet: \(error.localizedDescription)"
+                    return
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    /// The saved Google handoff (if remembered), for the Settings row.
+    var googleCredentials: GoogleCredentialsHandoff? {
+        SecureStore.load(GoogleCredentialsHandoff.self, service: store.keychainService)
+    }
+
+    func googleKeySummary(_ saved: GoogleCredentialsHandoff) -> GoogleKeySummary? {
+        try? GoogleOnboarding.validate(saved.serviceAccountJson)
+    }
+
+    func retryGoogleRestore() {
+        guard let saved = pendingGoogleRestore else { return }
+        Task { await restoreGoogle(saved) }
     }
 
     func addCredentials(issuerId: String, keyId: String, p8: String, remember: Bool) async throws {

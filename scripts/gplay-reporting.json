@@ -1,0 +1,2061 @@
+{
+ "reference": "https://developers.google.com/play/developer/reporting/reference/rest",
+ "note": "Hand-maintained: Google publishes no Discovery document for playdeveloperreporting. Paths and parameters follow the REST reference (v1beta1); schema shapes are summaries.",
+ "methods": [
+  {
+   "id": "playdeveloperreporting.anomalies.list",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{parent=apps/*}/anomalies",
+   "description": "Lists anomalies detected in the app's metrics (sudden changes in crash rate, ANR rate, ...).",
+   "parameters": {
+    "parent": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. The parent app: `apps/{package}`."
+    },
+    "pageSize": {
+     "location": "query",
+     "required": false,
+     "type": "integer",
+     "description": "Maximum number of results per page (up to 1000)."
+    },
+    "pageToken": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Token from a previous response to fetch the next page."
+    },
+    "filter": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Filter, e.g. `anomalies.severity = \"HIGH\"`"
+    }
+   },
+   "response": {
+    "$ref": "ListAnomaliesResponse"
+   }
+  },
+  {
+   "id": "playdeveloperreporting.apps.fetchReleaseFilterOptions",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*}:fetchReleaseFilterOptions",
+   "description": "Lists the app versions and track names usable as query filters.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}`."
+    }
+   },
+   "response": {
+    "$ref": "ReleaseFilterOptions"
+   }
+  },
+  {
+   "id": "playdeveloperreporting.apps.search",
+   "httpMethod": "GET",
+   "path": "/v1beta1/apps:search",
+   "description": "Lists the apps the authenticated user can see in Play Developer Reporting (also the scope probe for --check).",
+   "parameters": {
+    "filter": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Filter, e.g. `appName = \"My App\"` or `appId = \"com.example\"`"
+    },
+    "pageSize": {
+     "location": "query",
+     "required": false,
+     "type": "integer",
+     "description": "Maximum number of results per page (up to 1000)."
+    },
+    "pageToken": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Token from a previous response to fetch the next page."
+    }
+   },
+   "response": {
+    "$ref": "SearchApplicationsResponse"
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.crashrate.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/crashRateMetricSet}",
+   "description": "Describes the Crash rate metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/crashRateMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "crashRateMetricSet"
+   },
+   "metricSet": {
+    "name": "crashRate",
+    "displayName": "Crash rate",
+    "description": "User-perceived and overall crash rates. Console: Play Console > Quality > Android vitals > Crashes & ANRs.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "processName"
+    ],
+    "metrics": [
+     "crashRate",
+     "userPerceivedCrashRate",
+     "crashRate7dUserWeighted",
+     "crashRate28dUserWeighted",
+     "userPerceivedCrashRate7dUserWeighted",
+     "userPerceivedCrashRate28dUserWeighted",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.crashrate.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/crashRateMetricSet}:query",
+   "description": "Queries the Crash rate metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/crashRateMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "crashRate",
+    "displayName": "Crash rate",
+    "description": "User-perceived and overall crash rates. Console: Play Console > Quality > Android vitals > Crashes & ANRs.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "processName"
+    ],
+    "metrics": [
+     "crashRate",
+     "userPerceivedCrashRate",
+     "crashRate7dUserWeighted",
+     "crashRate28dUserWeighted",
+     "userPerceivedCrashRate7dUserWeighted",
+     "userPerceivedCrashRate28dUserWeighted",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.anrrate.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/anrRateMetricSet}",
+   "description": "Describes the ANR rate metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/anrRateMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "anrRateMetricSet"
+   },
+   "metricSet": {
+    "name": "anrRate",
+    "displayName": "ANR rate",
+    "description": "Application-not-responding rates. Console: Play Console > Quality > Android vitals > Crashes & ANRs.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "processName"
+    ],
+    "metrics": [
+     "anrRate",
+     "anrRate7dUserWeighted",
+     "anrRate28dUserWeighted",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.anrrate.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/anrRateMetricSet}:query",
+   "description": "Queries the ANR rate metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/anrRateMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "anrRate",
+    "displayName": "ANR rate",
+    "description": "Application-not-responding rates. Console: Play Console > Quality > Android vitals > Crashes & ANRs.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "processName"
+    ],
+    "metrics": [
+     "anrRate",
+     "anrRate7dUserWeighted",
+     "anrRate28dUserWeighted",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.excessivewakeuprate.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/excessiveWakeupRateMetricSet}",
+   "description": "Describes the Excessive wakeup rate metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/excessiveWakeupRateMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "excessiveWakeupRateMetricSet"
+   },
+   "metricSet": {
+    "name": "excessiveWakeupRate",
+    "displayName": "Excessive wakeup rate",
+    "description": "How often the app wakes up the device (AlarmManager).",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion"
+    ],
+    "metrics": [
+     "excessiveWakeupRate",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.excessivewakeuprate.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/excessiveWakeupRateMetricSet}:query",
+   "description": "Queries the Excessive wakeup rate metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/excessiveWakeupRateMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "excessiveWakeupRate",
+    "displayName": "Excessive wakeup rate",
+    "description": "How often the app wakes up the device (AlarmManager).",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion"
+    ],
+    "metrics": [
+     "excessiveWakeupRate",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.stuckbackgroundwakelockrate.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/stuckBackgroundWakelockRateMetricSet}",
+   "description": "Describes the Stuck background wakelock rate metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/stuckBackgroundWakelockRateMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "stuckBackgroundWakelockRateMetricSet"
+   },
+   "metricSet": {
+    "name": "stuckBackgroundWakelockRate",
+    "displayName": "Stuck background wakelock rate",
+    "description": "How often the app holds a wakelock while in the background.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion"
+    ],
+    "metrics": [
+     "stuckBackgroundWakelockRate",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.stuckbackgroundwakelockrate.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/stuckBackgroundWakelockRateMetricSet}:query",
+   "description": "Queries the Stuck background wakelock rate metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/stuckBackgroundWakelockRateMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "stuckBackgroundWakelockRate",
+    "displayName": "Stuck background wakelock rate",
+    "description": "How often the app holds a wakelock while in the background.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion"
+    ],
+    "metrics": [
+     "stuckBackgroundWakelockRate",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.slowrenderingrate.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/slowRenderingRateMetricSet}",
+   "description": "Describes the Slow rendering rate metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/slowRenderingRateMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "slowRenderingRateMetricSet"
+   },
+   "metricSet": {
+    "name": "slowRenderingRate",
+    "displayName": "Slow rendering rate",
+    "description": "Frames rendered below 20 fps / 30 fps (frozen and slow frames).",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion"
+    ],
+    "metrics": [
+     "slowRenderingRate20fps",
+     "slowRenderingRate30fps",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.slowrenderingrate.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/slowRenderingRateMetricSet}:query",
+   "description": "Queries the Slow rendering rate metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/slowRenderingRateMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "slowRenderingRate",
+    "displayName": "Slow rendering rate",
+    "description": "Frames rendered below 20 fps / 30 fps (frozen and slow frames).",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion"
+    ],
+    "metrics": [
+     "slowRenderingRate20fps",
+     "slowRenderingRate30fps",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.slowstartrate.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/slowStartRateMetricSet}",
+   "description": "Describes the Slow startup rate metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/slowStartRateMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "slowStartRateMetricSet"
+   },
+   "metricSet": {
+    "name": "slowStartRate",
+    "displayName": "Slow startup rate",
+    "description": "Cold, warm and hot start latency.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "startupType"
+    ],
+    "metrics": [
+     "slowStartRate",
+     "slowStartRateHot",
+     "slowStartRateWarm",
+     "slowStartRateCold",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.slowstartrate.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/slowStartRateMetricSet}:query",
+   "description": "Queries the Slow startup rate metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/slowStartRateMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "slowStartRate",
+    "displayName": "Slow startup rate",
+    "description": "Cold, warm and hot start latency.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "startupType"
+    ],
+    "metrics": [
+     "slowStartRate",
+     "slowStartRateHot",
+     "slowStartRateWarm",
+     "slowStartRateCold",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.lmkrate.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/lmkRateMetricSet}",
+   "description": "Describes the Low memory kill rate metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/lmkRateMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "lmkRateMetricSet"
+   },
+   "metricSet": {
+    "name": "lmkRate",
+    "displayName": "Low memory kill rate",
+    "description": "How often the system killed the app for memory.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion"
+    ],
+    "metrics": [
+     "lmkRate",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.lmkrate.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/lmkRateMetricSet}:query",
+   "description": "Queries the Low memory kill rate metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/lmkRateMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "lmkRate",
+    "displayName": "Low memory kill rate",
+    "description": "How often the system killed the app for memory.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion"
+    ],
+    "metrics": [
+     "lmkRate",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.anonrssandswapmemoryusage.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/anonRssAndSwapMemoryUsageMetricSet}",
+   "description": "Describes the Memory use (anonymous RSS and swap) metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/anonRssAndSwapMemoryUsageMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "anonRssAndSwapMemoryUsageMetricSet"
+   },
+   "metricSet": {
+    "name": "anonRssAndSwapMemoryUsage",
+    "displayName": "Memory use (anonymous RSS and swap)",
+    "description": "Percentiles of anonymous RSS and swap usage. Console: Play Console > Quality > Android vitals > Memory.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "deviceRamGb",
+     "deviceSocModel"
+    ],
+    "metrics": [],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.anonrssandswapmemoryusage.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/anonRssAndSwapMemoryUsageMetricSet}:query",
+   "description": "Queries the Memory use (anonymous RSS and swap) metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/anonRssAndSwapMemoryUsageMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "anonRssAndSwapMemoryUsage",
+    "displayName": "Memory use (anonymous RSS and swap)",
+    "description": "Percentiles of anonymous RSS and swap usage. Console: Play Console > Quality > Android vitals > Memory.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "deviceRamGb",
+     "deviceSocModel"
+    ],
+    "metrics": [],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.bitmapmemoryusage.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/bitmapMemoryUsageMetricSet}",
+   "description": "Describes the Bitmap memory usage metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/bitmapMemoryUsageMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "bitmapMemoryUsageMetricSet"
+   },
+   "metricSet": {
+    "name": "bitmapMemoryUsage",
+    "displayName": "Bitmap memory usage",
+    "description": "Percentiles of bitmap memory usage.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "deviceRamGb",
+     "deviceSocModel"
+    ],
+    "metrics": [],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.bitmapmemoryusage.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/bitmapMemoryUsageMetricSet}:query",
+   "description": "Queries the Bitmap memory usage metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/bitmapMemoryUsageMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "bitmapMemoryUsage",
+    "displayName": "Bitmap memory usage",
+    "description": "Percentiles of bitmap memory usage.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "deviceRamGb",
+     "deviceSocModel"
+    ],
+    "metrics": [],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.errors.counts.get",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{name=apps/*/errorCountMetricSet}",
+   "description": "Describes the Error counts metric set: every dimension and metric with enum values, and the latest available data time.",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/errorCountMetricSet`."
+    }
+   },
+   "response": {
+    "$ref": "errorCountMetricSet"
+   },
+   "metricSet": {
+    "name": "errorCount",
+    "displayName": "Error counts",
+    "description": "Error report counts by type and source.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "errorType",
+     "errorSource",
+     "errorState",
+     "errorId",
+     "isFatal"
+    ],
+    "metrics": [
+     "errorReportCount",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.errors.counts.query",
+   "httpMethod": "POST",
+   "path": "/v1beta1/{name=apps/*/errorCountMetricSet}:query",
+   "description": "Queries the Error counts metric set with a timeline spec, grouping dimensions and filters (paginated).",
+   "parameters": {
+    "name": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}/errorCountMetricSet`."
+    }
+   },
+   "request": {
+    "$ref": "QueryRequest"
+   },
+   "response": {
+    "$ref": "QueryResponse"
+   },
+   "metricSet": {
+    "name": "errorCount",
+    "displayName": "Error counts",
+    "description": "Error report counts by type and source.",
+    "dimensions": [
+     "apiLevel",
+     "deviceModel",
+     "osVersion",
+     "releaseType",
+     "appVersion",
+     "errorType",
+     "errorSource",
+     "errorState",
+     "errorId",
+     "isFatal"
+    ],
+    "metrics": [
+     "errorReportCount",
+     "distinctUsers"
+    ],
+    "note": "Core dimensions/metrics from the REST reference; call the *MetricSet get method for the authoritative list with enum values."
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.errors.issues.search",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{parent=apps/*}/errorIssues:search",
+   "description": "Searches error issues (grouped crashes/ANRs) with symptoms, affected users and sample reports.",
+   "parameters": {
+    "parent": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}`."
+    },
+    "pageSize": {
+     "location": "query",
+     "required": false,
+     "type": "integer",
+     "description": "Maximum number of results per page (up to 1000)."
+    },
+    "pageToken": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Token from a previous response to fetch the next page."
+    },
+    "interval.startTime": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Start of the time window (RFC 3339, e.g. 2026-12-01T00:00:00Z)."
+    },
+    "interval.endTime": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "End of the time window (RFC 3339)."
+    },
+    "filter": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Filter, e.g. `errorIssue.severity = \"HIGH\" AND errorIssue.errorReportType = \"CRASH\"`"
+    }
+   },
+   "response": {
+    "$ref": "SearchErrorIssuesResponse"
+   },
+   "metricSet": {
+    "name": "errorIssue",
+    "displayName": "Error issues",
+    "description": "Console: Play Console > Quality > Android vitals > Crashes & ANRs. Sample reports: vitals.errors.reports.search.",
+    "dimensions": [
+     "errorIssue.errorReportType",
+     "errorIssue.errorType",
+     "errorIssue.severity",
+     "errorIssue.errorState",
+     "errorIssue.deviceModel",
+     "errorIssue.osVersion",
+     "errorIssue.appVersion"
+    ],
+    "metrics": [
+     "errorIssue.eventsUserCount",
+     "errorIssue.eventCount",
+     "errorIssue.crashUsers"
+    ]
+   }
+  },
+  {
+   "id": "playdeveloperreporting.vitals.errors.reports.search",
+   "httpMethod": "GET",
+   "path": "/v1beta1/{parent=apps/*}/errorReports:search",
+   "description": "Searches individual error reports (stack traces) for an issue.",
+   "parameters": {
+    "parent": {
+     "location": "path",
+     "required": true,
+     "type": "string",
+     "description": "Required. `apps/{package}`."
+    },
+    "pageSize": {
+     "location": "query",
+     "required": false,
+     "type": "integer",
+     "description": "Maximum number of results per page (up to 1000)."
+    },
+    "pageToken": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Token from a previous response to fetch the next page."
+    },
+    "interval.startTime": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Start of the time window (RFC 3339, e.g. 2026-12-01T00:00:00Z)."
+    },
+    "interval.endTime": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "End of the time window (RFC 3339)."
+    },
+    "filter": {
+     "location": "query",
+     "required": false,
+     "type": "string",
+     "description": "Filter, e.g. `errorReport.issue.id = \"<issueId>\"`"
+    }
+   },
+   "response": {
+    "$ref": "SearchErrorReportsResponse"
+   },
+   "metricSet": {
+    "name": "errorReport",
+    "displayName": "Error reports",
+    "description": "Individual reports with stack traces. Pass an issue id from vitals.errors.issues.search.",
+    "dimensions": [
+     "errorReport.type",
+     "errorReport.deviceModel",
+     "errorReport.osVersion",
+     "errorReport.appVersion"
+    ],
+    "metrics": [
+     "errorReport.count"
+    ]
+   }
+  }
+ ],
+ "schemas": {
+  "QueryRequest": {
+   "type": "object",
+   "description": "Request body for every metric-set query.",
+   "properties": {
+    "timelineSpec": {
+     "type": "object",
+     "description": "Time window and bucket size.",
+     "properties": {
+      "aggregationPeriod": {
+       "type": "string",
+       "enum": [
+        "AGGREGATION_PERIOD_UNSPECIFIED",
+        "HOURLY",
+        "DAILY"
+       ]
+      },
+      "startTime": "string",
+      "endTime": "string"
+     }
+    },
+    "granularity": {
+     "type": "string",
+     "enum": [
+      "GRANULARITY_UNSPECIFIED",
+      "GLOBAL",
+      "DEVICE_MODEL",
+      "OS_VERSION",
+      "APP_VERSION",
+      "DEVICE_TYPE",
+      "COUNTRY",
+      "LANGUAGE",
+      "APP_VERSION+COUNTRY",
+      "APP_VERSION+LANGUAGE",
+      "APP_VERSION+DEVICE_MODEL",
+      "OS_VERSION+APP_VERSION",
+      "OS_VERSION+COUNTRY",
+      "OS_VERSION+LANGUAGE",
+      "OS_VERSION+DEVICE_MODEL"
+     ]
+    },
+    "metrics": {
+     "type": "array",
+     "items": "string",
+     "description": "Metric names from the metric set."
+    },
+    "dimensions": {
+     "type": "array",
+     "items": "string",
+     "description": "Dimension names to group by."
+    },
+    "pageSize": {
+     "type": "integer"
+    },
+    "pageToken": "string",
+    "filter": "string",
+    "userCohort": {
+     "type": "string",
+     "enum": [
+      "USER_COHORT_UNSPECIFIED",
+      "USER_COHORT_ALL_USERS",
+      "USER_COHORT_DEVELOPER_FOREGROUNDED"
+     ]
+    }
+   }
+  },
+  "QueryResponse": {
+   "type": "object",
+   "description": "Rows of a metric-set query.",
+   "properties": {
+    "rows": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "One grouping bucket.",
+      "properties": {
+       "dimensionValues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "valueLabel": "string",
+          "displayInfo": "string"
+         }
+        },
+        "description": ""
+       },
+       "metricValues": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string"
+         }
+        },
+        "description": ""
+       },
+       "aggregationPeriod": {
+        "type": "object",
+        "description": "",
+        "properties": {
+         "hour": {
+          "$ref": "Hour"
+         },
+         "day": {
+          "$ref": "Day"
+         }
+        }
+       },
+       "metadata": {
+        "type": "object",
+        "description": "",
+        "properties": {
+         "aggregationPeriod": {
+          "type": "object",
+          "description": "",
+          "properties": {
+           "hour": {
+            "$ref": "Hour"
+           },
+           "day": {
+            "$ref": "Day"
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "description": ""
+    },
+    "nextPageToken": "string"
+   }
+  },
+  "Hour": {
+   "type": "object",
+   "description": "Hour of a day.",
+   "properties": {
+    "hours": {
+     "type": "integer"
+    },
+    "minutes": {
+     "type": "integer"
+    }
+   }
+  },
+  "Day": {
+   "type": "object",
+   "description": "Date.",
+   "properties": {
+    "year": {
+     "type": "integer"
+    },
+    "month": {
+     "type": "integer"
+    },
+    "day": {
+     "type": "integer"
+    }
+   }
+  },
+  "ListAnomaliesResponse": {
+   "type": "object",
+   "description": "Page of anomalies.",
+   "properties": {
+    "anomalies": {
+     "type": "array",
+     "items": {
+      "$ref": "Anomaly"
+     },
+     "description": ""
+    },
+    "nextPageToken": "string"
+   }
+  },
+  "Anomaly": {
+   "type": "object",
+   "description": "A detected anomaly in a metric.",
+   "properties": {
+    "name": "string",
+    "dimensions": {
+     "$ref": "DimensionValue"
+    },
+    "metric": {
+     "$ref": "MetricValue"
+    },
+    "anomalyDetectedTime": "string",
+    "severity": {
+     "type": "string",
+     "enum": [
+      "SEVERITY_UNSPECIFIED",
+      "LOW",
+      "MODERATE",
+      "HIGH"
+     ]
+    },
+    "metricSet": "string"
+   }
+  },
+  "DimensionValue": {
+   "type": "object",
+   "description": "A dimension bucket.",
+   "properties": {
+    "value": "string",
+    "valueLabel": "string",
+    "displayInfo": "string"
+   }
+  },
+  "MetricValue": {
+   "type": "object",
+   "description": "A metric value.",
+   "properties": {
+    "value": "string"
+   }
+  },
+  "ReleaseFilterOptions": {
+   "type": "object",
+   "description": "Versions and tracks usable as filters.",
+   "properties": {
+    "appVersions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "version": "string",
+       "displayName": "string"
+      }
+     },
+     "description": ""
+    },
+    "tracks": {
+     "type": "array",
+     "items": "string",
+     "description": ""
+    }
+   }
+  },
+  "SearchApplicationsResponse": {
+   "type": "object",
+   "description": "Page of apps.",
+   "properties": {
+    "apps": {
+     "type": "array",
+     "items": {
+      "$ref": "App"
+     },
+     "description": ""
+    },
+    "nextPageToken": "string"
+   }
+  },
+  "App": {
+   "type": "object",
+   "description": "An app visible to the user.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "appId": "string"
+   }
+  },
+  "crashRateMetricSet": {
+   "type": "object",
+   "description": "Crash rate metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "anrRateMetricSet": {
+   "type": "object",
+   "description": "ANR rate metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "excessiveWakeupRateMetricSet": {
+   "type": "object",
+   "description": "Excessive wakeup rate metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "stuckBackgroundWakelockRateMetricSet": {
+   "type": "object",
+   "description": "Stuck background wakelock rate metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "slowRenderingRateMetricSet": {
+   "type": "object",
+   "description": "Slow rendering rate metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "slowStartRateMetricSet": {
+   "type": "object",
+   "description": "Slow startup rate metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "lmkRateMetricSet": {
+   "type": "object",
+   "description": "Low memory kill rate metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "anonRssAndSwapMemoryUsageMetricSet": {
+   "type": "object",
+   "description": "Memory use (anonymous RSS and swap) metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "bitmapMemoryUsageMetricSet": {
+   "type": "object",
+   "description": "Bitmap memory usage metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "errorCountMetricSet": {
+   "type": "object",
+   "description": "Error counts metric set.",
+   "properties": {
+    "name": "string",
+    "displayName": "string",
+    "metricSet": "string",
+    "metrics": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "dataPrecision": {
+        "type": "string",
+        "enum": [
+         "DATA_PRECISION_UNSPECIFIED",
+         "PRECISE",
+         "APPROXIMATE"
+        ]
+       },
+       "acquisitionDelay": "string",
+       "aggregationPeriod": "string",
+       "hasNonzeroData": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": ""
+    },
+    "dimensions": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "name": "string",
+       "displayName": "string",
+       "description": "string",
+       "valueLabels": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "description": "",
+         "properties": {
+          "value": "string",
+          "displayName": "string"
+         }
+        },
+        "description": ""
+       }
+      }
+     },
+     "description": ""
+    },
+    "latestDataAvailableTime": "string",
+    "freshnessLookbackWindow": "string",
+    "defaultTimelineSpec": {
+     "$ref": "QueryRequest"
+    }
+   }
+  },
+  "SearchErrorIssuesResponse": {
+   "type": "object",
+   "description": "Page of error issues.",
+   "properties": {
+    "errorIssues": {
+     "type": "array",
+     "items": {
+      "$ref": "ErrorIssue"
+     },
+     "description": ""
+    },
+    "nextPageToken": "string"
+   }
+  },
+  "ErrorIssue": {
+   "type": "object",
+   "description": "A grouped crash/ANR issue.",
+   "properties": {
+    "name": "string",
+    "type": {
+     "type": "string",
+     "enum": [
+      "ERROR_TYPE_UNSPECIFIED",
+      "CRASH",
+      "ANR"
+     ]
+    },
+    "cause": "string",
+    "events": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "",
+      "properties": {
+       "type": {
+        "type": "string",
+        "enum": [
+         "ERROR_EVENT_TYPE_UNSPECIFIED",
+         "Exception",
+         "NativeCrash",
+         "ANR",
+         "LowMemory",
+         "ExcessiveWakeup"
+        ]
+       },
+       "description": "string",
+       "exceptionType": "string",
+       "exceptionMessage": "string",
+       "stackTrace": {
+        "$ref": "StackTrace"
+       }
+      }
+     },
+     "description": ""
+    },
+    "issueId": "string",
+    "errorReportType": {
+     "type": "string",
+     "enum": [
+      "ERROR_REPORT_TYPE_UNSPECIFIED",
+      "CRASH",
+      "ANR"
+     ]
+    },
+    "severity": {
+     "type": "string",
+     "enum": [
+      "SEVERITY_UNSPECIFIED",
+      "LOW",
+      "MODERATE",
+      "HIGH"
+     ]
+    },
+    "firstObservedTime": "string",
+    "lastObservedTime": "string",
+    "affectedVersion": {
+     "$ref": "AffectedVersion"
+    },
+    "samples": {
+     "type": "array",
+     "items": {
+      "$ref": "ErrorReport"
+     },
+     "description": ""
+    }
+   }
+  },
+  "AffectedVersion": {
+   "type": "object",
+   "description": "An app version range affected by an issue.",
+   "properties": {
+    "scope": {
+     "type": "string",
+     "enum": [
+      "SCOPE_UNSPECIFIED",
+      "ALL_VERSIONS"
+     ]
+    },
+    "versionRange": {
+     "type": "object",
+     "description": "",
+     "properties": {
+      "low": {
+       "type": "integer"
+      },
+      "high": {
+       "type": "integer"
+      }
+     }
+    }
+   }
+  },
+  "SearchErrorReportsResponse": {
+   "type": "object",
+   "description": "Page of error reports.",
+   "properties": {
+    "errorReports": {
+     "type": "array",
+     "items": {
+      "$ref": "ErrorReport"
+     },
+     "description": ""
+    },
+    "nextPageToken": "string"
+   }
+  },
+  "ErrorReport": {
+   "type": "object",
+   "description": "A single crash/ANR report.",
+   "properties": {
+    "name": "string",
+    "type": {
+     "type": "string",
+     "enum": [
+      "ERROR_REPORT_TYPE_UNSPECIFIED",
+      "CRASH",
+      "ANR"
+     ]
+    },
+    "issue": {
+     "$ref": "ErrorReportIssue"
+    },
+    "eventTime": "string",
+    "deviceModel": "string",
+    "osVersion": "string",
+    "appVersion": "string",
+    "crashStackTrace": {
+     "$ref": "StackTrace"
+    }
+   }
+  },
+  "ErrorReportIssue": {
+   "type": "object",
+   "description": "The issue this report belongs to.",
+   "properties": {
+    "name": "string",
+    "issueId": "string",
+    "cause": "string"
+   }
+  },
+  "StackTrace": {
+   "type": "object",
+   "description": "Parsed stack trace.",
+   "properties": {
+    "exceptionType": "string",
+    "exceptionMessage": "string",
+    "frames": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "description": "One frame.",
+      "properties": {
+       "module": "string",
+       "filename": "string",
+       "lineNumber": {
+        "type": "integer"
+       },
+       "className": "string",
+       "methodName": "string",
+       "frameIndex": {
+        "type": "integer"
+       }
+      }
+     },
+     "description": ""
+    }
+   }
+  }
+ }
+}

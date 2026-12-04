@@ -208,6 +208,13 @@ Apple's OpenAPI spec ships with **zero descriptions**, and the generated summari
 
 MCP does **not** (as of spec 2026-07-28) define a `skills` primitive — prompts are the protocol-native mechanism, and `SKILL.md` is the client-side file format; this server provides both from one source. `scripts/build-skills.mjs` validates every operation name referenced by a recipe against the catalog (build fails on typos), mirrors the file into `rust/recipes.json`, and regenerates `skills/`.
 
+The Google Play server (`play-mcp`) ships the same kind of task knowledge in `src/gplay-recipes.json`: **27 recipes** with the `gplay-` prefix — `gplay-release-to-track` (edit → upload → tracks → validate → commit), `gplay-staged-rollout`, `gplay-store-listing`, `gplay-store-graphics`, `gplay-testers`, `gplay-reply-to-reviews`, `gplay-subscriptions`, `gplay-one-time-products`, `gplay-orders-refund`, `gplay-purchases-subscriptions`, `gplay-vitals-crash-anr`, `gplay-error-reports`, `gplay-integrity-decode`, `gplay-generated-apks`, ... They are served as prompts, listed in the server instructions, hinted from `search_apis`, and exported to `skills/gplay-*/SKILL.md` by the same build step (validated against `rust/gplay-tools.json`).
+
+A few Google operations have no recipe because they are one call or Console-only edge cases; the server instructions document them as *catalog-only*: `appsigning_enrollApp` / `appsigning_rotateAppSigningKey` (self-hosted Cloud KMS keys only - dangerous, a key change cannot be undone; everything else lives in Play Console > App integrity), the hosted app store APIs (`appstoreappsreview_*`, `appstorecatalog_*`), and `edits_deobfuscationfiles_upload` / `edits_expansionfiles_*` which work like the other edit uploads. Call them directly via `call_api` after `get_tool_details`.
+
+**Code snippets for Google operations** (`get_tool_details` on `play-mcp`, or the generated snippets) follow the same contract as the Apple ones but are provider-aware: absolute URLs because Google spreads the Play APIs over several hosts, `{+name}` / `{name=apps/*}` path templates resolved into the call, and an RS256 service-account helper instead of the ES256 `.p8` one — `rust/helpers/GoogleJWT.swift` (Security.framework, no dependencies), `gplay.ts` (`google-auth-library`), `gplay.py` (`google-auth` + `requests`) and `gplay-token.sh` (openssl). `cargo test` type-checks the generated samples when the toolchains exist (`tsc --strict`, `swiftc`) and pins the RS256 signature against an openssl vector; CI runs the Swift check on a macOS runner.
+**Demo mode (both servers):** `MCP_DEMO=1 ./play-mcp` (or `asc-mcp`) starts without credentials. `call_api` answers from `rust/demo/google-play.json` (studio "Orbit Labs": `dev.fixture.app` = Rocket Notes, `dev.fixture.clock`) and the Apple fixtures; edits are staged and only visible after `edits_commit`, dangerous operations still require `confirm: true`, and nothing is sent to Apple or Google. Ideal for trying a recipe end to end before pointing it at a real package.
+
 ```
 User: "Submit version 2.1 for review"
   ↓
@@ -222,7 +229,7 @@ AI: get_tool_details("reviewSubmissions_createInstance") → call_api(...)  … 
 > `docker.io/topcheer/appstore-connect-mcp` and
 > `docker.io/topcheer/appstore-connect-mcp-rust` automatically.
 
-## iOS app: ASC Hub + `--mobile` bridge
+## iOS apps: ASC Hub & Play Console Hub + `--mobile` bridge
 
 ASC Hub (`apple/ASC_Hub`) is a SwiftUI app around the same Rust core. The iPhone is the server: it holds the App Store Connect key, signs every JWT on the device and speaks streamable-HTTP MCP on the LAN. The npm package's `--mobile` mode is a stdio ⇄ HTTP bridge, so clients that only speak stdio (ggcode, Claude Desktop, Cursor, VS Code) can use it with one line:
 
@@ -236,6 +243,8 @@ First run: the bridge discovers the phone over Bonjour (`_mcp._tcp`, `vendor=asc
 On the phone you get: **Today** (server, pairing mode, key status, *Next steps* — what your app needs right now), **Activity** (every call live: client, endpoint, HTTP status, latency, Apple error code/detail; tap for the full request), **Reference** (search 1,216 operations + 20 task recipes, copy or AirDrop real Swift/TypeScript/cURL/Python with a client helper that signs the JWT), **Settings** (demo mode, approvals for destructive calls, trusted clients, forget key). A demo mode works without a key.
 
 Build it: `cd apple/ASC_Hub && xcodegen generate && open ASC_Hub.xcodeproj` (Rust core via `rust/build-ios.sh`; `run-sim.sh` builds and installs on a dedicated simulator). See `docs/mobile-app-design.md` for the architecture and protocol.
+
+**Play Console Hub** (`gg.ai.playconsolehub`) is the Google Play twin, built from the same sources with `Store.current == .googlePlay` (an Info.plist key per target): same screens, same pairing and Secure Enclave sealing, but the served catalog is `play-mcp` (206 Google Play Developer API operations + 27 recipes, Kotlin/TypeScript/cURL/Python code), the credential is a service-account JSON, and **Today** lists *next steps* for one Play package (staged rollout to finish, listing locales missing a title, draft base plans, reviews to answer). Demo mode runs the whole app from `rust/demo/google-play.json` (studio "Orbit Labs", packages `dev.fixture.app` / `dev.fixture.clock`) before any key is added. The `--mobile` bridge pairs with it exactly like with ASC Hub (both advertise `vendor=asc-hub`; the phone decides the catalog). Build and run it with `run-sim.sh --play`; the macOS menu-bar targets (`ASC_HubMac`, `PlayConsoleHubMac`) share `Sources/HubKit` with the iOS apps and embed the signed `asc-mcp` / `play-mcp` server. Store copy, review notes and screenshots: `apple/ASC_Hub/store/play-console-hub.md`.
 
 ## Installing the Rust binary
 
@@ -265,6 +274,51 @@ From a local checkout instead:
 ```bash
 cargo install --path rust
 ```
+
+## Google Play server (`play-mcp`)
+
+The same Rust core serves the **Google Play Developer API** as a second binary, `play-mcp`:
+`androidpublisher` v3 (edits/tracks/releases, store listing, reviews, in-app products,
+subscriptions, orders), Play Developer Reporting (vitals, crashes/ANRs, error reports), Play
+Games Services and Play Integrity - 206 operations behind the same 4 tools, with the
+edit-transaction model handled for you (`edits_insert` → mutations → `edits_validate` →
+`edits_commit`, the server remembers the open edit per package), uploads from
+`GPLAY_UPLOAD_ROOTS`, a `confirm: true` gate on dangerous operations (refunds, track changes,
+app-signing key rotation), per-bucket quota pacing and 27 task recipes (see above).
+
+**Install** - any of:
+
+```bash
+# npm wrapper (downloads the prebuilt binary, SHA-256 verified)
+npx -y @ggaiteam/google-play-mcp --check        # verify credentials against the real API
+MCP_DEMO=1 npx -y @ggaiteam/google-play-mcp     # try it without any credentials
+
+# install.sh variant
+BIN=play-mcp bash install.sh                    # -> ~/.local/bin/play-mcp
+
+# from source / crates.io
+cd rust && cargo build --release --bin play-mcp
+cargo install appstore-connect-mcp --bin play-mcp
+
+# Docker (same Dockerfile, BIN picks the server)
+docker build -f rust/Dockerfile --build-arg BIN=play-mcp -t appstore-connect-mcp:gplay .
+docker run --rm -p 3000:3000 -e GOOGLE_PLAY_SERVICE_ACCOUNT_FILE=/k.json -v $PWD/k.json:/k.json appstore-connect-mcp:gplay
+```
+
+**Credentials**: a Google Cloud service-account JSON key (Google Cloud Console > IAM & Admin >
+Service Accounts > Keys) whose account is added in Play Console > Users and permissions with the
+needed permissions, passed as `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE` (or `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`,
+or a raw `GOOGLE_PLAY_ACCESS_TOKEN`). Claude Desktop:
+
+```json
+{ "mcpServers": { "google-play": {
+    "command": "npx", "args": ["-y", "@ggaiteam/google-play-mcp"],
+    "env": { "GOOGLE_PLAY_SERVICE_ACCOUNT_FILE": "/path/service-account.json" } } } }
+```
+
+`--check` proves the key (token + Reporting `apps.search`), `scripts/verify-live-gplay.mjs --package <id>`
+runs the read-only smoke against a real package, and the release recipes can be rehearsed
+first with `MCP_DEMO=1` (fixtures, nothing is sent to Google).
 
 ## Remote Deployment (HTTP Mode)
 
@@ -378,6 +432,12 @@ appstore-connect-mcp --verbose
 | `MCP_PORT` | HTTP port |
 | `MCP_HOST` | HTTP host |
 | `MCP_VERBOSE` | `1` to enable verbose logging |
+| `MCP_DEMO` | `1` starts in demo mode: no credentials needed, `call_api` answers from fixtures (`rust/demo/*.json`) and nothing is sent to Apple or Google. Works for both servers; edits in the Google demo are staged and committed like the real API. |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE` | Google service-account JSON key (`play-mcp`); `_JSON` for inline |
+| `GOOGLE_PLAY_SCOPES` | Space-separated scope override (default: androidpublisher, playdeveloperreporting, games, playintegrity) |
+| `GPLAY_UPLOAD_ROOTS` | Colon-separated directories `play-mcp` may upload from |
+| `GOOGLE_PLAY_DOWNLOAD_DIR` | Where `generatedapks.download` / `systemapks.variants.download` write files |
+| `GOOGLE_PLAY_QPM_<BUCKET>` | Requests-per-minute override for a quota bucket (publishing, reporting, ...) |
 
 ## Architecture
 

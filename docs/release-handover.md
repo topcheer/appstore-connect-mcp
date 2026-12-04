@@ -8,6 +8,7 @@ operational checklist and the list of things that can only be done by the accoun
 |---|---|---|---|
 | A. MCP server | npm `@ggaiteam/appstore-connect-mcp`, crates, Docker/ghcr | `git tag vX.Y.Z && git push origin vX.Y.Z` | `npm-publish.yml`, `crates-publish.yml`, `docker.yml`, `release.yml` (OIDC, no tokens) |
 | B. ASC Hub iOS app | App Store app **6840640117** (SKU `ASCHub`, bundle `gg.ai.aschub`, team `EGZFS7M525`) | manual, this runbook | `apple/ASC_Hub/archive-appstore.sh` + `apple/ASC_Hub/store/aschub-metadata.mjs` |
+| C. Play Console Hub (iOS + Mac) | bundle `gg.ai.playconsolehub` (UNIVERSAL, team `EGZFS7M525`); app records: owner creates them (see Track C) | manual, this runbook with `--play` | same scripts, `--play` everywhere |
 
 ## Track A: MCP server release
 
@@ -16,6 +17,34 @@ Follow `GGCODE.md` > "Release & npm publish" (tag-driven). Verified rules that l
 and stage the complete tree when committing a release. Rust: `cargo test` + `clippy` must be
 green; codegen snippets are compile-verified in tests (swiftc / tsc / py_compile), so a new
 snippet that does not compile fails CI by design.
+
+### Google Play catalog refresh (monthly)
+
+`play-mcp` serves a generated catalog (`rust/gplay-tools.json`), not a spec download at
+runtime. Once a month (and before any release that touches Google ops):
+
+1. `python3 scripts/gplay-inventory.py` - diffs the 5 Discovery documents against
+   `scripts/gplay-discovery-revisions.json` and lists new / changed / removed methods.
+2. If something moved, bump the pinned revisions, run `python3 scripts/generate-tools-gplay.py`
+   (merges the hand-written `scripts/gplay-reporting.json` for Play Developer Reporting, which
+   has no Discovery doc), then `node scripts/build-skills.mjs` and `cargo test` - the tests
+   assert every catalog op, every recipe op id and the `dangerous`/`upload` maps, so a renamed
+   method fails the build instead of shipping a broken recipe.
+3. `MCP_DEMO=1 play-mcp` (no credentials needed) to rehearse a release recipe against the
+   fixtures; `node scripts/verify-live-gplay.mjs --package <id>` (`--demo` without credentials)
+   is the read-only smoke.
+
+### Google Play packaging (same release)
+
+- `release.yml` now attaches `play-mcp-<os>-<arch>.tar.gz` next to the Apple binary;
+  `install.sh` takes `BIN=play-mcp`; `packages/google-play-mcp` is the npm wrapper
+  (`@ggaiteam/google-play-mcp`, postinstall downloads + verifies the asset - publish it from
+  that directory, it is not part of the root npm package).
+- `rust/Dockerfile` copies `gplay-tools.json` / `gplay-recipes.json` (embedded via
+  `include_str!` - forgetting them breaks the image build) and takes `--build-arg BIN=play-mcp`
+  for the Google image. The runtime stage installs `ca-certificates`: reqwest's rustls platform
+  verifier needs the system roots, otherwise the server panics at startup with "No CA
+  certificates were loaded" (the Apple image had the same latent gap).
 
 ## Track B: ASC Hub App Store release
 
@@ -117,7 +146,84 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
   then AirDrop the `.mov` to the Mac and `attach` it.
 - Apple's API occasionally returns an undici `ConnectTimeoutError`; verify state, then retry.
 
-## Current state (2026-11-30)
+## Track C: Play Console Hub release (iOS + Mac)
+
+Same codebase, same runbook as Track B; every script takes `--play`. The owner
+creates the App Store records first (the API cannot create apps):
+
+1. **Owner (web UI)**: New Apps → **iOS + macOS** (one universal app; one purchase),
+   name `Play Console Hub`, primary language en-US, SKU `PlayConsoleHub`, bundle
+   `gg.ai.playconsolehub` (already registered, UNIVERSAL). Paste the copy from
+   `apple/ASC_Hub/store/play-console-hub.md` where the form asks (category
+   Developer Tools + Productivity, 4+, USD 1.99 / tier 2, "does not contain
+   third-party content", copyright `2026 ggcode`). Write the three ids into
+   `apple/ASC_Hub/store/play-console-hub.ids.json` (`app` = the iOS app id,
+   `version` = its appStoreVersion id, `appInfo`) — or export them as
+   `ASC_APP` / `ASC_VERSION` / `ASC_APP_INFO`.
+2. **Profiles** (done once, repeat when they expire): `node scripts/profiles.mjs ios --play`
+   and `node scripts/profiles.mjs store --play` create + install
+   `gg.ai.playconsolehub AppStore` (IOS_APP_STORE) and `gg.ai.playconsolehub Mac AppStore`.
+3. **Build + upload**:
+   ```bash
+   rust/build-macos.sh --force --play          # Prebuilt/play-mcp must be current
+   apple/ASC_Hub/archive-appstore.sh --play 1.0.0 1     # → build/PlayConsoleHub.ipa
+   apple/ASC_Hub/scripts/archive-macos.sh --play         # pkg → validate → upload
+   ```
+   Upload the IPA with `skills/upload-build` or Transporter, wait for
+   `processingState=VALID` on both builds before touching the versions.
+4. **Metadata** (from `apple/ASC_Hub/store/`): `node aschub-metadata.mjs --play text`
+   (run once per version: add `ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion>` for the Mac
+   one), `--play category` (also writes the age-rating questionnaire; Apple added
+   `socialMedia` / `socialMediaAgeRestricted` / `datingAndRelationships` / `sharedLocation`
+   after OpenAPI 4.4 and rejects the PATCH without them), `--play review` (notes come from
+   `play-console-hub.md`; needs `ASC_REVIEW_*` and a processed build), then screenshots per
+   platform:
+   ```bash
+   node aschub-metadata.mjs --play shots en-US APP_IPHONE_67 ../screenshots-play/0[1-4]-*-69.png
+   node aschub-metadata.mjs --play shots en-US APP_IPAD_PRO_3GEN_129 ../screenshots-play/0[5-7]-*-ipad13.png
+   ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion from ids.json> node aschub-metadata.mjs --play shots en-US APP_DESKTOP ../screenshots-play/0[8-9]-mac-*.png ../screenshots-play/1[01]-mac-*.png
+   ```
+   (`APP_DESKTOP` shots must be 1280x800 or 2560x1600 **and real PNGs**: the browser tool
+   writes JPEG bytes even with a `.png` name, which ASC accepts at upload then fails with
+   `ASSET_FAILED`; render with `Google Chrome --headless=new --screenshot --window-size=2560,1600`
+   from `shots-play/src/shot{1-4}.html` instead. The Mac set lives on the MAC_OS
+   appStoreVersion, so pass its id as `ASC_VERSION`. `shots-mac/src/*.html` is the ASC Hub
+   template.)
+5. `node aschub-metadata.mjs --play audit` → must show both builds VALID and attached,
+   price, shot counts, review contact. Then `--play submit` **after the owner confirmed
+   the UI-only items** (agreements, pricing availability, age rating done in 1).
+   For the Mac record set `ASC_PLATFORM=MAC_OS` and its own `ASC_APP`/`ASC_VERSION`/`ASC_APP_INFO`.
+6. If Apple asks for a demo recording, `record-device.sh` cannot capture this iOS 16
+   phone (see pitfalls); use the phone's own Screen Recording and attach it with
+   `--play attach <file>` and `ASC_RECORDING_NOTE`.
+
+Note on the ASC Hub screenshots set in `play-console-hub.md`: filenames follow the
+`screenshots-play/` directory produced by `xcrun simctl io <udid> screenshot` on the
+dedicated simulators in `.simulator-udid-play` / the iPad created alongside it.
+
+## Current state (2026-12-04)
+
+- Play Console Hub (Track C): code complete and verified — `ASC_HubMac` tests 29/29,
+  `PlayConsoleHubMac` + both iOS Simulator targets build, embedded `play-mcp` signed
+  `gg.ai.playconsolehub` (sandbox + network.client). Bundle id `gg.ai.playconsolehub`
+  (UNIVERSAL) registered; profiles `gg.ai.playconsolehub Mac Development` (74FF75342N) and
+   `gg.ai.playconsolehub AppStore` (A6W36GGDH8) created and installed. App Store record
+   **created** (app 6843005182, universal: iOS version 55db71e4…, macOS version b96d1249…;
+   `store/play-console-hub.ids.json` is filled). Done through the API: copyright, en-US
+   listing copy on both versions, privacy-policy URL + subtitle, categories + age rating,
+   price tier ($1.99, set by the owner), and **all 11 screenshots COMPLETE**
+   (`screenshots-play/`: iPhone 6.9" 4 + iPad 13" 3 on the iOS version, Mac 4 on the macOS
+   version). Code verified 2026-12-04: `ASC_HubMac` tests 29/29 (two-stores ConfigEditor
+   included), iOS `PlayConsoleHub` builds. **Remaining (ggops):** step 3 (archive + upload
+   both builds), `--play review` per version, `--play audit`, `--play submit`.
+   **Gate before submit:** the store's privacy URL is `docs/privacy-policy.md` on `main`,
+   and the Play Console Hub / `*.googleapis.com` section is still unpushed - merge this
+   tree (or at least that file) to `main` before submitting, or reviewers see a policy that
+   does not cover the app (Guideline 5.1.1).
+   Build tip: another Xcode build on this Mac holds `/Volumes/new/XCode/.../build.db`
+   (Xcode uses a custom build location); add `OBJROOT=/tmp/<dir>/Intermediates.noindex
+   SYMROOT=/tmp/<dir>/Products` to `xcodebuild` when that happens (`-derivedDataPath`
+   alone does not unlock it). Release owner: ggops.
 
 - Server: v1.3.0 published (npm, tag `v1.3.0`, crates, Docker); CI green on `54f2b6f`.
 - ASC Hub 1.0, **build 2** (iOS 16.0 deployment target): **WAITING_FOR_REVIEW** after the

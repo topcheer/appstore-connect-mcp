@@ -5,16 +5,19 @@
 //! well as run as the CLI binary in `main.rs`.
 
 pub mod auth;
+pub mod cli;
 pub mod client;
 pub mod codegen;
 pub mod data;
 pub mod demo;
 pub mod ffi;
+pub mod gplay;
 pub mod http;
 pub mod knowledge;
 pub mod mcp;
 pub mod mobile;
 pub mod pairing;
+pub mod provider;
 pub mod suggest;
 pub mod telemetry;
 pub mod tools;

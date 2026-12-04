@@ -2,7 +2,8 @@ import Foundation
 import CryptoKit
 import Security
 
-/// Stores the App Store Connect credentials.
+/// Stores the hub credentials (App Store Connect .p8 handoff, or the Google
+/// Play service-account key for the Play Console Hub).
 ///
 /// On devices with a Secure Enclave the key material is sealed with an
 /// AES-GCM key derived from an ECDH secret with a P-256 key that lives inside
@@ -10,7 +11,7 @@ import Security
 /// biometry/current-device only). The simulator has no Secure Enclave, so a
 /// plain Keychain item with the same accessibility class is used instead.
 enum SecureStore {
-    private static let service = "gg.ai.aschub.credentials"
+    static let defaultService = "gg.ai.aschub.credentials"
     private static let account = "asc-key"
     private static let seAccount = "se-wrapping-key"
 
@@ -27,10 +28,10 @@ enum SecureStore {
 
     // MARK: public API
 
-    static func save(_ creds: CredentialsHandoff) throws {
-        let payload = try JSONEncoder().encode(creds)
+    static func save<T: Encodable>(_ value: T, service: String = defaultService) throws {
+        let payload = try JSONEncoder().encode(value)
         var blob: Data
-        if SecureEnclave.isAvailable, let sealed = try? sealWithSecureEnclave(payload) {
+        if SecureEnclave.isAvailable, let sealed = try? sealWithSecureEnclave(payload, service: service) {
             blob = Data("$SE$".utf8) + sealed
             log("sealed with Secure Enclave (\(blob.count) bytes)")
         } else {
@@ -38,19 +39,19 @@ enum SecureStore {
             blob = Data([0x01]) + payload
             log("stored with Keychain protection only (\(blob.count) bytes)")
         }
-        try setKeychain(blob)
+        try setKeychain(blob, service: service)
         log("keychain write ok")
     }
 
-    static func load() -> CredentialsHandoff? {
-        guard let stored = getKeychain(), !stored.isEmpty else {
+    static func load<T: Decodable>(_ type: T.Type, service: String = defaultService) -> T? {
+        guard let stored = getKeychain(service: service), !stored.isEmpty else {
             log("load: nothing in keychain")
             return nil
         }
         let plain: Data
         if stored.starts(with: Data("$SE$".utf8)) {
             do {
-                plain = try openWithSecureEnclave(Data(stored.dropFirst(4)))
+                plain = try openWithSecureEnclave(Data(stored.dropFirst(4)), service: service)
             } catch {
                 log("load: SE open failed: \(error)")
                 plain = Data()
@@ -64,16 +65,16 @@ enum SecureStore {
             return nil
         }
         do {
-            let handoff = try JSONDecoder().decode(CredentialsHandoff.self, from: plain)
-            log("load: decoded key \(handoff.keyId)")
-            return handoff
+            let value = try JSONDecoder().decode(T.self, from: plain)
+            log("load: decoded \(T.self), \(plain.count) bytes")
+            return value
         } catch {
             log("load: decode failed \(error)")
             return nil
         }
     }
 
-    static func delete() {
+    static func delete(service: String = defaultService) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -96,8 +97,8 @@ enum SecureStore {
 
     // MARK: Secure Envelope sealing
 
-    private static func secureEnclaveKey(create: Bool) throws -> SecureEnclave.P256.KeyAgreement.PrivateKey {
-        if let data = getKeychain(account: seAccount) {
+    private static func secureEnclaveKey(create: Bool, service: String) throws -> SecureEnclave.P256.KeyAgreement.PrivateKey {
+        if let data = getKeychain(account: seAccount, service: service) {
             do {
                 return try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: data)
             } catch {
@@ -110,12 +111,12 @@ enum SecureStore {
         let access = SecAccessControlCreateWithFlags(
             nil, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, [.privateKeyUsage], nil)!
         let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(accessControl: access)
-        try setKeychain(key.dataRepresentation, account: seAccount)
+        try setKeychain(key.dataRepresentation, account: seAccount, service: service)
         return key
     }
 
-    private static func sealWithSecureEnclave(_ plaintext: Data) throws -> Data {
-        let seKey = try secureEnclaveKey(create: true)
+    private static func sealWithSecureEnclave(_ plaintext: Data, service: String) throws -> Data {
+        let seKey = try secureEnclaveKey(create: true, service: service)
         let ephemeral = P256.KeyAgreement.PrivateKey()
         let shared = try ephemeral.sharedSecretFromKeyAgreement(with: seKey.publicKey)
         let key = shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data("asc-hub".utf8),
@@ -128,12 +129,12 @@ enum SecureStore {
         return eph + combined
     }
 
-    private static func openWithSecureEnclave(_ blob: Data) throws -> Data {
+    private static func openWithSecureEnclave(_ blob: Data, service: String) throws -> Data {
         let ephCount = 65
         guard blob.count > ephCount + 28 else { throw StoreError.crypto("blob too short") }
         let ephRaw = blob.prefix(ephCount)
         let combined = blob.dropFirst(ephCount)
-        let seKey = try secureEnclaveKey(create: false)
+        let seKey = try secureEnclaveKey(create: false, service: service)
         let eph = try P256.KeyAgreement.PublicKey(x963Representation: ephRaw)
         let shared = try seKey.sharedSecretFromKeyAgreement(with: eph)
         let key = shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data("asc-hub".utf8),
@@ -144,7 +145,7 @@ enum SecureStore {
 
     // MARK: Keychain
 
-    private static func baseQuery(account: String) -> [String: Any] {
+    private static func baseQuery(account: String, service: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -152,8 +153,8 @@ enum SecureStore {
         ]
     }
 
-    private static func setKeychain(_ data: Data, account: String = account) throws {
-        var query = baseQuery(account: account)
+    private static func setKeychain(_ data: Data, account: String = account, service: String) throws {
+        var query = baseQuery(account: account, service: service)
         SecItemDelete(query as CFDictionary)
         query[kSecValueData as String] = data
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -165,8 +166,8 @@ enum SecureStore {
         log("keychain write ok")
     }
 
-    private static func getKeychain(account: String = account) -> Data? {
-        var query = baseQuery(account: account)
+    private static func getKeychain(account: String = account, service: String) -> Data? {
+        var query = baseQuery(account: account, service: service)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?

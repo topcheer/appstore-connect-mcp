@@ -4,13 +4,20 @@
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/topcheer/appstore-connect-mcp/main/install.sh | bash
 #   bash install.sh v1.1.0        # pin a specific version
+#   BIN=play-mcp bash install.sh  # the Google Play server instead
 #
-# Installs to ~/.local/bin/appstore-connect-mcp (override with PREFIX).
+# Installs to ~/.local/bin/<bin> (override with PREFIX).
 set -euo pipefail
 
 REPO="topcheer/appstore-connect-mcp"
 VERSION="${1:-}"
 PREFIX="${PREFIX:-$HOME/.local/bin}"
+# appstore-connect-mcp (Apple) or play-mcp (Google Play)
+BIN="${BIN:-appstore-connect-mcp}"
+case "$BIN" in
+  appstore-connect-mcp|play-mcp) ;;
+  *) echo "Unknown BIN=$BIN (appstore-connect-mcp | play-mcp)" >&2; exit 1 ;;
+esac
 
 # --- detect platform -------------------------------------------------
 os="$(uname -s)"
@@ -31,14 +38,14 @@ if [ "$os_asset" = "linux" ] && ! command -v ldd >/dev/null 2>&1; then
   exit 1
 fi
 
-ASSET="appstore-connect-mcp-${os_asset}-${arch_asset}"
+ASSET="${BIN}-${os_asset}-${arch_asset}"
 
 # --- resolve version -------------------------------------------------
 if [ -z "$VERSION" ]; then
   VERSION="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p')"
   [ -n "$VERSION" ] || { echo "Could not resolve latest release" >&2; exit 1; }
 fi
-echo "Installing $REPO $VERSION ($ASSET) -> $PREFIX"
+echo "Installing $REPO $VERSION ($ASSET) -> $PREFIX/$BIN"
 
 # --- download & verify -----------------------------------------------
 BASE="https://github.com/$REPO/releases/download/$VERSION"
@@ -57,7 +64,7 @@ echo "Checksum OK"
 # --- install ---------------------------------------------------------
 mkdir -p "$PREFIX"
 tar xzf "$TMP/$ASSET.tar.gz" -C "$TMP"
-mv "$TMP/appstore-connect-mcp" "$PREFIX/appstore-connect-mcp"
+mv "$TMP/$BIN" "$PREFIX/$BIN"
 chmod +x "$PREFIX/appstore-connect-mcp"
 
 # macOS: ad-hoc re-sign, else Gatekeeper kills the binary with SIGKILL (exit 137)

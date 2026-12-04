@@ -9,7 +9,7 @@
  * Fails (exit 1) if a recipe references an operation that is not in the
  * catalog, so stale recipes can never ship.
  */
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +17,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const knowledge = JSON.parse(readFileSync(join(root, "src/recipes.json"), "utf-8"));
 const tools = JSON.parse(readFileSync(join(root, "src/tools.json"), "utf-8"));
 const names = new Set(tools.tools.map((t) => t.name));
+
+// Google Play knowledge (specs/google-play-hub): same schema, validated against
+// the Google catalog, exported as skills/gplay-<id>/SKILL.md.
+const gplayPath = join(root, "src/gplay-recipes.json");
+const gplay = existsSync(gplayPath) ? JSON.parse(readFileSync(gplayPath, "utf-8")) : null;
+const gplayTools = JSON.parse(readFileSync(join(root, "rust/gplay-tools.json"), "utf-8"));
+const gplayNames = new Set(gplayTools.tools.map((t) => t.name));
 
 // ── 1. Validate operation names referenced in recipes ──────────────────────
 // An operation name looks like `resource_action` in backticks, e.g.
@@ -72,13 +79,30 @@ if (badFields.length) {
   process.exit(1);
 }
 
-// ── 2. Mirror into the Rust crate ──────────────────────────────────────────
-writeFileSync(join(root, "rust/recipes.json"), JSON.stringify(knowledge, null, 2) + "\n");
+if (gplay) {
+  // Same validation for the Google recipes: every backticked op and phrase op
+  // must exist in rust/gplay-tools.json.
+  const badG = [];
+  for (const r of gplay.recipes) {
+    const text = [...r.steps, ...r.pitfalls].join("\n");
+    for (const m of text.matchAll(OP_RE)) if (!gplayNames.has(m[1])) badG.push(`${r.id}: ${m[1]}`);
+  }
+  for (const [phrase, ops] of Object.entries(gplay.phrases ?? {})) {
+    for (const op of ops) if (!gplayNames.has(op)) badG.push(`phrase "${phrase}": ${op}`);
+  }
+  if (badG.length) {
+    console.error("build-skills: unknown operation names in gplay recipes:\n  " + badG.join("\n  "));
+    process.exit(1);
+  }
+  writeFileSync(join(root, "rust/gplay-recipes.json"), JSON.stringify(gplay, null, 2) + "\n");
+}
 
 // ── 3. Export Agent Skills (SKILL.md) ──────────────────────────────────────
 const skillsDir = join(root, "skills");
 rmSync(skillsDir, { recursive: true, force: true });
-for (const r of knowledge.recipes) {
+
+/** One SKILL.md per recipe (Apple and Google share the format). */
+function writeSkill(r, { source, server, catalog }) {
   const dir = join(skillsDir, r.id);
   mkdirSync(dir, { recursive: true });
   const fm = [
@@ -86,16 +110,20 @@ for (const r of knowledge.recipes) {
     `name: ${r.id}`,
     `description: ${JSON.stringify(r.description)}`,
     'license: "MIT"',
-    'compatibility: "Requires the appstore-connect-mcp MCP server (search_apis, get_tool_details, call_api)."',
-    'metadata:',
-    '  source: "appstore-connect-mcp"',
+    `compatibility: "Requires the ${server} MCP server (search_apis, get_tool_details, call_api)."`,
+    "metadata:",
+    `  source: "${source}"`,
     "---",
   ];
+  const intro =
+    "Every operation below is called through the MCP tool `call_api` with `name` = the operation name. " +
+    (catalog === "google-play"
+      ? "Call `get_tool_details(name)` before the first POST/PATCH of each operation; `_body` is the JSON body, `filePath` (or `_file`) uploads a file, collections page with `pageToken`/`token`, and dangerous operations need `confirm: true`. Responses are plain JSON: ids come from the body (editId, versionCode, reviewId...)."
+      : "Call `get_tool_details(name)` before the first POST/PATCH of each operation. Responses are JSON:API: ids come from `data.id` / `data[].id`.");
   const body = [
     `# ${r.title}`,
     "",
-    "Every operation below is called through the MCP tool `call_api` with `name` = the operation name. " +
-      "Call `get_tool_details(name)` before the first POST/PATCH of each operation. Responses are JSON:API: ids come from `data.id` / `data[].id`.",
+    intro,
     "",
     ...(r.args.length
       ? ["## Inputs", "", ...r.args.map((a) => `- \`${a.name}\` (${a.required ? "required" : "optional"}): ${a.description}`), ""]
@@ -109,6 +137,16 @@ for (const r of knowledge.recipes) {
   writeFileSync(join(dir, "SKILL.md"), fm.join("\n") + "\n" + body.join("\n"));
 }
 
+for (const r of knowledge.recipes) {
+  writeSkill(r, { source: "appstore-connect-mcp", server: "appstore-connect-mcp", catalog: "appstore-connect" });
+}
+if (gplay) {
+  for (const r of gplay.recipes) {
+    writeSkill(r, { source: "google-play-mcp", server: "play-mcp", catalog: "google-play" });
+  }
+}
+
 console.log(
-  `build-skills: ${knowledge.recipes.length} recipes validated, mirrored to rust/recipes.json, exported to skills/`
+  `build-skills: ${knowledge.recipes.length} recipes validated, mirrored to rust/recipes.json, exported to skills/` +
+    (gplay ? `; ${gplay.recipes.length} Google Play recipes -> rust/gplay-recipes.json + skills/gplay-*` : "")
 );

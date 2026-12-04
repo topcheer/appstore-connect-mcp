@@ -15,7 +15,7 @@ categories = ["development-tools", "command-line-utilities"]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "io-util", "net", "sync", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "multipart", "stream"] }
 jsonwebtoken = { version = "11", features = ["aws_lc_rs"] }
 clap = { version = "4", features = ["derive"] }
 thiserror = "2"
@@ -43,3 +43,13 @@ strip = true
 name = "appstore_connect_mcp"
 path = "src/lib.rs"
 crate-type = ["rlib", "staticlib"]
+
+# Two thin binaries on one library: the Apple server (unchanged) and the
+# Google Play server (specs/google-play-hub).
+[[bin]]
+name = "appstore-connect-mcp"
+path = "src/main.rs"
+
+[[bin]]
+name = "play-mcp"
+path = "src/bin/play_mcp.rs"

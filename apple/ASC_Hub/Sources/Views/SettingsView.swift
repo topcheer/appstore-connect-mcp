@@ -4,6 +4,7 @@ struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @AppStorage("asc-hub.appearance") private var appearance = "system"
     @State private var showAddKey = false
+    @State private var showGoogleKey = false
     @State private var confirmForget = false
     @State private var revokeTarget: TrustedClient?
 
@@ -19,7 +20,13 @@ struct SettingsView: View {
                     }
                     Toggle("Demo mode", isOn: Binding(get: { model.demo }, set: { model.setDemo($0) }))
                 }
-                Section("App Store Connect key") {
+                Section(model.store.keyLabel) {
+                    if model.store == .googlePlay, let saved = model.pendingGoogleRestore ?? model.googleCredentials {
+                        HStack { Text("Service account"); Spacer(); Text(model.googleKeySummary(saved)?.clientEmail ?? "").font(Theme.mono).font(.caption).lineLimit(1).truncationMode(.middle) }
+                    }
+                    if model.pendingGoogleRestore != nil {
+                        Button("Retry the saved key") { model.retryGoogleRestore() }
+                    }
                     if model.credentials.present {
                         HStack { Text("Key ID"); Spacer(); Text(model.credentials.keyId ?? "").font(Theme.mono) }
                         HStack { Text("Issuer"); Spacer(); Text(model.credentials.issuerId ?? "").font(Theme.mono).font(.caption).lineLimit(1).truncationMode(.middle) }
@@ -27,9 +34,13 @@ struct SettingsView: View {
                         HStack { Text("Storage"); Spacer(); Text(model.hardwareBacked ? "Secure Enclave + Keychain" : "Keychain").foregroundStyle(.secondary) }
                         Button("Forget key", role: .destructive) { confirmForget = true }
                     } else {
-                        Text("No key on this iPhone.").foregroundStyle(.secondary)
+                        Text(model.store == .googlePlay ? "No service account on this \(DeviceInfo.noun)." : "No key on this \(DeviceInfo.noun).").foregroundStyle(.secondary)
                     }
-                    Button { showAddKey = true } label: { Label("Add key manually", systemImage: "plus") }
+                    Button {
+                        if model.store == .googlePlay { showGoogleKey = true } else { showAddKey = true }
+                    } label: {
+                        Label(model.store == .googlePlay ? "Add service-account key" : "Add key manually", systemImage: "plus")
+                    }
                 }
                 Section("Trusted clients") {
                     if model.clients.isEmpty {
@@ -56,15 +67,18 @@ struct SettingsView: View {
                 }
                 Section("About") {
                     HStack { Text("Version"); Spacer(); Text(DeviceInfo.appVersion).foregroundStyle(.secondary) }
-                    HStack { Text("Core"); Spacer(); Text("appstore-connect-mcp \(model.coreVersion)").font(Theme.mono).font(.caption).foregroundStyle(.secondary) }
+                    HStack { Text("Core"); Spacer(); Text("\(model.store.coreBinaryName) \(model.coreVersion)").font(Theme.mono).font(.caption).foregroundStyle(.secondary) }
                     Link("Open-source MCP server", destination: URL(string: "https://github.com/topcheer/appstore-connect-mcp")!)
-                    Text("ASC Hub is not affiliated with Apple. App Store Connect is a trademark of Apple Inc.").font(.caption).foregroundStyle(.secondary)
+                    Text(model.store.affiliationNote).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $showAddKey) { AddKeySheet() }
+            .sheet(isPresented: $showGoogleKey) { GoogleKeySheet() }
             .sheet(isPresented: $confirmForget) {
-                ConfirmSheet(title: "Forget the App Store Connect key?", message: "The key is removed from this iPhone immediately. Paired clients will fail until a new key is paired.", destructive: "Forget key") { model.forgetCredentials() }
+                ConfirmSheet(title: "Forget the \(model.store.keyLabel)?",
+                             message: "The key is removed from this \(DeviceInfo.noun) immediately. Paired clients will fail until a new key is paired.",
+                             destructive: "Forget key") { model.forgetCredentials() }
             }
             .sheet(item: $revokeTarget) { c in
                 ConfirmSheet(title: "Revoke \(c.name)?", message: "Its device token stops working right away.", destructive: "Revoke") { model.revoke(c) }
@@ -92,7 +106,7 @@ struct AddKeySheet: View {
                     TextEditor(text: $p8)
                         .font(Theme.mono).font(.caption).frame(minHeight: 120)
                         .autocorrectionDisabled()
-                    Toggle("Remember on this iPhone", isOn: $remember)
+                    Toggle("Remember on this \(DeviceInfo.noun)", isOn: $remember)
                 }
                 if let error { Text(error).foregroundStyle(Theme.failure).font(.caption) }
                 Button {

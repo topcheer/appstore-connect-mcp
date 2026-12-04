@@ -6,6 +6,7 @@
 #   appstore-connect-mcp-darwin-arm64.tar.gz   (Apple Silicon)
 #   appstore-connect-mcp-darwin-x86_64.tar.gz  (Intel Mac)
 #   appstore-connect-mcp-linux-x86_64.tar.gz   (glibc >= 2.31)
+#   play-mcp-{darwin-arm64,darwin-x86_64,linux-x86_64}.tar.gz  (Google Play server)
 #
 # Other platforms: `cargo install` from source, or the Docker image.
 # ─────────────────────────────────────────────────────────────────
@@ -48,11 +49,13 @@ jobs:
 
       - name: Package
         run: |
-          ASSET=appstore-connect-mcp-${{ matrix.asset }}
           cd rust/target/${{ matrix.target }}/release
-          tar czf "$ASSET.tar.gz" appstore-connect-mcp
-          shasum -a 256 "$ASSET.tar.gz" > "$ASSET.tar.gz.sha256"
-          cp "$ASSET.tar.gz" "$ASSET.tar.gz.sha256" "$GITHUB_WORKSPACE/"
+          for pair in "appstore-connect-mcp:appstore-connect-mcp" "play-mcp:play-mcp"; do
+            BIN="${pair%%:*}"; ASSET="${pair##*:}-${{ matrix.asset }}"
+            tar czf "$ASSET.tar.gz" "$BIN"
+            shasum -a 256 "$ASSET.tar.gz" > "$ASSET.tar.gz.sha256"
+            cp "$ASSET.tar.gz" "$ASSET.tar.gz.sha256" "$GITHUB_WORKSPACE/"
+          done
 
       - name: Attach to GitHub Release
         uses: softprops/action-gh-release@v2
@@ -60,4 +63,6 @@ jobs:
           files: |
             appstore-connect-mcp-*.tar.gz
             appstore-connect-mcp-*.sha256
+            play-mcp-*.tar.gz
+            play-mcp-*.sha256
           generate_release_notes: true

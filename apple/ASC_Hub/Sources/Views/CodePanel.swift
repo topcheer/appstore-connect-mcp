@@ -63,18 +63,22 @@ struct CodePanel: View {
         .task(id: "\(langRaw)|\(targetId)|\(insertIds)|\(model.selectedApp?.id ?? "")") { await load() }
     }
 
+    /// Mirrors the core's `helper_for` table (rust/src/codegen.rs) so the label is
+    /// right for the store this build serves; the core returns the same name.
     private var helperName: String {
+        let google = model.store == .googlePlay
         switch lang {
-        case .swift: return "ASCClient.swift"
-        case .typescript: return "asc.ts"
-        case .curl: return "asc-jwt.sh"
-        case .python: return "asc.py"
+        case .swift: return google ? "GoogleJWT.swift" : "ASCClient.swift"
+        case .typescript: return google ? "gplay.ts" : "asc.ts"
+        case .curl: return google ? "gplay-token.sh" : "asc-jwt.sh"
+        case .python: return google ? "gplay.py" : "asc.py"
         }
     }
 
     private func ids() -> [String: String] {
         guard insertIds, let app = model.selectedApp else { return [:] }
-        var m: [String: String] = ["id": app.id, "app_id": app.id, "appId": app.id]
+        // Google Play recipes name the argument `package`; Apple's pickers use `id`/`app_id`.
+        var m: [String: String] = ["id": app.id, "app_id": app.id, "appId": app.id, "package": app.id, "packageName": app.id]
         // Only ids the user has picked; version/build ids stay as placeholders.
         _ = m.removeValue(forKey: "version_id")
         return m

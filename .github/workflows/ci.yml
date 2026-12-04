@@ -69,8 +69,31 @@ jobs:
         run: cargo clippy -- -D warnings
         working-directory: rust
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # The generated TypeScript snippets are type-checked in cargo test when the
+      # repo's node_modules exist; Google snippets import google-auth-library.
+      - name: Node dependencies for codegen type-check
+        run: npm ci && npm i --no-save google-auth-library
+
       - name: Tests
         run: cargo test
+        working-directory: rust
+
+  # Swift type-check of the generated helpers + the RS256 vector (needs Apple platforms).
+  rust-codegen-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Generated Swift code compiles
+        run: cargo test --lib codegen
         working-directory: rust
 
       - name: Docker build test (Rust)

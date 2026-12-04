@@ -248,6 +248,263 @@ fn query_pairs(args: &Map<String, Value>, tool: &ToolDef) -> Vec<(String, String
         .collect()
 }
 
+/// Google Play operations (design 5.12): absolute URLs (several hosts), RS256
+/// service-account helpers, `{+name}` / `{name=apps/*}` path templates.
+pub fn operation_google(
+    lang: Lang,
+    tool: &ToolDef,
+    data: &ToolsData,
+    opts: &CodegenOptions,
+) -> String {
+    let mut args = call_arguments(tool, data, &opts.query);
+    apply_ids(&mut args, &opts.ids);
+    let host = crate::provider::base_url_for_api(tool.api_id())
+        .unwrap_or("https://androidpublisher.googleapis.com");
+    let queries = query_pairs(&args, tool);
+    let body = args.get("_body").cloned();
+    let mut out = header(lang, tool);
+    let mut used: Vec<&str> = Vec::new();
+
+    macro_rules! bind {
+        () => {
+            for p in &tool.path_params {
+                if let Some(v) = args.get(&p.name) {
+                    if !used.contains(&p.name.as_str()) {
+                        used.push(&p.name);
+                        match lang {
+                            Lang::Swift => {
+                                let _ = writeln!(
+                                    out,
+                                    "let {} = {}",
+                                    swift_var(&p.name),
+                                    serde_json::to_string(v).unwrap_or_default()
+                                );
+                            }
+                            Lang::Python => {
+                                let _ = writeln!(
+                                    out,
+                                    "{} = {}",
+                                    swift_var(&p.name),
+                                    serde_json::to_string(v).unwrap_or_default()
+                                );
+                            }
+                            Lang::TypeScript => {
+                                let _ = writeln!(
+                                    out,
+                                    "const {} = {};",
+                                    swift_var(&p.name),
+                                    serde_json::to_string(v).unwrap_or_default()
+                                );
+                            }
+                            Lang::Curl => {}
+                        }
+                    }
+                }
+            }
+        };
+    }
+    let _ = &mut used;
+    bind!();
+    let _ = &data;
+
+    let path_tpl = tool.path.clone();
+    let literal_path = render_google_path(&path_tpl, &args, PathStyle::Literal);
+    let url_path = |interp: String| format!("{host}{interp}");
+
+    match lang {
+        Lang::Swift => {
+            if let Some(b) = &body {
+                let _ = writeln!(out, "let body: [String: Any] = {}", swift_literal(b, 0));
+            }
+            let interp = render_google_path(&path_tpl, &args, PathStyle::Swift);
+            let q = if queries.is_empty() {
+                String::new()
+            } else {
+                let items: Vec<String> = queries
+                    .iter()
+                    .map(|(k, v)| format!("{}: {}", swift_string(k), swift_string(v)))
+                    .collect();
+                format!(", query: [{}]", items.join(", "))
+            };
+            let method = match tool.method.as_str() {
+                "GET" => format!("get(\"{}\"", url_path(interp)),
+                "POST" => format!(
+                    "post(\"{}\"{}",
+                    url_path(interp),
+                    if body.is_some() { ", body: body" } else { "" }
+                ),
+                "PATCH" => format!("patch(\"{}\", body: body", url_path(interp)),
+                "PUT" => format!("send(\"PUT\", \"{}\", body: body", url_path(interp)),
+                _ => format!("delete(\"{}\"", url_path(interp)),
+            };
+            let _ = writeln!(
+                out,
+                "let (status, json) = try await GPLAY.shared.{method}{q})"
+            );
+            let _ = writeln!(
+                out,
+                "// `json` is the Google API body: (json as? [String: Any])?[\"tracks\"] as? [[String: Any]] …"
+            );
+            out.push_str(&comment(lang, "RS256 service-account token; `edits_*` calls need an open edit (edits.insert -> ... -> edits.commit)."));
+        }
+        Lang::TypeScript => {
+            if let Some(b) = &body {
+                let _ = writeln!(out, "const body = {};", json_pretty(b, 0));
+            }
+            let interp = render_google_path(&path_tpl, &args, PathStyle::TypeScript);
+            let base = if interp.contains("${") {
+                format!("`{}`", url_path(interp))
+            } else {
+                format!("\"{}\"", url_path(interp))
+            };
+            let q = if queries.is_empty() {
+                String::new()
+            } else {
+                format!(", {}", json_object_string(&queries))
+            };
+            let call = match tool.method.as_str() {
+                "GET" => format!("GPLAY.get({base}{q})"),
+                "POST" => format!(
+                    "GPLAY.post({base}, {}{q})",
+                    if body.is_some() { "body" } else { "undefined" }
+                ),
+                "PATCH" => format!("GPLAY.patch({base}, body{q})"),
+                "PUT" => {
+                    format!("GPLAY.send(\"PUT\", {base}, {q}, body)").replace(", , ", ", {}, ")
+                }
+                _ => format!("GPLAY.del({base}{q})"),
+            };
+            let _ = writeln!(out, "const {{ status, json }} = await {call};");
+            out.push_str(&comment(lang, "google-auth-library mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit."));
+        }
+        Lang::Curl => {
+            let mut url = url_path(literal_path.clone());
+            if !queries.is_empty() {
+                let qs: Vec<String> = queries
+                    .iter()
+                    .map(|(k, v)| format!("{}={}", urlencode(k), urlencode(v)))
+                    .collect();
+                url.push('?');
+                url.push_str(&qs.join("&"));
+            }
+            let _ = writeln!(
+                out,
+                "# GPLAY_TOKEN: an OAuth2 access token from your service-account key (./gplay-token.sh or the Swift/TypeScript helper)."
+            );
+            let _ = write!(
+                out,
+                "curl -sS -X {} \"{url}\" \\\n  -H \"Authorization: Bearer $GPLAY_TOKEN\" \\\n  -H \"Accept: application/json\"",
+                tool.method
+            );
+            if let Some(b) = &body {
+                let compact = serde_json::to_string(b).unwrap_or_default();
+                let _ = write!(
+                    out,
+                    " \\\n  -H \"Content-Type: application/json\" \\\n  -d '{}'",
+                    compact.replace('\'', "'\\''")
+                );
+            }
+            out.push('\n');
+        }
+        Lang::Python => {
+            if let Some(b) = &body {
+                let _ = writeln!(out, "body = {}", python_literal(b, 0));
+            }
+            let interp = render_google_path(&path_tpl, &args, PathStyle::Python);
+            let base = if interp.contains('{') && !interp.starts_with("f") {
+                format!("f\"{}\"", url_path(interp))
+            } else {
+                format!("\"{}\"", url_path(interp))
+            };
+            let q = if queries.is_empty() {
+                String::new()
+            } else {
+                format!(", {}", json_object_string(&queries))
+            };
+            let call = match tool.method.as_str() {
+                "GET" => format!("gplay.get({base}{q})"),
+                "POST" => format!(
+                    "gplay.post({base}, {}{q})",
+                    if body.is_some() { "body" } else { "None" }
+                ),
+                "PATCH" => format!("gplay.patch({base}, body{q})"),
+                "PUT" => format!("gplay.send(\"PUT\", {base}{q}, body)"),
+                _ => format!("gplay.delete({base}{q})"),
+            };
+            let _ = writeln!(out, "status, json = {call}");
+            out.push_str(&comment(lang, "google-auth mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit."));
+        }
+    }
+    out
+}
+
+#[derive(Clone, Copy)]
+enum PathStyle {
+    Literal,
+    Swift,
+    TypeScript,
+    Python,
+}
+
+/// Substitute `{name}`, `{+name}` ( slashes kept) and `{name=apps/*}` path templates.
+/// Literal values are URL-encoded unless the template used `+`; missing values keep the
+/// placeholder text (shown as `{name}`) so the snippet is still readable.
+fn render_google_path(tpl: &str, args: &Map<String, Value>, style: PathStyle) -> String {
+    let mut out = String::new();
+    let mut rest = tpl;
+    while let Some(start) = rest.find('{') {
+        let end = rest[start..]
+            .find('}')
+            .map(|e| start + e)
+            .unwrap_or(rest.len());
+        out.push_str(&rest[..start]);
+        let token = &rest[start + 1..end];
+        let plus = token.starts_with('+');
+        let name = token
+            .trim_start_matches('+')
+            .split('=')
+            .next()
+            .unwrap_or(token);
+        let var = swift_var(name);
+        let value = args.get(name).and_then(|v| {
+            v.as_str()
+                .map(str::to_string)
+                .or_else(|| v.as_number().map(|n| n.to_string()))
+        });
+        match style {
+            PathStyle::Literal => out.push_str(
+                &value
+                    .map(|v| if plus { v } else { urlencode(&v) })
+                    .unwrap_or_else(|| rest[start..=end].to_string()),
+            ),
+            PathStyle::Swift => {
+                if value.is_some() {
+                    out.push_str(&format!("\\({var})"))
+                } else {
+                    out.push_str(&rest[start..=end])
+                }
+            }
+            PathStyle::TypeScript => {
+                if value.is_some() {
+                    out.push_str(&format!("${{{var}}}"))
+                } else {
+                    out.push_str(&rest[start..=end])
+                }
+            }
+            PathStyle::Python => {
+                if value.is_some() {
+                    out.push_str(&format!("{{{var}}}"))
+                } else {
+                    out.push_str(&rest[start..=end].replace('{', "{{").replace('}', "}}"))
+                }
+            }
+        }
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn header(lang: Lang, tool: &ToolDef) -> String {
     comment(
         lang,
@@ -260,6 +517,9 @@ fn header(lang: Lang, tool: &ToolDef) -> String {
 
 /// Generate the call for one operation.
 pub fn operation(lang: Lang, tool: &ToolDef, data: &ToolsData, opts: &CodegenOptions) -> String {
+    if tool.provider() == crate::provider::GOOGLE_PLAY {
+        return operation_google(lang, tool, data, opts);
+    }
     let mut args = call_arguments(tool, data, &opts.query);
     apply_ids(&mut args, &opts.ids);
     let path = render_path(tool, &args);
@@ -630,13 +890,21 @@ pub fn recipe(lang: Lang, r: &Recipe, data: &ToolsData, opts: &CodegenOptions) -
     out
 }
 
-/// The zero-dependency client helper for a language.
+/// The client helper for a language (Apple: ES256 .p8; Google: RS256 service account).
 pub fn helper(lang: Lang) -> (&'static str, String) {
-    match lang {
-        Lang::Swift => ("ASCClient.swift", SWIFT_HELPER.to_string()),
-        Lang::TypeScript => ("asc.ts", TS_HELPER.to_string()),
-        Lang::Curl => ("asc-jwt.sh", CURL_HELPER.to_string()),
-        Lang::Python => ("asc.py", PY_HELPER.to_string()),
+    helper_for(lang, false)
+}
+
+pub fn helper_for(lang: Lang, google: bool) -> (&'static str, String) {
+    match (lang, google) {
+        (Lang::Swift, false) => ("ASCClient.swift", SWIFT_HELPER.to_string()),
+        (Lang::TypeScript, false) => ("asc.ts", TS_HELPER.to_string()),
+        (Lang::Curl, false) => ("asc-jwt.sh", CURL_HELPER.to_string()),
+        (Lang::Python, false) => ("asc.py", PY_HELPER.to_string()),
+        (Lang::Swift, true) => ("GoogleJWT.swift", GOOGLE_SWIFT_HELPER.to_string()),
+        (Lang::TypeScript, true) => ("gplay.ts", GOOGLE_TS_HELPER.to_string()),
+        (Lang::Curl, true) => ("gplay-token.sh", GOOGLE_CURL_HELPER.to_string()),
+        (Lang::Python, true) => ("gplay.py", GOOGLE_PY_HELPER.to_string()),
     }
 }
 
@@ -646,11 +914,15 @@ pub fn generate(
     opts: &CodegenOptions,
     target: Target<'_>,
 ) -> CodegenOutput {
+    let google = match &target {
+        Target::Operation(tool) => tool.provider() == crate::provider::GOOGLE_PLAY,
+        Target::Recipe(r) => r.id.starts_with("gplay-"),
+    };
     let code = match target {
         Target::Operation(tool) => operation(lang, tool, data, opts),
         Target::Recipe(r) => recipe(lang, r, data, opts),
     };
-    let (helper_name, helper_code) = helper(lang);
+    let (helper_name, helper_code) = helper_for(lang, google);
     CodegenOutput {
         code,
         helper: if opts.helper { Some(helper_code) } else { None },
@@ -667,6 +939,10 @@ pub const SWIFT_HELPER: &str = include_str!("../helpers/ASCClient.swift");
 pub const TS_HELPER: &str = include_str!("../helpers/asc.ts");
 pub const CURL_HELPER: &str = include_str!("../helpers/asc-jwt.sh");
 pub const PY_HELPER: &str = include_str!("../helpers/asc.py");
+pub const GOOGLE_SWIFT_HELPER: &str = include_str!("../helpers/GoogleJWT.swift");
+pub const GOOGLE_TS_HELPER: &str = include_str!("../helpers/gplay.ts");
+pub const GOOGLE_CURL_HELPER: &str = include_str!("../helpers/gplay-token.sh");
+pub const GOOGLE_PY_HELPER: &str = include_str!("../helpers/gplay.py");
 
 #[cfg(test)]
 mod tests {
@@ -989,6 +1265,213 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
+    /// Google helpers + snippets (design 5.12): Swift type-check and an RS256
+    /// vector against openssl (PKCS#1 v1.5 is deterministic), TS with
+    /// google-auth-library when installed, Python syntax check.
+    #[test]
+    fn google_helpers_and_snippets_compile_when_toolchains_exist() {
+        let d = crate::data::gplay_tools();
+        let tmp = std::env::temp_dir().join(format!("gplay-codegen-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let k = crate::knowledge::load_gplay_knowledge();
+        let grecipe = k
+            .recipes
+            .iter()
+            .find(|r| r.id == "gplay-release-to-track")
+            .expect("recipe");
+        let ops = [
+            "edits_tracks_list",
+            "edits_tracks_update",
+            "playdeveloperreporting_vitals_crashrate_get",
+            "monetization_subscriptions_list",
+        ];
+
+        if which("swiftc") && swift_supports_cryptokit(&tmp) {
+            let mut src = String::from(GOOGLE_SWIFT_HELPER);
+            src.push_str("\nfunc demo() async throws {\n");
+            for name in ops {
+                let t = d.tools.iter().find(|t| t.name == name).unwrap();
+                src.push_str("do {\n");
+                src.push_str(&indent(&operation(Lang::Swift, t, &d, &gopts()), 1));
+                src.push_str("}\n");
+            }
+            src.push_str("}\n");
+            src.push_str("\nfunc recipeDemo() async throws {\n");
+            src.push_str(&indent(&recipe(Lang::Swift, grecipe, &d, &gopts()), 1));
+            src.push_str("}\n");
+            let path = tmp.join("Main.swift");
+            std::fs::write(&path, src).unwrap();
+            let out = std::process::Command::new("swiftc")
+                .args([
+                    "-typecheck",
+                    "-strict-concurrency=minimal",
+                    path.to_str().unwrap(),
+                ])
+                .output()
+                .expect("run swiftc");
+            assert!(
+                out.status.success(),
+                "swiftc rejected Google code:\n{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+
+            // RS256 vector: the Swift signature must equal openssl's for a fixed key and input.
+            if which("openssl") {
+                let pem = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/test_rsa_key.pem");
+                let main = tmp.join("main.swift");
+                std::fs::write(&main, format!(
+                    "import Foundation\nlet pem = try! String(contentsOfFile: \"{}\", encoding: .utf8)\nlet der = try! GPLAYClient.pkcs8Der(fromPem: pem)\nprint(try! GPLAYClient.rs256Sign(input: \"eyJhbGciOiJSUzI1NiJ9.eyJzY29wZSI6InRlc3QifQ\", pkcs8Der: der))\n",
+                    pem.display()
+                )).unwrap();
+                let bin = tmp.join("vec");
+                std::fs::write(tmp.join("Helper.swift"), GOOGLE_SWIFT_HELPER).unwrap();
+                let build = std::process::Command::new("swiftc")
+                    .args([
+                        "-o",
+                        bin.to_str().unwrap(),
+                        tmp.join("Helper.swift").to_str().unwrap(),
+                        main.to_str().unwrap(),
+                    ])
+                    .output()
+                    .expect("swiftc build");
+                assert!(
+                    build.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&build.stderr)
+                );
+                let got = std::process::Command::new(&bin)
+                    .output()
+                    .expect("run vector");
+                assert!(
+                    got.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&got.stderr)
+                );
+                let sig = String::from_utf8_lossy(&got.stdout).trim().to_string();
+                let openssl = std::process::Command::new("bash")
+                    .args(["-c", &format!("printf '%s' eyJhbGciOiJSUzI1NiJ9.eyJzY29wZSI6InRlc3QifQ | openssl dgst -sha256 -sign '{}' | openssl base64 -A | tr '+/' '-_' | tr -d '='", pem.display())])
+                    .output()
+                    .expect("openssl vector");
+                let want = String::from_utf8_lossy(&openssl.stdout).trim().to_string();
+                assert!(
+                    !want.is_empty() && sig == want,
+                    "RS256 vector mismatch:\n swift: {sig}\n openssl: {want}"
+                );
+            }
+        }
+
+        let repo = std::env::var("CARGO_MANIFEST_DIR")
+            .map(|d| std::path::PathBuf::from(d).join(".."))
+            .ok();
+        let tsc = repo
+            .as_ref()
+            .and_then(|r| Some(r.join("node_modules/.bin/tsc")))
+            .filter(|p| p.exists())
+            .map(|p| p.to_string_lossy().into_owned());
+        let has_gal = repo
+            .as_ref()
+            .map(|r| r.join("node_modules/google-auth-library").exists())
+            .unwrap_or(false);
+        if let (Some(tsc), true, Some(types)) = (
+            tsc,
+            has_gal,
+            repo.as_ref()
+                .map(|r| r.join("node_modules/@types"))
+                .filter(|p| p.exists()),
+        ) {
+            let dir = tmp.join("ts");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("gplay.ts"), GOOGLE_TS_HELPER).unwrap();
+            let mut src =
+                String::from("import * as GPLAY from \"./gplay\";\nasync function demo() {\n");
+            for name in ops {
+                let t = d.tools.iter().find(|t| t.name == name).unwrap();
+                src.push_str("{\n");
+                src.push_str(&indent(&operation(Lang::TypeScript, t, &d, &gopts()), 1));
+                src.push_str("}\n");
+            }
+            src.push_str("\n}\ndemo();\nasync function recipeDemo() {\n");
+            src.push_str(&indent(&recipe(Lang::TypeScript, grecipe, &d, &gopts()), 1));
+            src.push_str("}\nrecipeDemo();\n");
+            std::fs::write(dir.join("main.ts"), src).unwrap();
+            // Resolve the library from the repo's node_modules.
+            std::os::unix::fs::symlink(
+                repo.as_ref().unwrap().join("node_modules"),
+                dir.join("node_modules"),
+            )
+            .ok();
+            let out = std::process::Command::new(&tsc)
+                .current_dir(&dir)
+                .args([
+                    "--noEmit",
+                    "--strict",
+                    "--target",
+                    "es2022",
+                    "--module",
+                    "esnext",
+                    "--moduleResolution",
+                    "bundler",
+                    "--skipLibCheck",
+                    "--types",
+                    "node",
+                    "--typeRoots",
+                ])
+                .arg(types)
+                .args(["gplay.ts", "main.ts"])
+                .output()
+                .expect("run tsc");
+            assert!(
+                out.status.success(),
+                "tsc rejected Google code:\n{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+
+        if which("python3") {
+            let mut src =
+                String::from("import asyncio\nfrom gplay import gplay\nasync def demo():\n");
+            for name in ops {
+                let t = d.tools.iter().find(|t| t.name == name).unwrap();
+                let snippet = operation(Lang::Python, t, &d, &gopts());
+                src.push_str(
+                    &snippet
+                        .lines()
+                        .map(|l| format!("    {l}\n"))
+                        .collect::<String>(),
+                );
+            }
+            src.push_str("asyncio.run(demo())\n");
+            let dir = tmp.join("py");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("gplay.py"), GOOGLE_PY_HELPER).unwrap();
+            let path = dir.join("main.py");
+            std::fs::write(&path, src).unwrap();
+            let out = std::process::Command::new("python3")
+                .args([
+                    "-m",
+                    "py_compile",
+                    path.to_str().unwrap(),
+                    dir.join("gplay.py").to_str().unwrap(),
+                ])
+                .output()
+                .expect("py_compile");
+            assert!(
+                out.status.success(),
+                "py_compile rejected Google code:\n{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+
+        if std::env::var_os("CODEGEN_DUMP").is_some() {
+            eprintln!("codegen samples kept in {}", tmp.display());
+        } else {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+    }
+
     fn which(bin: &str) -> bool {
         which_path(bin).is_some()
     }
@@ -1011,5 +1494,91 @@ mod tests {
                 .map(|d| d.join(bin))
                 .find(|d| d.exists())
         })
+    }
+
+    #[test]
+    fn google_snippets_use_absolute_urls_and_rs256_helpers() {
+        let d = crate::data::gplay_tools();
+        let opts = gopts();
+        let t = tool(&d, "edits_tracks_list");
+        let swift = operation(Lang::Swift, t, &d, &opts.clone());
+        assert!(swift.contains("GPLAY.shared.get(\"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/\\(packageName)/edits/\\(editId)/tracks\""), "{swift}");
+        let ts = operation(Lang::TypeScript, t, &d, &opts.clone());
+        assert!(ts.contains("await GPLAY.get(`https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${packageName}/edits/${editId}/tracks`"), "{ts}");
+        let py = operation(Lang::Python, t, &d, &opts.clone());
+        assert!(py.contains("gplay.get(f\"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{packageName}/edits/{editId}/tracks\""), "{py}");
+        let curl = operation(Lang::Curl, t, &d, &opts.clone());
+        assert!(curl.contains("Bearer $GPLAY_TOKEN"), "{curl}");
+        assert!(
+            curl.contains("/applications/com.example.app/edits/"),
+            "{curl}"
+        );
+        assert!(curl.contains("gplay-token.sh"), "{curl}");
+
+        // `{name=apps/*/crashRateMetricSet}` templates and the Reporting host.
+        let r = tool(&d, "playdeveloperreporting_vitals_crashrate_get");
+        let ts = operation(Lang::TypeScript, r, &d, &opts.clone());
+        assert!(
+            ts.contains("https://playdeveloperreporting.googleapis.com/v1beta1/"),
+            "{ts}"
+        );
+        assert!(
+            !ts.contains("googleapis.com/v1beta1/{name"),
+            "template prefix replaced: {ts}"
+        );
+
+        // A mutation carries the body and the right verb.
+        let p = tool(&d, "edits_tracks_update");
+        let swift = operation(Lang::Swift, p, &d, &opts.clone());
+        assert!(
+            swift.contains("GPLAY.shared.put(")
+                || swift.contains("GPLAY.shared.patch(")
+                || swift.contains("GPLAY.shared.send(\"PUT\""),
+            "{swift}"
+        );
+
+        // Helpers are provider-aware, recipes included.
+        let (n, code) = helper_for(Lang::Swift, true);
+        assert_eq!(n, "GoogleJWT.swift");
+        assert!(code.contains("rs256Sign"));
+        let (n, _) = helper_for(Lang::TypeScript, true);
+        assert_eq!(n, "gplay.ts");
+        let recipe = d_knowledge_recipes()
+            .iter()
+            .find(|r| r.id == "gplay-release-to-track")
+            .cloned()
+            .expect("recipe");
+        let out = generate(
+            Lang::TypeScript,
+            &d,
+            &CodegenOptions {
+                helper: true,
+                ..Default::default()
+            },
+            Target::Recipe(&recipe),
+        );
+        assert_eq!(out.helper_name.as_deref(), Some("gplay.ts"));
+        assert!(out.code.contains("GPLAY."), "{}", out.code);
+    }
+
+    /// Sample ids so Google snippets read like real URLs.
+    fn gopts() -> CodegenOptions {
+        CodegenOptions {
+            ids: [
+                ("packageName".to_string(), "com.example.app".to_string()),
+                ("editId".to_string(), "123".to_string()),
+                (
+                    "name".to_string(),
+                    "apps/com.example.app/crashRateMetricSet".to_string(),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+            ..Default::default()
+        }
+    }
+
+    fn d_knowledge_recipes() -> Vec<Recipe> {
+        crate::knowledge::load_gplay_knowledge().recipes
     }
 }

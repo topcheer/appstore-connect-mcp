@@ -1,0 +1,7 @@
+{
+  "_comment": "Play Console Hub (gg.ai.playconsolehub), app 6843005182 -one universal record with an iOS and a macOS appStoreVersion. Defaults below are the iOS version; for the Mac listing run the same commands with ASC_VERSION=b96d1249-4ef8-4466-8f00-dab7ec1ccc1e ASC_PLATFORM=MAC_OS.",
+  "app": "6843005182",
+  "version": "55db71e4-a232-4409-bbd7-5c4f12b2f65d",
+  "appInfo": "f50a044f-f5f6-492c-9ab5-e7c58b5a9898",
+  "macVersion": "b96d1249-4ef8-4466-8f00-dab7ec1ccc1e"
+}

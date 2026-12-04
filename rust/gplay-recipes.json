@@ -1,0 +1,1242 @@
+{
+  "$comment": "Google Play task knowledge for the play-mcp server (specs/google-play-hub, R-FLOW-1/2). Same schema as src/recipes.json; every operation name in backticks must exist in rust/gplay-tools.json (checked by scripts/build-skills.mjs). Exported as prompts, server instructions and skills/gplay-*/SKILL.md.",
+  "provider": "google-play",
+  "synonyms": {
+    "bundle": [
+      "aab",
+      "artifacts",
+      "bundleupload"
+    ],
+    "apk": [
+      "apks"
+    ],
+    "rollout": [
+      "staged",
+      "userfraction",
+      "halt",
+      "promote"
+    ],
+    "listing": [
+      "storelisting",
+      "description",
+      "title",
+      "localization",
+      "locale"
+    ],
+    "screenshots": [
+      "graphics",
+      "images",
+      "icon",
+      "featuregraphic",
+      "phone",
+      "tablet",
+      "tvbanner"
+    ],
+    "review": [
+      "reviews",
+      "rating",
+      "feedback"
+    ],
+    "refund": [
+      "reimburse",
+      "moneyback"
+    ],
+    "subscription": [
+      "sub",
+      "baseplan",
+      "base",
+      "renewing",
+      "prepaid"
+    ],
+    "offer": [
+      "offers",
+      "intro",
+      "trial"
+    ],
+    "crash": [
+      "crashes",
+      "vitals",
+      "anr",
+      "lmk",
+      "stability"
+    ],
+    "error": [
+      "errors",
+      "issue",
+      "issues",
+      "stacktrace"
+    ],
+    "tier": [
+      "tiers",
+      "devicegroup",
+      "devicegroups"
+    ],
+    "tester": [
+      "testers",
+      "googlegroups",
+      "closedtesting",
+      "testing"
+    ],
+    "token": [
+      "purchase",
+      "purchases",
+      "subscriptiontoken"
+    ],
+    "edit": [
+      "edits",
+      "transaction",
+      "session"
+    ],
+    "track": [
+      "tracks",
+      "channel",
+      "production",
+      "beta",
+      "alpha",
+      "internal"
+    ],
+    "country": [
+      "countries",
+      "region",
+      "regions",
+      "availability"
+    ],
+    "integrity": [
+      "verdict",
+      "attestation",
+      "deviceintegrity"
+    ],
+    "games": [
+      "playgames",
+      "achievement",
+      "achievements",
+      "leaderboard",
+      "leaderboards"
+    ],
+    "anomaly": [
+      "anomalies",
+      "spike",
+      "regression"
+    ],
+    "recovery": [
+      "apprecovery",
+      "recover"
+    ],
+    "users": [
+      "user",
+      "team",
+      "members",
+      "permissions",
+      "access"
+    ],
+    "reporting": [
+      "metrics",
+      "metricset",
+      "vitals"
+    ],
+    "voided": [
+      "void",
+      "refunded",
+      "chargeback"
+    ],
+    "orders": [
+      "order"
+    ],
+    "safety": [
+      "datasafety",
+      "privacy",
+      "labels"
+    ],
+    "customapp": [
+      "custom",
+      "managed",
+      "enterprise"
+    ],
+    "external": [
+      "externaltransaction",
+      "billing",
+      "alternative"
+    ],
+    "generated": [
+      "generatedapks",
+      "split",
+      "universal",
+      "systemapk",
+      "systemapks"
+    ]
+  },
+  "phrases": {
+    "upload bundle": [
+      "edits_bundles_upload"
+    ],
+    "upload apk": [
+      "edits_apks_upload"
+    ],
+    "release to track": [
+      "edits_tracks_update"
+    ],
+    "promote build": [
+      "edits_tracks_update"
+    ],
+    "staged rollout": [
+      "edits_tracks_get",
+      "edits_tracks_update"
+    ],
+    "halt rollout": [
+      "edits_tracks_update"
+    ],
+    "complete rollout": [
+      "edits_tracks_update"
+    ],
+    "release notes": [
+      "edits_tracks_update"
+    ],
+    "store listing": [
+      "edits_listings_patch"
+    ],
+    "upload screenshot": [
+      "edits_images_upload"
+    ],
+    "feature graphic": [
+      "edits_images_upload"
+    ],
+    "upload icon": [
+      "edits_images_upload"
+    ],
+    "reply to review": [
+      "reviews_reply"
+    ],
+    "create subscription": [
+      "monetization_subscriptions_create"
+    ],
+    "activate base plan": [
+      "monetization_subscriptions_basePlans_activate"
+    ],
+    "create offer": [
+      "monetization_subscriptions_basePlans_offers_create"
+    ],
+    "create one time product": [
+      "monetization_onetimeproducts_batchUpdate"
+    ],
+    "create in app product": [
+      "inappproducts_insert"
+    ],
+    "refund order": [
+      "orders_refund"
+    ],
+    "cancel subscription": [
+      "purchases_subscriptionsv2_cancel"
+    ],
+    "revoke subscription": [
+      "purchases_subscriptionsv2_revoke"
+    ],
+    "defer subscription": [
+      "purchases_subscriptionsv2_defer"
+    ],
+    "crash rate": [
+      "playdeveloperreporting_vitals_crashrate_query"
+    ],
+    "anr rate": [
+      "playdeveloperreporting_vitals_anrrate_query"
+    ],
+    "error issue": [
+      "playdeveloperreporting_vitals_errors_issues_search"
+    ],
+    "error report": [
+      "playdeveloperreporting_vitals_errors_reports_search"
+    ],
+    "anomalies": [
+      "playdeveloperreporting_anomalies_list"
+    ],
+    "decode integrity": [
+      "v1_decodeIntegrityToken"
+    ],
+    "device tier": [
+      "applications_deviceTierConfigs_create"
+    ],
+    "app recovery": [
+      "apprecovery_create"
+    ],
+    "deploy recovery": [
+      "apprecovery_deploy"
+    ],
+    "data safety": [
+      "applications_dataSafety"
+    ],
+    "invite user": [
+      "users_create"
+    ],
+    "grant access": [
+      "grants_create"
+    ],
+    "list packages": [
+      "playdeveloperreporting_apps_search"
+    ],
+    "internal app sharing": [
+      "internalappsharingartifacts_uploadbundle"
+    ],
+    "generated apks": [
+      "generatedapks_list"
+    ],
+    "download apk": [
+      "generatedapks_download"
+    ],
+    "convert price": [
+      "monetization_convertRegionPrices"
+    ],
+    "external transaction": [
+      "externaltransactions_createexternaltransaction"
+    ],
+    "voided purchases": [
+      "purchases_voidedpurchases_list"
+    ],
+    "achievement": [
+      "achievementConfigurations_insert"
+    ],
+    "leaderboard": [
+      "leaderboardConfigurations_insert"
+    ]
+  },
+  "recipes": [
+    {
+      "id": "gplay-release-to-track",
+      "title": "Upload a build and release it to a track",
+      "description": "Use when the user wants to release, upload, publish or roll out an AAB/APK to Google Play (release to production, beta, alpha, internal testing, promote a build, new version). Chains edits_insert -> bundles upload -> tracks update -> validate -> commit.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name (applicationId), e.g. com.example.app.",
+          "required": true
+        },
+        {
+          "name": "track",
+          "description": "internal | alpha | beta | production or a custom closed-testing track name (default production).",
+          "required": false
+        },
+        {
+          "name": "file",
+          "description": "Absolute path of the .aab (preferred) or .apk under GPLAY_UPLOAD_ROOTS.",
+          "required": true
+        },
+        {
+          "name": "release_name",
+          "description": "Release name shown in the console (default: the version code).",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "description": "Release notes text for the default language (<= 500 chars).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Open an edit: `edits_insert` with packageName={{package}} (no body needed). The response `session` block confirms the edit is registered for {{package}}; the next edits_* calls for this package may omit editId. Nothing is live until commit.",
+        "2. Check the highest version code already released anywhere: `edits_tracks_list` with packageName={{package}} (every track's releases[].versionCodes). A version code that was released before cannot be reused - bump versionCode in the Gradle build, not here.",
+        "3. Upload the artifact: `edits_bundles_upload` with packageName={{package}}, `_file`={{file}} (use `edits_apks_upload` for a standalone APK). The response carries `versionCode`, `sha1` and `sha256`; record `versionCode`. For a device-tier build pass the `deviceTierConfigId` of a config from `applications_deviceTierConfigs_list`.",
+        "4. Attach it to the track: `edits_tracks_update` with packageName={{package}}, track={{track}} and `_body` { track: {{track}}, releases: [ { name: {{release_name}}, versionCodes: [ <versionCode> ], status: 'completed', releaseNotes: [ { language: 'en-US', text: {{notes}} } ] } ] }. status 'completed' publishes to everyone on the track; 'draft' only saves it in the console.",
+        "5. Validate: `edits_validate` with packageName={{package}}. It returns warnings (ignored) and 400 errors (fix the body); do not commit while it fails.",
+        "6. Commit: `edits_commit` with packageName={{package}}. Read the result: `warnings[]` next to the body when changesNotSentForReview was set or a release is still 'draft'. The edit is now closed; the next change needs a new edit (call any edits_* op again - it opens one).",
+        "7. Confirm with `edits_tracks_get` on a fresh edit, or `applications_tracks_releases_list` with packageName={{package}} for the release history of all tracks."
+      ],
+      "pitfalls": [
+        "Only one edit may be open per package at a time; the server keeps the newest edit per package for 2 h, and a 404 'Invalid edit id' drops it - call the operation again instead of re-creating an edit by hand.",
+        "A version code can be released once, ever, across all tracks; promoting an existing build to another track means `edits_tracks_update` with that versionCode, not a re-upload.",
+        "APK-only changes (no manifest/permission change) usually go live within minutes; changes to permissions, country availability or the listing can sit in review for days.",
+        "`edits_commit` with `changesNotSentForReview=true` saves the edit but sends nothing to review - the console then shows the change as ready to send.",
+        "Uploading a bundle requires Play App Signing (enrolled in the console); apps still using the legacy signing flow must upload APKs.",
+        "`edits_validate` reports errors as HTTP 400 with details[].fieldViolations naming the wrong field; `edits_commit` reports them as 412 FAILED_PRECONDITION - re-open an edit and fix the body instead of retrying."
+      ]
+    },
+    {
+      "id": "gplay-staged-rollout",
+      "title": "Run, halt or complete a staged rollout",
+      "description": "Use when the user wants a staged (percent) rollout on production: start at a user fraction, halt it, or promote it to 100%. Chains tracks_get -> tracks_update (inProgress / halted / completed).",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "track",
+          "description": "Track name (default production).",
+          "required": false
+        },
+        {
+          "name": "fraction",
+          "description": "Target user fraction, e.g. 0.2 for 20 %; 1.0 completes the rollout.",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Read the track: `edits_tracks_get` with packageName={{package}}, track={{track}}. Note the in-progress release: releases[].status 'inProgress' and its `userFraction`, plus `versionCodes` - a staged rollout only moves the release that is currently in progress.",
+        "2. Start or change the fraction: `edits_tracks_update` with `_body` { track: {{track}}, releases: [ { versionCodes: [ <the in-progress codes> ], status: 'inProgress', userFraction: {{fraction}} } ] }. The same versionCodes must be kept; release notes can be updated in the same call.",
+        "3. Halt: the same call with status 'halted' (no userFraction). Users who already got the release keep it; nobody new receives it.",
+        "4. Complete: status 'completed' (omit userFraction). Once completed the release cannot go back to inProgress - a new staged rollout needs a new version code.",
+        "5. `edits_validate`, then `edits_commit`. The server shows the commit result; rollout percentage changes apply within minutes.",
+        "6. History: `applications_tracks_releases_list` with packageName={{package}}, track={{track}} shows every release with its status and fraction over time."
+      ],
+      "pitfalls": [
+        "Only one release per track can be inProgress; sending a different versionCode with status inProgress replaces the running rollout for new users - confirm the codes first.",
+        "userFraction must be 0 < f < 1 for inProgress; 'completed' and 'halted' reject it.",
+        "You cannot halt and complete in the same edit; halt first, then complete in a later edit.",
+        "A halted release that is completed resumes for everyone; if the build is bad, halt and then release a higher versionCode as completed instead."
+      ]
+    },
+    {
+      "id": "gplay-upload-build",
+      "title": "Share a build via internal app sharing (no release)",
+      "description": "Use when the user wants a installable link for testers without a track release: internal app sharing for AABs/APKs, and generated APKs (splits/universal) for an uploaded version. Chains uploadbundle/uploadapk -> generatedapks_list -> generatedapks_download.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "file",
+          "description": "Path of the .aab or .apk to upload.",
+          "required": true
+        },
+        {
+          "name": "version_code",
+          "description": "Version code of an uploaded build, when you want generated APKs instead of an internal sharing link.",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Upload for internal app sharing: `internalappsharingartifacts_uploadbundle` with packageName={{package}}, `_file`={{file}} (or `internalappsharingartifacts_uploadapk`). The response `bundleUrl` / `apkUrl` is the install link - anyone with the link can install it; it never touches a track.",
+        "2. For an already released build: `generatedapks_list` with packageName={{package}}, versionCode={{version_code}}. It lists `generatedSplitApks`, `generatedUniversalApks`, `generatedStandaloneApks` and `generatedAssetPackSlices` with their `downloadId`.",
+        "3. Download one: `generatedapks_download` with packageName={{package}}, versionCode={{version_code}}, downloadId and `_saveTo`=<file name>. The file is written under the download directory and the result carries `savedTo`, `bytes` and `sha256`."
+      ],
+      "pitfalls": [
+        "Internal app sharing artifacts are immutable: a rebuilt binary means a new upload and a new URL.",
+        "Generated APKs exist only for apps enrolled in Play App Signing (the AAB is the source of truth).",
+        "`generatedapks_download` writes a file - it does not return bytes in the response; pass a relative `_saveTo` name."
+      ]
+    },
+    {
+      "id": "gplay-store-listing",
+      "title": "Update the store listing (title, descriptions, contact details)",
+      "description": "Use when the user wants to edit the Play Store listing: app title, short and full description, promotional video, contact details, per language. Chains listings_list -> listings_patch per locale -> commit.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "language",
+          "description": "BCP-47 locale of the listing to edit, e.g. en-US, de-DE.",
+          "required": true
+        },
+        {
+          "name": "title",
+          "description": "New title (<= 30 characters).",
+          "required": false
+        },
+        {
+          "name": "short_description",
+          "description": "Short description (<= 80 characters).",
+          "required": false
+        },
+        {
+          "name": "full_description",
+          "description": "Full description (<= 4000 characters).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. List what exists: `edits_listings_list` with packageName={{package}} returns every locale with title, shortDescription, fullDescription, video and contact fields; `edits_listings_get` with language={{language}} for one.",
+        "2. Patch the locale: `edits_listings_patch` with packageName={{package}}, language={{language}} and `_body` { title: {{title}}, shortDescription: {{short_description}}, fullDescription: {{full_description}}, video: 'https://www.youtube.com/watch?v=...' } - only the fields you pass change (PATCH semantics).",
+        "3. Defaults and contact details live on the app details: `edits_details_patch` with packageName={{package}} and `_body` { defaultLanguage: 'en-US', contactEmail: 'support@example.com', contactWebsite: 'https://example.com' }.",
+        "4. `edits_validate`, then `edits_commit`. Listing changes go through review and show 'In review' in the console until approved.",
+        "5. Country availability is read with `edits_countryavailability_get` (track) but can only be changed in Play Console > Production > Countries/regions - there is no API call for it."
+      ],
+      "pitfalls": [
+        "Character limits are enforced server-side: title 30, shortDescription 80, fullDescription 4000 - a 400 INVALID_ARGUMENT lists the offending field in details[].fieldViolations.",
+        "Removing a locale is `edits_listings_delete` (needs an explicit editId flow); never delete the default language.",
+        "An all-caps title or keyword stuffing is a policy violation (Metadata) - Google can reject the whole update."
+      ]
+    },
+    {
+      "id": "gplay-store-graphics",
+      "title": "Upload store graphics (icon, feature graphic, screenshots)",
+      "description": "Use when the user wants to upload or replace Play Store images: app icon, feature graphic, phone/tablet/TV/Wear screenshots, promo graphics. Chains images_upload per type -> images_list -> commit.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "language",
+          "description": "Listing locale the images belong to (default en-US).",
+          "required": false
+        },
+        {
+          "name": "image_type",
+          "description": "icon | featureGraphic | phoneScreenshots | sevenInchScreenshots | tenInchScreenshots | tvScreenshots | tvBanner | wearScreenshots.",
+          "required": true
+        },
+        {
+          "name": "files",
+          "description": "Absolute paths of the PNG/JPEG files (comma separated).",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. Check the current set: `edits_images_list` with packageName={{package}}, language={{language}}, imageType={{image_type}} - the response images[].id/url and sha1 tell you what is already there.",
+        "2. Upload each file: `edits_images_upload` with packageName={{package}}, language={{language}}, imageType={{image_type}}, `_file`=<path>. The response `image.id`, `url`, `dimensions` and `sha1` describe the stored asset. JPEG/PNG only, 24-bit (no alpha) except wear.",
+        "3. Order matters for screenshots: Play shows them in upload order; delete all with `edits_images_deleteall` (dangerous, confirm: true) and re-upload in the wanted order.",
+        "4. Single removal: `edits_images_delete` with the image id.",
+        "5. `edits_validate`, then `edits_commit`. Graphics changes are reviewed with the listing update."
+      ],
+      "pitfalls": [
+        "Sizes: icon 512x512, featureGraphic 1024x500, phoneScreenshots 16:9 or 9:16 between 320 and 3840 px, tvBanner 1280x720, at least 2 and at most 8 phone screenshots.",
+        "`edits_images_upload` goes to the open edit; images only appear on the store after `edits_commit`.",
+        "Set the `aiGeneratedState` query parameter when an image was generated or edited with AI (console policy since 2024)."
+      ]
+    },
+    {
+      "id": "gplay-release-notes",
+      "title": "Change the release notes of a release",
+      "description": "Use when the user wants to write or fix release notes ('What's new') for a track release in one or more languages. Chains tracks_get -> tracks_update with releaseNotes -> commit.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "track",
+          "description": "Track (default production).",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "description": "Release notes text (<= 500 characters).",
+          "required": true
+        },
+        {
+          "name": "language",
+          "description": "BCP-47 language of the notes (default en-US).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Read the release: `edits_tracks_get` with packageName={{package}}, track={{track}}. Take releases[0].versionCodes and releases[0].name - the update must repeat the same codes, status and name to change only the notes.",
+        "2. Write them: `edits_tracks_update` with `_body` { track: {{track}}, releases: [ { name: <same name>, versionCodes: <same codes>, status: <same status>, releaseNotes: [ { language: {{language}}, text: {{notes}} } ] } ] }. Add one entry per language.",
+        "3. `edits_validate`, then `edits_commit`."
+      ],
+      "pitfalls": [
+        "Release notes attach to a release, not to a track: a new build needs its own notes.",
+        "Updating a completed release's notes is allowed and does not bump the rollout, but it is still reviewed as a listing change.",
+        "Text over 500 characters is rejected; HTML and emoji markup are stripped."
+      ]
+    },
+    {
+      "id": "gplay-country-availability",
+      "title": "Read country availability for a track",
+      "description": "Use when the user wants to know in which countries a track is available and which are missing. Reads countryavailability_get; explains that changing it is console-only.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "track",
+          "description": "Track (default production).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. `edits_countryavailability_get` with packageName={{package}}, track={{track}}. The response lists `availabilities[]` with `countryCode` and `availability` (AVAILABLE / NOT_AVAILABLE); the REST reference notes that the API reads the master country list of the app.",
+        "2. To distribute to more countries use Play Console > Production > Countries/regions (or the app's Pricing and distribution page); no Developer API method changes availability - the `restrictedPaymentCountries` field on products only limits where a product is sold.",
+        "3. Re-run the read after the console change (propagation can take up to 24 h)."
+      ],
+      "pitfalls": [
+        "Country changes made in the console can be in review for up to a few days and are not visible through the edit model.",
+        "A track with no countries has no testers: internal testing needs at least one country."
+      ]
+    },
+    {
+      "id": "gplay-testers",
+      "title": "Manage testers for a track (Google Groups)",
+      "description": "Use when the user wants to add or remove testers for internal, closed or open testing. Chains testers_get -> testers_update with googleGroups.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "track",
+          "description": "Track name: internal, alpha, or a custom closed track.",
+          "required": true
+        },
+        {
+          "name": "groups",
+          "description": "Google Groups email addresses, comma separated (e.g. testers@example.com).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Read the current testers: `edits_testers_get` with packageName={{package}}, track={{track}} - `googleGroups[]` and the deprecated `googlePlusCommunities[]`.",
+        "2. Replace the list: `edits_testers_update` with `_body` { googleGroups: [ {{groups}} ] }. This is a PUT: groups you leave out are removed.",
+        "3. `edits_validate`, then `edits_commit`.",
+        "4. Email lists (CSV uploads) are console-only: Play Console > Testing > the track > Testers. The API only supports Google Groups."
+      ],
+      "pitfalls": [
+        "Custom closed tracks must exist in the console before `edits_testers_update`; `edits_tracks_get` with an unknown name returns 404.",
+        "Internal testing is limited to 100 testers; open testing has no list (anyone with the opt-in URL)."
+      ]
+    },
+    {
+      "id": "gplay-reply-to-reviews",
+      "title": "Reply to user reviews",
+      "description": "Use when the user wants to answer reviews (reply to reviews, respond to feedback, review replies). Chains reviews_list -> reviews_get -> reviews_reply.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "reply",
+          "description": "Reply text (HTML allowed).",
+          "required": false
+        },
+        {
+          "name": "review_id",
+          "description": "Review id when replying to one specific review.",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. List reviews: `reviews_list` with packageName={{package}}, `maxResults`=100, `token` from the previous page's `tokenPagination.nextPageToken`. Each review has `reviewId`, `authorName`, `starRating`, `comments[].userComment.text` and `comments[].developerComment` when already answered. Filter by stars on the client side (the API's `stars`/`rating` parameters are deprecated and not exposed).",
+        "2. Read one: `reviews_get` with packageName={{package}}, reviewId={{review_id}} (add `translation`=<language> to get a machine translation).",
+        "3. Reply: `reviews_reply` with packageName={{package}}, reviewId={{review_id}} and `_body` { replyText: {{reply}} }. A second reply overwrites the first; the reply is public under the developer name.",
+        "4. The reply appears in `comments[].developerComment.lastModified`; unanswered reviews are the ones without a developerComment."
+      ],
+      "pitfalls": [
+        "Replies must follow the reviews policy - no incentives, no links to other apps; violations can suspend the reply feature.",
+        "reviews_list returns at most a few hundred of the most recent reviews; page through with `token` and filter by `starRating` yourself.",
+        "The reviewer may have changed or deleted the comment since listing; `reviews_get` before replying on old items."
+      ]
+    },
+    {
+      "id": "gplay-one-time-products",
+      "title": "Create and activate one-time products (in-app products)",
+      "description": "Use when the user wants to sell consumables or permanent items: create one-time products (or legacy in-app products), set prices, activate purchase options and offers. Chains batchUpdate -> purchaseOptions_batchUpdateStates -> offers_activate.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "product_id",
+          "description": "Product id (lowercase letters, digits, underscore, period).",
+          "required": true
+        },
+        {
+          "name": "title",
+          "description": "Product title shown on the store.",
+          "required": true
+        },
+        {
+          "name": "price_micros",
+          "description": "Price in micros of the currency, e.g. 9900000 for 9.99 USD.",
+          "required": false
+        },
+        {
+          "name": "region_code",
+          "description": "Region for the price (default US).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. See what exists: `monetization_onetimeproducts_list` / `monetization_onetimeproducts_get` (productId={{product_id}}), or `inappproducts_list` for the legacy catalog.",
+        "2. Create the product with `monetization_onetimeproducts_batchUpdate` and `_body` { requests: [ { oneTimeProduct: { productId: {{product_id}}, listingTitles: [ { languageCode: 'en-US', title: {{title}} } ], regionalTaxAndComplianceSettings: { regionCode: {{region_code}}, taxRateInfo: { tz: 'US' } }, purchaseOptions: [ { purchaseOptionId: 'coins_small_default' } ] }, updateMask: 'listingTitles,regionalTaxAndComplianceSettings,purchaseOptions' } ] }. Call `get_tool_details` for the full body schema - prices live in purchaseOptions.offers.regionalConfigs.",
+        "3. Activate the purchase option: `monetization_onetimeproducts_purchaseOptions_batchUpdateStates` with `_body` { requests: [ { activate: { productId: {{product_id}}, purchaseOptionId: 'coins_small_default' } } ] }.",
+        "4. Activate its offer: list it with `monetization_onetimeproducts_purchaseOptions_offers_list` (productId, purchaseOptionId) and run `monetization_onetimeproducts_purchaseOptions_offers_activate` with the offerId returned.",
+        "5. Legacy apps: `inappproducts_insert` with packageName={{package}}, `_body` { sku: {{product_id}}, status: 'active', purchaseType: 'inapp', listings: [ { language: 'en-US', title: {{title}}, description: '...' } ], prices: { {{region_code}}: { priceMicros: {{price_micros}}, currencyCode: 'USD' } } }; change it later with `inappproducts_patch` or `inappproducts_update`.",
+        "6. Price conversions for other regions: `monetization_convertRegionPrices` with `_body` { price: { priceMicros: {{price_micros}}, currencyCode: 'USD' } }."
+      ],
+      "pitfalls": [
+        "Product ids are immutable and cannot be reused after deletion (`monetization_onetimeproducts_delete`, `inappproducts_delete` are dangerous).",
+        "A one-time product is not sellable until a purchase option AND an offer are active; the console shows it as 'Inactive' otherwise.",
+        "Prices are integer micros (1/1,000,000 of the currency unit); taxes are managed in the console's tax settings, not per product.",
+        "Legacy `inappproducts_*` and the new one-time-product API do not mix on one product - pick one model."
+      ]
+    },
+    {
+      "id": "gplay-subscriptions",
+      "title": "Create and activate a subscription with base plans and offers",
+      "description": "Use when the user wants to sell subscriptions: create a subscription, add base plans (monthly/yearly, prepaid), set regional prices, activate base plans and offers, migrate prices. Chains subscriptions_create -> basePlans_activate -> offers_create -> offers_activate -> migratePrices.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "product_id",
+          "description": "Subscription product id.",
+          "required": true
+        },
+        {
+          "name": "title",
+          "description": "Subscription title.",
+          "required": true
+        },
+        {
+          "name": "base_plan_id",
+          "description": "Base plan id, e.g. premium-monthly.",
+          "required": true
+        },
+        {
+          "name": "billing_period",
+          "description": "ISO 8601 duration: P1W, P1M, P3M, P6M, P1Y.",
+          "required": false
+        },
+        {
+          "name": "price_micros",
+          "description": "Price in micros for the region.",
+          "required": false
+        },
+        {
+          "name": "region_code",
+          "description": "Region for the price (default US).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Existing subscriptions: `monetization_subscriptions_list` / `monetization_subscriptions_get` (productId={{product_id}}), `monetization_subscriptions_batchGet` for several.",
+        "2. Create: `monetization_subscriptions_create` with packageName={{package}}, `productId`={{product_id}}, `regionsVersion.version`='2022/02' and `_body` { listingTitles: [ { languageCode: 'en-US', title: {{title}} } ], basePlans: [ { basePlanId: {{base_plan_id}}, autoRenewingBasePlanType: { billingPeriodDuration: {{billing_period}} }, regionalConfigs: [ { regionCode: {{region_code}}, legacyPricing: { priceMicros: {{price_micros}}, currencyCode: 'USD' } } ] } ] }. Get the exact schema (prepaid plans, service terms, taxation) from `get_tool_details`.",
+        "3. Activate the base plan: `monetization_subscriptions_basePlans_activate` with packageName={{package}}, productId={{product_id}}, basePlanId={{base_plan_id}} (no body).",
+        "4. Add an offer: `monetization_subscriptions_basePlans_offers_create` with packageName={{package}}, productId={{product_id}}, basePlanId={{base_plan_id}}, `offerId`=intro-50 and `_body` with the offer phases (free trial or intro pricing); then `monetization_subscriptions_basePlans_offers_activate` with the same ids.",
+        "5. Other regions: `monetization_convertRegionPrices` (price in micros + currencyCode) and write the converted `convertedRegionPrices` into `regionalConfigs` via `monetization_subscriptions_patch`.",
+        "6. Existing subscribers when prices change: `monetization_subscriptions_basePlans_migratePrices` (dangerous: confirm: true) with the new regionalConfigs.",
+        "7. Retire it: `monetization_subscriptions_archive` (base plans must be deactivated first with `monetization_subscriptions_basePlans_deactivate`)."
+      ],
+      "pitfalls": [
+        "A base plan in state DRAFT is not sellable; 'Activate base plan' is the step agents forget most - the console shows 'Not active'.",
+        "`regionsVersion.version` must be the latest version ('2022/02') - an older version fails with INVALID_ARGUMENT.",
+        "Subscription state changes (activate/deactivate/offers) are not part of an edit: they take effect immediately, without `edits_commit`.",
+        "Never delete a subscription that has active subscribers (`monetization_subscriptions_delete` is dangerous); archive it instead."
+      ]
+    },
+    {
+      "id": "gplay-region-prices",
+      "title": "Convert a price to every region",
+      "description": "Use when the user wants local prices for products or subscriptions from one base price. Chains convertRegionPrices -> patch regionalConfigs.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "price_micros",
+          "description": "Price in micros, e.g. 4990000 for 4.99.",
+          "required": true
+        },
+        {
+          "name": "currency_code",
+          "description": "ISO 4217 currency of the input price (default USD).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. `monetization_convertRegionPrices` with packageName={{package}} and `_body` { price: { priceMicros: {{price_micros}}, currencyCode: {{currency_code}} } }.",
+        "2. The response `convertedRegionPrices` maps every region to `convertedPriceMicros`, `convertedCurrencyCode` and the tax amount (`taxAmount`); `convertedRegionPrices` may be missing for regions with price changes pending.",
+        "3. Write the values into the product: `monetization_subscriptions_patch` or `monetization_onetimeproducts_batchUpdate` with `regionalConfigs[]` per regionCode (see gplay-subscriptions / gplay-one-time-products)."
+      ],
+      "pitfalls": [
+        "Google's conversion is a recommendation - you can round it, but a region's price must not exceed the local maximum.",
+        "Prices are in micros; 4.99 USD = 4990000.",
+        "Changing prices for existing subscribers needs `monetization_subscriptions_basePlans_migratePrices` (dangerous), not just a patch."
+      ]
+    },
+    {
+      "id": "gplay-orders-refund",
+      "title": "Look up and refund an order",
+      "description": "Use when the user wants to refund a Play order (refund order, reimburse, revoke purchase). Chains orders_get / orders_batchget -> orders_reviewrefund -> orders_refund (dangerous).",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "order_id",
+          "description": "Order id (GPA.xxxx-xxxx-xxxx-xxxxx).",
+          "required": true
+        },
+        {
+          "name": "revoke",
+          "description": "true to also revoke the entitlement (default false).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Read the order: `orders_get` with packageName={{package}}, orderId={{order_id}} (or `orders_batchget` with several ids). Check `state` (COMPLETED / CANCELLED...), `totalValue`, the line items and whether a refund already exists.",
+        "2. Preview without moving money: `orders_reviewrefund` with the same path params returns what a full refund would do (amount, revoked entitlements).",
+        "3. Refund: `orders_refund` with packageName={{package}}, orderId={{order_id}}, `revoke`={{revoke}} and `confirm: true` - it is a dangerous operation; the server refuses it without the flag."
+      ],
+      "pitfalls": [
+        "A refund cannot be undone; `revoke=true` also removes the user's access (entitlement) - prefer `revoke=false` for goodwill refunds.",
+        "Orders are per package; the orderId contains no package, so make sure the id belongs to {{package}}.",
+        "Subscriptions are refunded through orders too (the latest order of the token) - cancelling the subscription separately is `purchases_subscriptionsv2_cancel`."
+      ]
+    },
+    {
+      "id": "gplay-purchases-subscriptions",
+      "title": "Inspect and change a user's subscription or one-time purchase",
+      "description": "Use when the user wants to look up, cancel, revoke, defer or acknowledge a subscription or a one-time purchase by its purchase token. Chains purchases_subscriptionsv2_get -> cancel / revoke / defer / acknowledge.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "token",
+          "description": "Purchase token from the client (subscriptions: purchaseToken).",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. Read the subscription: `purchases_subscriptionsv2_get` with packageName={{package}}, token={{token}}. The response gives `subscriptionState`, `lineItems[].expiryTime`, `autoRenewingPlanId`, `linkedPurchaseToken` (upgrades) and the latest order id.",
+        "2. Cancel at period end: `purchases_subscriptionsv2_cancel` (dangerous, confirm: true) with packageName={{package}}, token={{token}}.",
+        "3. Revoke immediately with or without refund: `purchases_subscriptionsv2_revoke` (dangerous) with `_body` { cancellationType: 'DEVELOPER_INITIATED', proratedRefund: { refundMode: 'PRORATED_BY_PRICE' } } when the user should get money back.",
+        "4. Extend (defer): `purchases_subscriptionsv2_defer` with `_body` { deferralInfo: { desiredExpireTime: '<RFC 3339>', expectedExpireTime: '<RFC 3339>' } }.",
+        "5. Schedule a plan change: `purchases_subscriptionsv2_scheduleplantransition` with the new base plan; `purchases_subscriptionsv2_cancelplantransition` undoes a pending transition.",
+        "6. Legacy apps: `purchases_subscriptions_get` / `purchases_subscriptions_cancel` / `purchases_subscriptions_defer` (v1 tokens).",
+        "7. One-time purchases: `purchases_products_get` with `productId` and token, then `purchases_products_acknowledge` (3 days to acknowledge, or it is refunded) or `purchases_products_consume` (so it can be bought again)."
+      ],
+      "pitfalls": [
+        "The token is `purchaseToken` from the Play Billing client (subscriptions) or `orderId` based `purchaseToken` for in-app products - not the order id.",
+        "Unacknowledged one-time purchases are refunded automatically after 3 days.",
+        "cancel/revoke are dangerous operations: the server requires confirm: true and the API counts against the Subscription Updates quota.",
+        "`purchases_subscriptionsv2_revoke` with a prorated refund moves money - verify the token with `purchases_subscriptionsv2_get` first."
+      ]
+    },
+    {
+      "id": "gplay-voided-purchases",
+      "title": "List voided purchases",
+      "description": "Use when the user wants to see refunded, charged-back or rejected purchases (voided purchases) to revoke entitlements on your backend.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "start_time",
+          "description": "Unix milliseconds of the oldest voided purchase to return (default: 30 days ago).",
+          "required": false
+        },
+        {
+          "name": "type",
+          "description": "0 = in-app products only, 1 = subscriptions only (both when omitted).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. `purchases_voidedpurchases_list` with packageName={{package}}, `startTime`={{start_time}}, `type`={{type}}, `pageSize`=1000. Each entry has `orderId`, `voidedTime`, `voidedPurchaseTime`, `purchaseToken` (present only when the purchase is a test purchase or the API user has permission) and `voidedSource`.",
+        "2. Follow `nextPageToken` with `token` to page; the server never auto-paginates.",
+        "3. Revoke the entitlement in your backend for every new orderId; `purchases_subscriptionsv2_revoke` handles a Play-side revocation when it is not already voided."
+      ],
+      "pitfalls": [
+        "Only the last 365 days are available; keep your own ledger for older data.",
+        "`purchaseToken` is missing for most real purchases (privacy) - match on `orderId`.",
+        "Voided entries can appear days after the refund; poll regularly rather than once."
+      ]
+    },
+    {
+      "id": "gplay-device-tiers",
+      "title": "Create a device tier config and serve tier-specific builds",
+      "description": "Use when the user wants different APKs/AABs for device groups (low-end vs high-end). Chains deviceTierConfigs_list -> deviceTierConfigs_create -> bundles_upload with deviceTierConfigId -> tracks_update.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "group_name",
+          "description": "Name of the new device group, e.g. low-end.",
+          "required": true
+        },
+        {
+          "name": "file",
+          "description": "Path of the build for the group.",
+          "required": false
+        },
+        {
+          "name": "track",
+          "description": "Track (default production).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. List configs: `applications_deviceTierConfigs_list` with packageName={{package}}; each has `deviceTierConfigId`, `deviceGroups[]` (name, selectors) and the default level.",
+        "2. Create one: `applications_deviceTierConfigs_create` with packageName={{package}}, `allowUnknownDevices`=true and `_body` { deviceGroups: [ { name: {{group_name}}, selectors: [ {deviceRam: {minBytes: 2147483648}, includedDeviceIds: [...]} } ] ], defaultLevel: 1 }. `applications_deviceTierConfigs_get` reads it back.",
+        "3. Upload the build for that group: `edits_bundles_upload` with `deviceTierConfigId`=<id from step 2>; upload the default build without the parameter.",
+        "4. `edits_tracks_update` with the returned versionCodes (same track), then `edits_validate` and `edits_commit`."
+      ],
+      "pitfalls": [
+        "Device groups are evaluated by Play at install time; selectors may require `allowUnknownDevices=true` for newly launched devices.",
+        "A track with tier configs needs a build for every tier - the lowest level is the fallback for unknown devices."
+      ]
+    },
+    {
+      "id": "gplay-app-recovery",
+      "title": "Create and deploy an app recovery action",
+      "description": "Use when the user wants to fix a broken release remotely: app recovery actions (remote in-app update, downloadable archive). Chains apprecovery_create -> apprecovery_addTargeting -> apprecovery_deploy (dangerous) / apprecovery_cancel.",
+      "args": [
+        {
+          "name": "package",
+          "description": "package name.",
+          "required": true
+        },
+        {
+          "name": "version_codes",
+          "description": "Version codes the action targets, comma separated.",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. List existing actions: `apprecovery_list` with packageName={{package}}.",
+        "2. Create a draft: `apprecovery_create` with packageName={{package}} and `_body` { targeting: { androidDevices: { devices: [] } }, remoteInAppUpdate: { remoteInAppUpdatePriority: 'HIGH', appRecoveryIdActions: [...] } } - call `get_tool_details` for AppRecoveryCreate; targeting by version code is done in step 3.",
+        "3. Target: `apprecovery_addTargeting` with packageName={{package}}, appRecoveryId and `_body` { targeting: { versionList: { versionCodes: [ {{version_codes}} ] } } }.",
+        "4. Deploy: `apprecovery_deploy` with packageName={{package}}, appRecoveryId and `confirm: true` - every affected device gets the action; `apprecovery_cancel` stops a deployed action."
+      ],
+      "pitfalls": [
+        "Deploying reaches all users on the targeted versions immediately - test the recovery on an internal track first.",
+        "A recovery action is per appRecoveryId; the status goes DRAFT -> IN_PROGRESS / DEPLOYED / CANCELLED."
+      ]
+    },
+    {
+      "id": "gplay-data-safety",
+      "title": "Submit the Data safety form",
+      "description": "Use when the user wants to declare (or update) the app's Data safety labels through the API.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. Build the labels: `applications_dataSafety` with packageName={{package}} and `_body` = SafetyLabelsUpdateRequest { safetyLabels: dataSafety: [ { containsEclData? ..., dataShared: [...], dataCollected: [...], securityPractices: {...} } ] }. The exact enum values (DataCategory, DataTypes, SharingPurpose...) are in `get_tool_details`; the current declaration can only be read in Play Console > App content > Data safety.",
+        "2. The write is immediate - there is no edit, no validate and no commit. A 400 lists the invalid labels in details[].fieldViolations."
+      ],
+      "pitfalls": [
+        "The request replaces the whole declaration: send every section, not just the one you change.",
+        "Mismatched labels vs the app's behaviour cause policy rejections on the next review; declare analytics/ads SDKs too."
+      ]
+    },
+    {
+      "id": "gplay-team-access",
+      "title": "Invite team members and grant app permissions",
+      "description": "Use when the user wants to add users to the developer account and grant them permissions on apps. Chains users_list -> users_create -> grants_create.",
+      "args": [
+        {
+          "name": "email",
+          "description": "Email of the invitee.",
+          "required": true
+        },
+        {
+          "name": "access_state",
+          "description": "GRANTED | INVITED (default INVITED).",
+          "required": false
+        },
+        {
+          "name": "package",
+          "description": "Package to grant access to (optional).",
+          "required": false
+        },
+        {
+          "name": "permissions",
+          "description": "App-level permissions, comma separated: CAN_SEE, CAN_VIEW_NON_FINANCIAL_DATA, CAN_VIEW_FINANCIAL_DATA, CAN_MANAGE_PERMISSIONS, CAN_REPLY_TO_REVIEWS, CAN_MANAGE_PUBLIC_APKS, CAN_MANAGE_TRACK_APKS, CAN_MANAGE_TRACKS, CAN_MANAGE_TESTERS, CAN_MANAGE_PRODUCT_CONFIG AND_AND_PROMOTIONS... (see get_tool_details).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Find the developer account: `users_list` (parent = developer/<id>, printed by `users_list` as the account name) - the `name` of each user is developer/<id>/users/<email>.",
+        "2. Invite / add: `users_create` with parent=developer/<id> and `_body` { email: {{email}}, accessState: {{access_state}}, grantedPermissions: [ 'CAN_SEE' ] } (account-level permissions are separate from app grants). `users_patch` changes it later.",
+        "3. Grant per-app rights: `grants_create` with parent=developer/<id>/users/{{email}} and `_body` { packageName: {{package}}, appLevelPermissions: [ 'CAN_MANAGE_TRACKS', 'CAN_REPLY_TO_REVIEWS' ] }; `grants_patch` changes, `grants_delete` revokes (dangerous)."
+      ],
+      "pitfalls": [
+        "The parent path is `developer/<id>` (singular) for users and `developer/<id>/users/<email>` for grants - use the exact names returned by the API.",
+        "Account-level permissions (release to production, financial data, manage users) are set on the user; app-level permissions on the grant.",
+        "Removing a user (`users_delete`, dangerous) also removes every grant of that user."
+      ]
+    },
+    {
+      "id": "gplay-vitals-crash-anr",
+      "title": "Query crash, ANR and other vitals metrics",
+      "description": "Use when the user wants crash rate, ANR rate, slow starts, LMK or wake-up metrics for an app from Play vitals (Play Developer Reporting). Chains metric-set get -> query with TimelineSpec.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "metric_set",
+          "description": "crashRate | anrRate | excessiveWakeupRate | slowStartRate | slowRenderingRate | lmkRate | stuckBackgroundWakelockRate | anrRssAndSwapMemoryUsage | bitmapMemoryUsage.",
+          "required": false
+        },
+        {
+          "name": "days",
+          "description": "Window in days back from today (default 7; DAILY aggregation).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Describe the metric set: `playdeveloperreporting_vitals_crashrate_get` with name=apps/{{package}}/crashRateMetricSet returns every dimension and metric with its units (the catalog embeds the same list in get_tool_details). Use `playdeveloperreporting_vitals_anrrate_get` / `playdeveloperreporting_vitals_slowstartrate_get` / `playdeveloperreporting_vitals_lmkrate_get` for the other sets.",
+        "2. Query it: `playdeveloperreporting_vitals_crashrate_query` with name=apps/{{package}}/crashRateMetricSet and `_body` { timelineSpec: { aggregationPeriod: 'DAILY', startTime: '<date {{days}} days ago>', endTime: '<today>' }, dimensions: [ { eventCount: {} } ], metrics: [ { crashRate: {} }, { crashRate7dUserWeighted: {} } ], filter: 'versionCode==101 AND isUserPerceived', pageSize: 100 }. The Reporting API has no Discovery document: `get_tool_details` lists the dimensions/metrics from the embedded reference.",
+        "3. Read `rows[]` (dimensionValues, metricValues, startTime/endTime) and follow `nextPageToken` with pageToken.",
+        "4. Anomalies: `playdeveloperreporting_anomalies_list` with parent=apps/{{package}} returns crash/ANR/LMK anomalies (`anomalies[].deadnessAnomaly`, `metricAnomaly`) with the Console deep link in each `name`.",
+        "5. For release filters: `playdeveloperreporting_apps_fetchReleaseFilterOptions` with parent=apps/{{package}} lists the version codes and tracks you can filter on."
+      ],
+      "pitfalls": [
+        "The Reporting API must be enabled in the Google Cloud project of the service account (403 PERMISSION_DENIED 'has not been used in project' otherwise) and the account needs the playdeveloperreporting scope.",
+        "Data lags 24-48 h and DAILY points are only final after a few days; the Reporting quota is 10 requests/minute by default.",
+        "`userCohort` was deprecated in the metric sets - filter on versions and `isUserPerceived` instead.",
+        "Console page for a metric: https://play.google.com/console/u/0/developers/<developerId>/app/{{package}}/vitals/crashes (anr for ANRs)."
+      ]
+    },
+    {
+      "id": "gplay-error-reports",
+      "title": "Find error issues and error reports (crash / ANR clusters)",
+      "description": "Use when the user wants the top crash or ANR clusters, their stack traces and affected users, with links to the Play Console. Chains vitals_errors_issues_search -> vitals_errors_reports_search.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "days",
+          "description": "Window in days (default 7).",
+          "required": false
+        },
+        {
+          "name": "issue_id",
+          "description": "Issue id to pull reports for (from the issue list).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. List issues: `playdeveloperreporting_vitals_errors_issues_search` with parent=apps/{{package}}, `interval.startTime`/`interval.endTime` (RFC 3339, the last {{days}} days), `filter`='type=CRASH' (or ANR) and `pageSize`=100. Each issue has `issueId`, `cause`, `type`, `location`, `annotations`, `activePeriod`, `numReports` and `distinctUsers`.",
+        "2. Pull reports for one: `playdeveloperreporting_vitals_errors_reports_search` with parent=apps/{{package}}, the same interval and `filter`='issueId=~\"{{issue_id}}\"' - each report carries `reportHeads[]` with the full stack trace, device model, OS and the `video` field when a system trace exists.",
+        "3. Counts over time: `playdeveloperreporting_vitals_errors_counts_query` with parent=apps/{{package}}/errorCountMetricSet and `_body` { timelineSpec: { aggregationPeriod: 'DAILY', ... }, filter: 'type=CRASH' }.",
+        "4. Console deep link per issue: https://play.google.com/console/u/0/developers/<developerId>/app/{{package}}/vitals/crashes?anchor={{issue_id}} (anr for ANR issues)."
+      ],
+      "pitfalls": [
+        "Reports are sampled for high-volume issues; `numReports` and `distinctUsers` on the issue are the real counts.",
+        "The interval must be inside the retention window (reports ~ 30 days, counts ~ 1 year).",
+        "The error metrics come from Play services (user reports, ANRs) - not from Firebase Crashlytics."
+      ]
+    },
+    {
+      "id": "gplay-game-services-config",
+      "title": "Configure Play Games Services achievements and leaderboards",
+      "description": "Use when the user wants to create or update achievements and leaderboards for Play Games Services, or reset a player's progress. Chains achievementConfigurations_* / leaderboardConfigurations_*; gamesManagement resets.",
+      "args": [
+        {
+          "name": "project",
+          "description": "Play Games Services project number (the 'parent' of the configurations).",
+          "required": true
+        },
+        {
+          "name": "player",
+          "description": "Player id for resets / hide.",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Achievements: `achievementConfigurations_list` with parent=projects/{{project}}; create with `achievementConfigurations_insert` and `_body` { kind: 'gamesConfiguration#achievementConfiguration', token: '<id>', initialState: { kind: 'gamesConfiguration#initialAchievementState', achievementState: 'HIDDEN' }, achievementType: 'INCREMENTAL', stepsToUnlock: 10, formattedTotalSteps: '10' } and a `draft` with name/description/icon. `achievementConfigurations_update` / `achievementConfigurations_delete` edit it.",
+        "2. Leaderboards: `leaderboardConfigurations_list` / `leaderboardConfigurations_insert` with `_body` { token: '<id>', scoreOrder: 'LARGER_IS_BETTER', scoreMin: 0, scoreMax: 1000000, draft: { name, description, icon, sortRank } }; `leaderboardConfigurations_update` / `leaderboardConfigurations_delete`.",
+        "3. Player management (gamesManagement): `achievements_reset` (achievementId, playerId), `achievements_resetAllForAllPlayers`, `scores_reset`, `events_reset`, and `players_hide` / `players_unhide` to hide a player from leaderboards."
+      ],
+      "pitfalls": [
+        "Play Games Services must be linked to the app in Play Console (Grow > Play Games Services) before configurations take effect; these calls need the `games` scope.",
+        "Changing a published configuration (not the draft) requires the 'Published' state - edit the draft then publish in the console.",
+        "`achievements_resetAllForAllPlayers` and `scores_resetAllForAllPlayers` affect every player - dangerous on a live game."
+      ]
+    },
+    {
+      "id": "gplay-integrity-decode",
+      "title": "Decode a Play Integrity token",
+      "description": "Use when the user wants to verify a device/app verdict server-side: decode a Play Integrity (or PC) token and read requestDetails, appIntegrity, deviceIntegrity.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name (the requestPackageName to compare against).",
+          "required": true
+        },
+        {
+          "name": "token",
+          "description": "Integrity token from the client.",
+          "required": true
+        },
+        {
+          "name": "nonce",
+          "description": "Nonce you passed to the client (must match).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Decode: `v1_decodeIntegrityToken` with packageName={{package}} and `_body` { integrityToken: {{token}} }. The response `tokenPayloadExternalData` is a JSON string: parse it to read `requestDetails` (requestPackageName, nonce, timestampMillis), `appIntegrity` (appDigest, certificateSha256), `deviceIntegrity.deviceRecognitionVerdict` (MEETS_DEVICE_INTEGRITY, MEETS_STRONG_INTEGRITY, MEETS_VIRTUAL_INTEGRITY), `accountActivity` and `environmentDetails.appAccessRiskVerdicts`.",
+        "2. PC tokens: `v1_decodePcIntegrityToken` with the same body returns `tokenPayloadExternalData` for Play Games on PC.",
+        "3. Verify: requestPackageName == {{package}}, nonce == {{nonce}}, timestampMillis fresh (minutes, not hours), certificateSha256 matches your signing cert, and the verdict you require is present.",
+        "4. Device recall (new verdicts): `deviceRecall_write` with packageName={{package}} and `_body` { epoch: '<base64>' } stores the recall bits that the device Integrity API echoes back."
+      ],
+      "pitfalls": [
+        "Never trust the client's verdict - always decode server-side, and always set a nonce to prevent replay.",
+        "A missing MEETS_DEVICE_INTEGRITY means the device is unrecognized (emulator, root, tampered) - decide per feature, not globally.",
+        "The standard integrity API has a per-project daily quota (default 10k requests); the classic API has none but only returns MEETS_DEVICE_INTEGRITY."
+      ]
+    },
+    {
+      "id": "gplay-custom-app",
+      "title": "Create a custom app (managed Google Play)",
+      "description": "Use when the user wants to create a custom (private) app in managed Google Play for an enterprise. Chains accounts_customApps_create.",
+      "args": [
+        {
+          "name": "account",
+          "description": "Custom app account id from Play Console > Custom apps.",
+          "required": true
+        },
+        {
+          "name": "title",
+          "description": "App title.",
+          "required": true
+        },
+        {
+          "name": "logo",
+          "description": "Path of the 512x512 PNG logo.",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. `accounts_customApps_create` with parent=accounts/{{account}} and `_body` { appName: {{title}}, languageCode: 'en', organizations: [ { organizationName: 'Acme', adminEmail: 'admin@acme.com' } ], logoImageType: 'PNG' }. When a `_file` is given it is uploaded as the logo (multipart).",
+        "2. The response `customApp.id` is the package name (`com.android.example<id>`); the app is private to the enterprise."
+      ],
+      "pitfalls": [
+        "Custom apps need a custom app account (Play Console > Settings > Custom apps) and a paid developer account; this API is for managed Google Play only.",
+        "The organization's admin must accept the private app before it appears in their managed store."
+      ]
+    },
+    {
+      "id": "gplay-external-transactions",
+      "title": "Report external transactions (alternative / user-choice billing)",
+      "description": "Use when the user needs to report an external transaction to Google (alternative billing, user choice billing, external offers) and refund it. Chains externaltransactions_create -> get -> refund (dangerous).",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "transaction_id",
+          "description": "Your unique external transaction id.",
+          "required": true
+        },
+        {
+          "name": "price_micros",
+          "description": "Pre-tax amount in micros.",
+          "required": true
+        },
+        {
+          "name": "currency_code",
+          "description": "ISO 4217 code, e.g. USD.",
+          "required": true
+        },
+        {
+          "name": "region_code",
+          "description": "User's region (ISO 3166-1 alpha-2).",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. Create: `externaltransactions_createexternaltransaction` with parent=packages/{{package}}/externalTransactions, `externalTransactionId`={{transaction_id}} and `_body` { originalPreTaxAmount: { priceMicros: {{price_micros}}, currencyCode: {{currency_code}} }, originalTaxAmount: { priceMicros: 0, currencyCode: {{currency_code}} }, currentPreTaxAmount: {...}, currentTaxAmount: {...}, regionCode: {{region_code}}, userTaxRegion: {{region_code}}, externalTransactionId: {{transaction_id}}, transactionTime: '<RFC 3339>', purchaseTransactionId?: ..., providerId?: ... }. Call `get_tool_details` for the full ExternalTransaction schema.",
+        "2. Read it back: `externaltransactions_getexternaltransaction` with parent and externalTransactionId.",
+        "3. Refund: `externaltransactions_refundexternaltransaction` (dangerous, confirm: true) with `_body` { refundPreTaxAmount: { priceMicros, currencyCode }, refundTaxAmount: { priceMicros, currencyCode }, refundTime: '<RFC 3339>', refundType: 'FULL' }."
+      ],
+      "pitfalls": [
+        "Only for enrolled apps (alternative billing / user choice billing / external offers program); the user must have a Play billing agreement - otherwise 403.",
+        "Amounts are pre-tax and tax separately; `priceMicros` are integer micros.",
+        "Transactions must be reported within 24 h of the purchase; late reports are rejected."
+      ]
+    },
+    {
+      "id": "gplay-generated-apks",
+      "title": "List and download generated APKs (and system APK variants)",
+      "description": "Use when the user wants the APKs Play generated from an AAB (splits, universal, standalone) or OEM system APK variants. Chains generatedapks_list -> generatedapks_download; systemapks_variants_create -> systemapks_variants_download.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name.",
+          "required": true
+        },
+        {
+          "name": "version_code",
+          "description": "Version code of an uploaded build.",
+          "required": true
+        },
+        {
+          "name": "variant_id",
+          "description": "System APK variant id (OEM only).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. `generatedapks_list` with packageName={{package}}, versionCode={{version_code}} - lists `generatedSplitApks[]` (per ABI/screen density with `downloadId`), `generatedUniversalApks`, `generatedStandaloneApks`, `generatedAssetPackSlices[]` and `generatedRecoveryApks`.",
+        "2. Download: `generatedapks_download` with packageName={{package}}, versionCode={{version_code}}, downloadId and `_saveTo`=<name.apk>; the result carries `savedTo`, `bytes`, `sha256`.",
+        "3. OEM system images: `systemapks_variants_create` (confirm: true) with packageName={{package}}, versionCode and `_body` { certificateSha256Hash: '<sha256 of the signing cert>', apkDescription: { targetedApiLevel: 34, ... } } creates a variant; `systemapks_variants_list` / `systemapks_variants_get` describe it and `systemapks_variants_download` (variantId={{variant_id}}) writes the module ZIPs under `_saveTo`."
+      ],
+      "pitfalls": [
+        "Generated APKs are only available for apps using Play App Signing with AABs.",
+        "System APK variants (device Atlas / OEM images) require the `apkDescription` and the signing certificate hash of the OEM; the download is a ZIP of split modules, not a single APK.",
+        "Downloads land under the server's download directory (`GOOGLE_PLAY_DOWNLOAD_DIR`), not in the working directory."
+      ]
+    },
+    {
+      "id": "gplay-reports-download",
+      "title": "Download Play Console reports (stats, earnings, reviews)",
+      "description": "Use when the user wants the monthly Console reports (installs, ratings, crashes, earnings, reviews) from the Cloud Storage bucket that Play exports for the developer account. Uses the same service account with the devstorage.read_only scope; the bucket is not part of the catalog.",
+      "args": [
+        {
+          "name": "package",
+          "description": "Package name (stats/instances/<package>/...).",
+          "required": true
+        },
+        {
+          "name": "month",
+          "description": "Report month YYYY/MM (default: last month).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Find the developer account id (Play Console > Settings > Developer account, or the number in the Play Console URL); the bucket is pubsite_prod_rev_<developer account id>. Enable read access with `GOOGLE_PLAY_SCOPES` including https://www.googleapis.com/auth/devstorage.read_only (the server requests it for the same service account).",
+        "2. List the report objects with the Cloud Storage JSON API using a token from the same service account: GET https://storage.googleapis.com/storage/v1/b/<bucket>/o?prefix=stats/instances/{{package}}/{{month}}/",
+        "3. Download a report: GET https://storage.googleapis.com/storage/v1/b/<bucket>/o/<object>?alt=media (or `gsutil cp gs://<bucket>/stats/instances/{{package}}/{{month}}/*.csv .`). Earnings reports live under earnings/, reviews under reviews/, financial under financial-stats/.",
+        "4. Stats reports are CSVs named installs_<package>_YYYYMM_overview.csv, ratings_, crashes_, ANRs_, and are regenerated daily for the running month; the monthly 'overview' files are final."
+      ],
+      "pitfalls": [
+        "Reports are exported once per day (Pacific time) and the bucket is only populated for accounts with reports enabled.",
+        "The Cloud Storage bucket is outside the 206 catalogued operations: use gsutil / the Storage JSON API directly, with the same key and the devstorage.read_only scope.",
+        "The bucket name contains the numeric developer account id, not the package name."
+      ]
+    }
+  ]
+}

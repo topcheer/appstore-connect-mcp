@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Embedded into the play-mcp Mach-O as a __TEXT,__info_plist section (see
+       rust/build-macos.sh --play). Same role as asc-mcp-Info.plist: the Play
+       Console Hub container is derived from this identifier. -->
+  <key>CFBundleIdentifier</key><string>gg.ai.playconsolehub</string>
+  <key>CFBundleName</key><string>Play Console Hub MCP</string>
+  <key>CFBundleExecutable</key><string>play-mcp</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+</dict>
+</plist>

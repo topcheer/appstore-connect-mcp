@@ -7,9 +7,18 @@
 set -euo pipefail
 
 ROOT="$SRCROOT"
-PREBUILT="$ROOT/Prebuilt/asc-mcp"
+# Which helper this target embeds: asc-mcp (ASC Hub, the default) or play-mcp
+# (Play Console Hub). HELPER_IDENTIFIER is the app's bundle identifier: the
+# helper is signed with it so both share one sandbox container.
+HELPER_NAME="${HELPER_NAME:-asc-mcp}"
+HELPER_IDENTIFIER="${HELPER_IDENTIFIER:-gg.ai.aschub}"
+PREBUILT="$ROOT/Prebuilt/$HELPER_NAME"
 if [[ ! -x "$PREBUILT" || -n "${ASC_HUB_REBUILD_RUST:-}" ]]; then
-  "$ROOT/../../rust/build-macos.sh" --force
+  if [[ "$HELPER_NAME" == "play-mcp" ]]; then
+    "$ROOT/../../rust/build-macos.sh" --force --play
+  else
+    "$ROOT/../../rust/build-macos.sh" --force
+  fi
 fi
 
 APP="$TARGET_BUILD_DIR/$PRODUCT_NAME.app"
@@ -19,8 +28,8 @@ APP="$TARGET_BUILD_DIR/$PRODUCT_NAME.app"
 # re-signs everything in Contents/MacOS with the app's profile, which a bare
 # tool "does not support". Contents/Resources keeps it out of that path.
 mkdir -p "$APP/Contents/Resources"
-cp -f "$PREBUILT" "$APP/Contents/Resources/asc-mcp"
-chmod 755 "$APP/Contents/Resources/asc-mcp"
+cp -f "$PREBUILT" "$APP/Contents/Resources/$HELPER_NAME"
+chmod 755 "$APP/Contents/Resources/$HELPER_NAME"
 
 IDENT="${EXPANDED_CODE_SIGN_IDENTITY:-}"
 if [[ -z "$IDENT" ]]; then
@@ -49,13 +58,13 @@ fi
 RUNTIME=()
 [[ "${ENABLE_HARDENED_RUNTIME:-NO}" == "YES" ]] && RUNTIME=(--options runtime)
 
-echo "== codesign asc-mcp ($IDENT)"
+echo "== codesign $HELPER_NAME ($IDENT)"
 # Same code-signing identifier as the app: libsystem_secinit derives the sandbox
 # container from it, so the helper shares the app's container (credentials.json).
-codesign --force --sign "$IDENT" --identifier gg.ai.aschub \
-  --entitlements "$HELPER_ENT" --timestamp=none "$APP/Contents/Resources/asc-mcp"
-codesign -d --verbose=4 "$APP/Contents/Resources/asc-mcp" 2>&1 | grep -q 'Info.plist entries' \
-  || echo "warning: asc-mcp signature has no bound Info.plist (rebuild with rust/build-macos.sh --force)"
+codesign --force --sign "$IDENT" --identifier "$HELPER_IDENTIFIER" \
+  --entitlements "$HELPER_ENT" --timestamp=none "$APP/Contents/Resources/$HELPER_NAME"
+codesign -d --verbose=4 "$APP/Contents/Resources/$HELPER_NAME" 2>&1 | grep -q 'Info.plist entries' \
+  || echo "warning: $HELPER_NAME signature has no bound Info.plist (rebuild with rust/build-macos.sh --force)"
 
 # Debug builds of Xcode 27 carry a `*.debug.dylib` (and __preview.dylib) next to
 # the executor; the bundle can only be sealed when every Mach-O in MacOS is signed.

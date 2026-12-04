@@ -49,6 +49,7 @@
     "test": "npm run build && node --test test/",
     "verify:live": "node scripts/verify-live.mjs",
     "verify:all": "node scripts/verify-live-all.mjs",
+    "verify:live:gplay": "node scripts/verify-live-gplay.mjs",
     "upload:build": "node scripts/upload-build.mjs",
     "lint": "eslint src/ --ext .ts",
     "typecheck": "tsc --noEmit"

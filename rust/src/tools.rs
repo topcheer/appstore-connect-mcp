@@ -78,6 +78,12 @@ pub fn tool_details(tool: &ToolDef, data: &ToolsData) -> Value {
 
     obj.insert("hasBody".into(), json!(tool.has_body));
 
+    // Google Play additions (design 5.4): scopes, quota bucket, edit-session
+    // semantics, upload/download arguments, metric sets and pagination.
+    if tool.api.is_some() {
+        obj.insert("googlePlay".into(), google_play_details(tool));
+    }
+
     if let Some(bs) = tool
         .body_schema_ref
         .as_ref()
@@ -112,6 +118,73 @@ pub fn tool_details(tool: &ToolDef, data: &ToolsData) -> Value {
 
     obj.insert("example".into(), build_example(tool, data));
     Value::Object(obj)
+}
+
+/// Full OAuth scope URL for a short scope name (`androidpublisher` ->
+/// `https://www.googleapis.com/auth/androidpublisher`).
+fn scope_url(name: &str) -> String {
+    format!("https://www.googleapis.com/auth/{name}")
+}
+
+/// The `googlePlay` block of `get_tool_details` for one Google operation.
+fn google_play_details(tool: &ToolDef) -> Value {
+    let mut g = Map::new();
+    g.insert("api".into(), json!(tool.api_id()));
+    if let Some(scopes) = &tool.scopes {
+        g.insert(
+            "scopes".into(),
+            json!(scopes.iter().map(|s| scope_url(s)).collect::<Vec<_>>()),
+        );
+    }
+    if let Some(bucket) = &tool.quota_bucket {
+        g.insert("quotaBucket".into(), json!(bucket));
+    }
+    if tool.edit_scoped {
+        g.insert("editScoped".into(), json!(true));
+        g.insert(
+            "editId".into(),
+            json!("optional: the server resumes the newest edit for packageName (expiry from Google), opens one with edits_insert when none is open, drops it on 404, and closes it on edits_commit / edits_delete. Pass editId explicitly to target one edit."),
+        );
+    }
+    if let Some(reason) = &tool.dangerous {
+        g.insert("dangerous".into(), json!(true));
+        g.insert("confirmRequired".into(), json!(true));
+        g.insert("dangerousReason".into(), json!(reason));
+    }
+    if let Some(upload) = &tool.upload {
+        g.insert("upload".into(), upload.clone());
+        g.insert(
+            "uploadArgs".into(),
+            json!({
+                "_file": "path to the file; must sit under GPLAY_UPLOAD_ROOTS when that variable is set",
+                "_contentBase64": "bytes inline instead of a file (<= 20 MiB)",
+                "_contentType": "media type; defaults to upload.mediaTypes[0]",
+                "_uploadType": "resumable (default) or multipart",
+                "_resumeSession": "resumable session URI returned after an interrupted transfer",
+            }),
+        );
+    }
+    if tool.download {
+        g.insert("download".into(), json!(true));
+        g.insert(
+            "saveTo".into(),
+            json!("_saveTo names the file (relative) inside the download directory; the result is {path, bytes, sha256}"),
+        );
+    }
+    if let Some(metric_set) = &tool.metric_set {
+        g.insert("metricSet".into(), metric_set.clone());
+    }
+    if tool.query_params.iter().any(|p| p.name == "pageToken") {
+        g.insert(
+            "pagination".into(),
+            json!({
+                "pageSize": "results per page (1 to the operation maximum; Google picks the default)",
+                "pageToken": "nextPageToken of the previous page",
+                "nextPageToken": "present in the response when more pages follow; loop until it is absent",
+            }),
+        );
+    }
+    Value::Object(g)
 }
 
 /// Build a usage example for a tool to help the LLM call it correctly.

@@ -38,7 +38,7 @@ struct PairingApprovalView: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("Your App Store Connect key is sent to this iPhone, encrypted end‑to‑end.", systemImage: "lock.shield")
+                        Label("Your \(Store.current.keyLabel) is sent to this iPhone, encrypted end‑to‑end.", systemImage: "lock.shield")
                         Label("It never leaves this iPhone in plain text. You can revoke \(approval.clientName) any time.", systemImage: "key")
                     }
                     .font(.footnote).foregroundStyle(.secondary)

@@ -17,12 +17,18 @@ CARGO="${CARGO:-$(rustup which cargo)}"
 RUSTC="${RUSTC:-$(rustup which rustc)}"
 export RUSTC
 
+# --play: build the Google Play helper (play-mcp) with its own embedded
+# Info.plist, so the Play Console Hub container is derived from it.
 BIN="appstore-connect-mcp"
+OUT_NAME="asc-mcp"
+for arg in "$@"; do
+  if [[ "$arg" == "--play" ]]; then BIN="play-mcp"; OUT_NAME="play-mcp"; fi
+done
 OUT_DIR="$ROOT/apple/ASC_Hub/Prebuilt"
-OUT="$OUT_DIR/asc-mcp"
+OUT="$OUT_DIR/$OUT_NAME"
 # Embed an Info.plist into the Mach-O (__TEXT,__info_plist): a bare, sandboxed executable
 # spawned by other apps needs it so libsystem_secinit can derive its container.
-HELPER_INFO_PLIST="$ROOT/apple/ASC_Hub/Config/asc-mcp-Info.plist"
+HELPER_INFO_PLIST="$ROOT/apple/ASC_Hub/Config/$OUT_NAME-Info.plist"
 export RUSTFLAGS="-C link-arg=-Wl,-sectcreate,__TEXT,__info_plist,$HELPER_INFO_PLIST ${RUSTFLAGS:-}"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/rust/target}"
 

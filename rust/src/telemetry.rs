@@ -66,6 +66,15 @@ impl Source {
 pub struct RequestInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub operation_id: Option<String>,
+    /// R-TEL-1: store provider (`appstore-connect` | `google-play`) and, for Google,
+    /// the API id (`androidpublisher`, `reporting`, ...) the operation belongs to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub api: Option<String>,
+    /// The package / app the call targets (`packageName`, app id); never a token or body.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub http: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,6 +97,9 @@ pub struct ResponseInfo {
     pub apple_error_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apple_error_detail: Option<String>,
+    /// Google: canonical status of the error (`PERMISSION_DENIED`, `ABORTED`…).
+    #[serde(rename = "googleErrorStatus", skip_serializing_if = "Option::is_none")]
+    pub google_error_status: Option<String>,
     pub truncated: bool,
     /// Served from demo fixtures instead of Apple.
     pub demo: bool,
@@ -220,6 +232,18 @@ impl Telemetry {
             .collect();
         g.drained_seq = g.seq;
         out
+    }
+
+    /// The most recent `tools/call` event, without consuming the ring: the
+    /// Reference "Try it" path returns it to Swift, and the Activity feed must
+    /// still see it on its next `drain()`.
+    pub fn latest_tool_call(&self) -> Option<Event> {
+        let g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        g.ring
+            .iter()
+            .rev()
+            .find(|e| e.method == "tools/call")
+            .cloned()
     }
 
     /// Stats for the Today screen plus the most recent events.
@@ -554,7 +578,13 @@ mod tests {
 
         // Over the size cap: the next record compacts to the last SINK_KEEP_LINES lines.
         std::fs::write(&path, format!("{}\n", "x".repeat(5000))).unwrap();
-        t.record(EventBuilder::protocol(Source::system(), None, "ping", true, 1));
+        t.record(EventBuilder::protocol(
+            Source::system(),
+            None,
+            "ping",
+            true,
+            1,
+        ));
         let text = std::fs::read_to_string(&path).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert!(lines.len() <= SINK_KEEP_LINES);

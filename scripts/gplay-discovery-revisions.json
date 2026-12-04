@@ -1,0 +1,8 @@
+{
+  "$comment": "Pinned Discovery revisions used by scripts/generate-tools-gplay.py. Refresh monthly: update the revision, review the catalog diff in a PR (R-CAT-6).",
+  "androidpublisher": "20261203",
+  "gamesconfiguration": "20261127",
+  "gamesmanagement": "20261127",
+  "playcustomapp": "20261202",
+  "playintegrity": "20261203"
+}

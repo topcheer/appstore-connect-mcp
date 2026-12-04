@@ -179,6 +179,8 @@ struct ServerConfigInfo: Codable, Equatable {
 struct ServerState: Codable, Equatable {
     let running: Bool
     let port: Int?
+    /// `appstore-connect` (ASC Hub) or `google-play` (Play Console Hub); nil on older cores.
+    let provider: String?
     let config: ServerConfigInfo
     var clients: [TrustedClient]
     let sessions: Int
@@ -279,6 +281,14 @@ struct AppSummary: Codable, Identifiable, Equatable {
         id = try c.decode(String.self, forKey: .id)
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "(unnamed app)"
         bundleId = (try? c.decodeIfPresent(String.self, forKey: .bundleId)) ?? ""
+    }
+
+    /// Explicit memberwise init (the Decodable one above suppresses it); used
+    /// by the Play Console onboarding to wrap `appsList` entries.
+    init(id: String, name: String, bundleId: String) {
+        self.id = id
+        self.name = name
+        self.bundleId = bundleId
     }
 }
 

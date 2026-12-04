@@ -29,6 +29,8 @@ pub struct Mcp {
     pub search: OpSearch,
     /// None until credentials are configured (mobile: until a client pairs).
     pub creds: RwLock<Option<Credentials>>,
+    /// Present only on the `play-mcp` binary (Google Play provider).
+    pub google: Option<std::sync::Arc<crate::gplay::http::Runtime>>,
     pub verbose: bool,
     pub tokens: TokenCache,
     pub http: reqwest::Client,
@@ -36,23 +38,99 @@ pub struct Mcp {
     pub telemetry: Option<Arc<Telemetry>>,
     /// Demo mode: `call_api` answers from fixtures instead of Apple.
     pub demo: AtomicBool,
+    /// Which store this server serves (crate::provider::APP_STORE_CONNECT or GOOGLE_PLAY).
+    pub provider: &'static str,
 }
 impl Mcp {
     pub fn new(creds: Credentials, verbose: bool) -> Self {
-        Self::build(Some(creds), verbose, None)
+        Self::build(Some(creds), verbose, None, None)
     }
 
     /// Desktop helper: credentials up front, telemetry attached (ASC Hub Mac app).
-    pub fn new_with_telemetry(creds: Credentials, verbose: bool, telemetry: Arc<Telemetry>) -> Self {
-        Self::build(Some(creds), verbose, Some(telemetry))
+    pub fn new_with_telemetry(
+        creds: Credentials,
+        verbose: bool,
+        telemetry: Arc<Telemetry>,
+    ) -> Self {
+        Self::build(Some(creds), verbose, Some(telemetry), None)
     }
 
     /// Mobile: no credentials until pairing succeeds, telemetry attached.
     pub fn new_mobile(telemetry: Arc<Telemetry>) -> Self {
-        Self::build(None, false, Some(telemetry))
+        Self::build(None, false, Some(telemetry), None)
     }
 
-    fn build(creds: Option<Credentials>, verbose: bool, telemetry: Option<Arc<Telemetry>>) -> Self {
+    /// `play-mcp`: the Google Play catalog with its own runtime (design 7.1).
+    pub fn new_google(creds: crate::gplay::auth::GoogleCredentials, verbose: bool) -> Self {
+        Self::new_google_with_telemetry(creds, verbose, None)
+    }
+
+    /// `play-mcp` with the activity log of the Play Console Hub attached.
+    pub fn new_google_with_telemetry(
+        creds: crate::gplay::auth::GoogleCredentials,
+        verbose: bool,
+        telemetry: Option<Arc<Telemetry>>,
+    ) -> Self {
+        Self::with_google_catalog(Self::build(
+            None,
+            verbose,
+            telemetry,
+            Some(std::sync::Arc::new(crate::gplay::http::Runtime::new(creds))),
+        ))
+    }
+
+    /// Mobile server for either store: `google-play` serves the Google catalog
+    /// with an (initially unconfigured) Play runtime; anything else is App Store
+    /// Connect (design 6.1: the Hub picks the provider at `asc_server_start`).
+    pub fn new_mobile_for(provider: &str, telemetry: Arc<Telemetry>) -> Self {
+        if provider == crate::provider::GOOGLE_PLAY {
+            let runtime = std::sync::Arc::new(crate::gplay::http::Runtime::new(
+                crate::gplay::auth::GoogleCredentials::default(),
+            ));
+            return Self::with_google_catalog(Self::build(None, false, Some(telemetry), Some(runtime)));
+        }
+        Self::build(None, false, Some(telemetry), None)
+    }
+
+    fn with_google_catalog(mut mcp: Self) -> Self {
+        mcp.provider = crate::provider::GOOGLE_PLAY;
+        mcp.data = crate::data::load_tools_for(crate::provider::GOOGLE_PLAY);
+        mcp.knowledge = knowledge::load_gplay_knowledge();
+        mcp.search = OpSearch::new(&mcp.data, &mcp.knowledge);
+        mcp
+    }
+
+    /// Credentials installed for *this* provider (Apple .p8 or Google service account).
+    pub fn has_credentials(&self) -> bool {
+        if self.provider == crate::provider::GOOGLE_PLAY {
+            self.google.as_ref().is_some_and(|g| g.is_configured())
+        } else {
+            self.credentials().is_some()
+        }
+    }
+
+    /// Install (or replace) the Google service-account credentials of a `google-play` server.
+    pub fn set_google_credentials(&self, creds: crate::gplay::auth::GoogleCredentials) -> bool {
+        match &self.google {
+            Some(g) => {
+                g.set_credentials(creds);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Google credentials of the `play-mcp` runtime, if this is that server.
+    pub fn google_runtime(&self) -> Option<&std::sync::Arc<crate::gplay::http::Runtime>> {
+        self.google.as_ref()
+    }
+
+    fn build(
+        creds: Option<Credentials>,
+        verbose: bool,
+        telemetry: Option<Arc<Telemetry>>,
+        google: Option<std::sync::Arc<crate::gplay::http::Runtime>>,
+    ) -> Self {
         let data = load_tools();
         let knowledge = knowledge::load_knowledge();
         let search = OpSearch::new(&data, &knowledge);
@@ -69,7 +147,9 @@ impl Mcp {
                 .build()
                 .unwrap_or_default(),
             telemetry,
+            google,
             demo: AtomicBool::new(false),
+            provider: crate::provider::APP_STORE_CONNECT,
         }
     }
 
@@ -82,6 +162,9 @@ impl Mcp {
     pub fn clear_credentials(&self) {
         *self.creds.write().unwrap_or_else(|e| e.into_inner()) = None;
         self.tokens.clear();
+        if let Some(g) = &self.google {
+            g.set_credentials(crate::gplay::auth::GoogleCredentials::default());
+        }
     }
 
     pub fn credentials(&self) -> Option<Credentials> {
@@ -90,10 +173,13 @@ impl Mcp {
 
     pub fn set_demo(&self, on: bool) {
         self.demo.store(on, Ordering::Relaxed);
+        if let Some(g) = &self.google {
+            g.set_demo(on);
+        }
     }
 
     pub fn is_demo(&self) -> bool {
-        self.demo.load(Ordering::Relaxed)
+        self.demo.load(Ordering::Relaxed) || self.google.as_ref().is_some_and(|g| g.is_demo())
     }
 
     /// Handle one JSON-RPC message (or batch). Returns the response message,
@@ -185,7 +271,7 @@ impl Mcp {
         json!({
             "protocolVersion": requested,
             "capabilities": { "tools": {}, "prompts": {} },
-            "instructions": knowledge::instructions(&self.knowledge, self.data.stats.total as usize),
+            "instructions": knowledge::instructions_for(self.provider, &self.knowledge, self.data.stats.total as usize),
             "serverInfo": { "name": SERVER_NAME, "version": SERVER_VERSION },
         })
     }
@@ -240,7 +326,7 @@ impl Mcp {
         }
         Ok(json!({
             "description": recipe.title,
-            "messages": [{ "role": "user", "content": { "type": "text", "text": knowledge::render_recipe(recipe, &args) } }],
+            "messages": [{ "role": "user", "content": { "type": "text", "text": knowledge::render_recipe_for(self.provider, recipe, &args) } }],
         }))
     }
 
@@ -248,41 +334,74 @@ impl Mcp {
     /// workflow and the schema payload knowledge so agents get it at
     /// tools/list time (parity with the TypeScript server's descriptions).
     fn tool_definitions(&self) -> Vec<Value> {
+        let google = self.provider == crate::provider::GOOGLE_PLAY;
+        let (catalog, _responses, search_desc, details_desc, call_desc, args_desc): (
+            &str,
+            &str,
+            String,
+            String,
+            String,
+            String,
+        ) = if google {
+            (
+                "Google Play Developer API (androidpublisher v3), Play Developer Reporting, Play Games Services, Play Integrity and custom apps",
+                "plain JSON Google resources: read ids from the body (editId, versionCode, reviewId, token)",
+                "Search Google Play API operations by keywords (ranked, synonym-aware: 'aab' finds bundles, 'staged' finds tracks, 'base plan' finds subscriptions). Returns matching operation names with api, method, path, category, scopes and a `dangerous` flag, best first. Optional `provider` filter. Use this first to find the right operation before calling call_api.".into(),
+                "Get full details of a specific Google Play API operation. Returns: all path/query parameters with types and required status; the request body schema (nested refs inlined, enums expanded, descriptions); the response schema and an example body; for uploads the protocol, media types and size limit; for downloads that a file is written; for Reporting metric sets the dimensions and metrics. ALWAYS call this between search_apis and call_api.".into(),
+                "Execute any Google Play API operation. Workflow: search_apis to find the operation, get_tool_details for the exact body schema, then call_api. Edits are transactions: edits_insert -> mutations -> edits_validate -> edits_commit (the server remembers the open edit per package). Uploads take filePath/contentBase64; downloads take _saveTo; dangerous operations need confirm: true. Errors come back as isError text with an actionable hint.".into(),
+                "Arguments for the operation. Path params by name (packageName, editId, track...), query params by name (pageToken, updateMask, fields...). Body: \"_body\" with the JSON body (or the body fields directly). Uploads: \"filePath\" (absolute path under GPLAY_UPLOAD_ROOTS) or \"contentBase64\" (<= 20 MiB), optional \"_uploadType\" (media | multipart | resumable) and \"_contentType\". Downloads: \"_saveTo\" file name. \"confirm\": true for operations flagged dangerous.\"_accept\" overrides the Accept header.".into(),
+            )
+        } else {
+            (
+                "App Store Connect API",
+                "JSON:API documents: read data[0].id (or data.id) for IDs to chain into subsequent calls, and data[0].attributes for fields",
+                "Search App Store Connect API operations by keywords (ranked, synonym-aware: 'testflight' finds beta*, 'pricing' finds pricePoint*, 'submit review' finds reviewSubmissions*). Returns matching operation names, methods, paths, and categories, best first. Use this first to find the right operation before calling call_api.".into(),
+                "Get full details of a specific API operation. Returns: all path/query parameters with types and required status; for POST/PATCH the exact JSON:API request body schema (data.type, attributes, relationships with target resource types); the response shape (single vs collection, fields available on the returned resource); and a ready-to-copy example body. ALWAYS call this between search_apis and call_api: it tells you exactly what to pass and what you get back.".into(),
+                "Execute any App Store Connect API operation. Workflow: search_apis to find the operation, get_tool_details for the exact body schema and response fields, then call_api. Responses are JSON:API documents: read data[0].id (or data.id) for IDs to chain into subsequent calls, and data[0].attributes for fields.".into(),
+                "Arguments for the operation. Path params: e.g. {\"id\": \"123456\"}. Query params: e.g. {\"filter[name]\": \"MyApp\", \"limit\": 10}. For POST/PATCH: include \"_body\" with the JSON:API request body - call get_tool_details first for the exact body schema (attributes, relationships and response field names). Optional \"_accept\" overrides the HTTP Accept header for non-JSON endpoints: salesReports/financeReports need \"application/a-gzip\" (gzip report; the Rust build returns metadata only), perfPowerMetrics needs \"*/*\".".into(),
+            )
+        };
+        let method_enum = if google {
+            json!(["GET", "POST", "PATCH", "PUT", "DELETE"])
+        } else {
+            json!(["GET", "POST", "PATCH", "DELETE"])
+        };
         vec![
             json!({
                 "name": "search_apis",
-                "description": "Search App Store Connect API operations by keywords (ranked, synonym-aware: 'testflight' finds beta*, 'pricing' finds pricePoint*, 'submit review' finds reviewSubmissions*). Returns matching operation names, methods, paths, and categories, best first. Use this first to find the right operation before calling call_api.",
+                "description": search_desc,
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "query": { "type": "string", "description": "Search keywords (e.g. 'review submit', 'beta tester', 'price', 'testflight')" },
+                        "query": { "type": "string", "description": "Search keywords (e.g. 'upload bundle', 'staged rollout', 'review submit', 'beta tester')" },
                         "category": { "type": "string", "description": "Filter by category. Use list_categories to see all options." },
-                        "method": { "type": "string", "enum": ["GET", "POST", "PATCH", "DELETE"], "description": "Filter by HTTP method" }
+                        "method": { "type": "string", "enum": method_enum, "description": "Filter by HTTP method" },
+                        "provider": { "type": "string", "enum": ["appstore-connect", "google-play"], "description": "Filter by store provider" }
                     },
                     "required": ["query"]
                 }
             }),
             json!({
                 "name": "get_tool_details",
-                "description": "Get full details of a specific API operation. Returns: all path/query parameters with types and required status; for POST/PATCH the exact JSON:API request body schema (data.type, attributes, relationships with target resource types); the response shape (single vs collection, fields available on the returned resource); and a ready-to-copy example body. ALWAYS call this between search_apis and call_api: it tells you exactly what to pass and what you get back.",
+                "description": details_desc,
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "name": { "type": "string", "description": "The tool name (operationId), e.g. 'apps_getCollection'" }
+                        "name": { "type": "string", "description": "The operation name, e.g. 'edits_tracks_update'" }
                     },
                     "required": ["name"]
                 }
             }),
             json!({
                 "name": "call_api",
-                "description": "Execute any App Store Connect API operation. Workflow: search_apis to find the operation, get_tool_details for the exact body schema and response fields, then call_api. Responses are JSON:API documents: read data[0].id (or data.id) for IDs to chain into subsequent calls, and data[0].attributes for fields.",
+                "description": call_desc,
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "name": { "type": "string", "description": "The operation name (from search_apis), e.g. 'apps_getCollection'" },
+                        "name": { "type": "string", "description": "The operation name (from search_apis)" },
                         "arguments": {
                             "type": "object",
-                            "description": "Arguments for the operation. Path params: e.g. {\"id\": \"123456\"}. Query params: e.g. {\"filter[name]\": \"MyApp\", \"limit\": 10}. For POST/PATCH: include \"_body\" with the JSON:API request body - call get_tool_details first for the exact body schema (attributes, relationships and response field names). Optional \"_accept\" overrides the HTTP Accept header for non-JSON endpoints: salesReports/financeReports need \"application/a-gzip\" (gzip report; the Rust build returns metadata only), perfPowerMetrics needs \"*/*\".",
+                            "description": args_desc,
                             "additionalProperties": true
                         }
                     },
@@ -291,7 +410,7 @@ impl Mcp {
             }),
             json!({
                 "name": "list_categories",
-                "description": "List all API categories (resource groups) and total operation count.",
+                "description": format!("List all {catalog} categories (resource groups) and the total operation count."),
                 "inputSchema": { "type": "object", "properties": {} }
             }),
         ]
@@ -353,21 +472,45 @@ impl Mcp {
         let query = stringify_arg(args.get("query"));
         let category = args.get("category").and_then(Value::as_str);
         let method = args.get("method").and_then(Value::as_str);
+        let provider = args.get("provider").and_then(Value::as_str);
 
         let matches = self.search.search(&query, category, method);
+        // Optional provider filter ("appstore-connect" | "google-play") for
+        // combined catalogs; a single-provider server just narrows to itself.
+        let matches: Vec<_> = match provider {
+            Some(p) if !p.is_empty() => matches.into_iter().filter(|t| t.provider() == p).collect(),
+            _ => matches,
+        };
         let total = matches.len();
         let results: Vec<Value> = matches
             .iter()
             .take(50)
             .map(|t| {
-                json!({
+                let mut row = json!({
                     "name": t.name,
                     "summary": t.summary,
                     "method": t.method,
                     "path": t.path,
                     "category": t.category,
                     "hasBody": t.has_body,
-                })
+                });
+                if t.provider() == crate::provider::GOOGLE_PLAY {
+                    row["api"] = json!(t.api_id());
+                    row["scopes"] = json!(t.scopes);
+                    if let Some(reason) = &t.dangerous {
+                        row["dangerous"] = json!(reason);
+                    }
+                    if t.upload.is_some() {
+                        row["upload"] = json!(true);
+                    }
+                    if t.download {
+                        row["download"] = json!(true);
+                    }
+                    if let Some(bucket) = &t.quota_bucket {
+                        row["quotaBucket"] = json!(bucket);
+                    }
+                }
+                row
             })
             .collect();
         let related = self.search.related_recipes(&query);
@@ -421,14 +564,27 @@ impl Mcp {
             .cloned()
             .unwrap_or_default();
 
-        let tool = match self.data.tools.iter().find(|t| t.name == op_name) {
-            Some(t) => t,
-            None => {
+        let Some(tool) = self.data.tools.iter().find(|t| t.name == op_name) else {
+            return ToolRun::local(Err(format!(
+                "Unknown operation: {op_name}. Use search_apis to find available operations."
+            )));
+        };
+
+        // Google Play operations take the gplay transport (design 6.2).
+        if tool.provider() == crate::provider::GOOGLE_PLAY {
+            let Some(runtime) = &self.google else {
                 return ToolRun::local(Err(format!(
-                    "Unknown operation: {op_name}. Use search_apis to find available operations."
+                    "{op_name} is a Google Play operation: run the play-mcp binary (MCP provider 'google-play') to call it."
+                )));
+            };
+            // Demo mode needs no key: call_tool serves the fixture world itself (R-DEMO-1).
+            if !runtime.is_configured() && !runtime.is_demo() {
+                return ToolRun::local(Err(format!(
+                    "{op_name} needs Google Play credentials: pass provider 'google-play' and the service-account JSON to asc_set_credentials (or MCP_DEMO=1 to rehearse)."
                 )));
             }
-        };
+            return crate::gplay::http::call_tool(&self.http, runtime, tool, &op_args).await;
+        }
 
         let (path_params, query_params, body, accept) = split_params(tool, &op_args);
         // Optional per-call Accept override (report endpoints return gzip).
@@ -440,6 +596,11 @@ impl Mcp {
         }
         let request = RequestInfo {
             operation_id: Some(tool.name.clone()),
+            provider: Some(crate::provider::APP_STORE_CONNECT.to_string()),
+            api: Some(crate::provider::APPLE_API.to_string()),
+            // The first path segment is the resource id when the call targets one
+            // (apps/{id}, builds/{id} ...); never a token or body.
+            resource: path_params.get("id").cloned(),
             http: Some(tool.method.clone()),
             path: Some(rendered_path),
             query: serde_json::to_value(&query_params).unwrap_or(Value::Null),
@@ -494,6 +655,7 @@ impl Mcp {
             apple_error_detail: trace.apple_error_detail,
             truncated: false,
             demo: false,
+            google_error_status: None,
             message: result
                 .as_ref()
                 .err()
@@ -530,6 +692,30 @@ impl Mcp {
 
     /// Internal read used by suggest.rs: runs one operation with raw
     /// arguments (demo-aware, no telemetry), returning the parsed JSON.
+    /// Read-only Google Play call used by internal features (next steps, FFI):
+    /// finds the operation in the Google catalog, runs it through the gplay
+    /// transport (demo-aware) and parses the JSON body. No telemetry noise.
+    pub async fn query_gplay(&self, op: &str, args: Value) -> Result<Value, String> {
+        let tool = self
+            .data
+            .tools
+            .iter()
+            .find(|t| t.name == op && t.provider() == crate::provider::GOOGLE_PLAY)
+            .ok_or_else(|| format!("unknown Google Play operation: {op}"))?;
+        let runtime = self
+            .google_runtime()
+            .ok_or("Google Play runtime not configured")?;
+        let run = crate::gplay::http::call_tool(
+            &self.http,
+            runtime,
+            tool,
+            &args.as_object().cloned().unwrap_or_default(),
+        )
+        .await;
+        let text = run.text?;
+        serde_json::from_str(&text).map_err(|e| format!("{op}: {e}"))
+    }
+
     pub async fn query_operation(&self, op: &str, args: Value) -> Result<Value, String> {
         let args = args.as_object().cloned().unwrap_or_default();
         let tool = self
@@ -699,14 +885,14 @@ fn split_params<'a>(
 }
 
 /// Outcome of one MCP tool invocation plus its telemetry trace.
-struct ToolRun {
-    text: Result<String, String>,
-    request: RequestInfo,
-    response: ResponseInfo,
+pub(crate) struct ToolRun {
+    pub(crate) text: Result<String, String>,
+    pub(crate) request: RequestInfo,
+    pub(crate) response: ResponseInfo,
 }
 
 impl ToolRun {
-    fn local(text: Result<String, String>) -> Self {
+    pub(crate) fn local(text: Result<String, String>) -> Self {
         Self {
             text,
             request: RequestInfo::default(),
@@ -727,7 +913,7 @@ fn render_json(v: Value) -> String {
     }
 }
 
-fn truncate_chars(s: &str, n: usize) -> String {
+pub(crate) fn truncate_chars(s: &str, n: usize) -> String {
     let mut chars = s.chars();
     let out: String = chars.by_ref().take(n).collect();
     if chars.next().is_some() {
@@ -737,7 +923,7 @@ fn truncate_chars(s: &str, n: usize) -> String {
     }
 }
 
-fn stringify_arg(v: Option<&Value>) -> String {
+pub(crate) fn stringify_arg(v: Option<&Value>) -> String {
     match v {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(s)) => s.clone(),
@@ -1036,5 +1222,247 @@ mod tests {
         let parsed: Value = serde_json::from_str(text).unwrap();
         assert_eq!(parsed["totalTools"], m.data.stats.total);
         assert_eq!(parsed["apiVersion"], m.data.api_version);
+    }
+
+    fn google_mcp() -> Mcp {
+        Mcp::new_google(
+            crate::gplay::auth::GoogleCredentials {
+                access_token: Some("demo".into()),
+                ..Default::default()
+            },
+            false,
+        )
+    }
+
+    async fn tool_text(m: &Mcp, name: &str, arguments: Value) -> (String, bool) {
+        let resp = m
+            .handle_message(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": arguments } }))
+            .await
+            .unwrap();
+        let is_error = resp
+            .pointer("/result/isError")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let text = resp
+            .pointer("/result/content/0/text")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        (text, is_error)
+    }
+
+    /// R-FLOW-1/2: the Google server ships its own recipes as prompts and
+    /// instructions, and ranks Google vocabulary.
+    #[tokio::test]
+    async fn google_server_serves_play_recipes_and_search() {
+        let m = google_mcp();
+        let init = m
+            .handle_message(
+                &json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+            )
+            .await
+            .unwrap();
+        let instructions = init
+            .pointer("/result/instructions")
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(
+            instructions.starts_with("Google Play Developer API"),
+            "{instructions}"
+        );
+        assert!(instructions.contains("gplay-release-to-track"));
+        assert!(instructions.contains("edits_validate + edits_commit"));
+        assert!(
+            !instructions.contains("submit-for-review"),
+            "Apple recipes stay on the Apple server"
+        );
+
+        let list = m
+            .handle_message(
+                &json!({ "jsonrpc": "2.0", "id": 2, "method": "prompts/list", "params": {} }),
+            )
+            .await
+            .unwrap();
+        let names: Vec<&str> = list
+            .pointer("/result/prompts")
+            .and_then(Value::as_array)
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap())
+            .collect();
+        assert!(names.contains(&"gplay-release-to-track"));
+        assert!(names.contains(&"gplay-staged-rollout"));
+        assert!(names.iter().all(|n| n.starts_with("gplay-")), "{names:?}");
+
+        let rendered = m
+            .handle_message(&json!({ "jsonrpc": "2.0", "id": 3, "method": "prompts/get", "params": { "name": "gplay-release-to-track", "arguments": { "package": "com.example.app", "file": "/tmp/app.aab" } } }))
+            .await
+            .unwrap();
+        let text = rendered
+            .pointer("/result/messages/0/content/text")
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(text.contains("com.example.app"));
+        assert!(text.contains("edits_bundles_upload"));
+        assert!(
+            text.contains("`confirm: true`"),
+            "Google preamble names the confirm flag"
+        );
+
+        let tools = m
+            .handle_message(
+                &json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/list", "params": {} }),
+            )
+            .await
+            .unwrap();
+        let defs = tools
+            .pointer("/result/tools")
+            .and_then(Value::as_array)
+            .unwrap();
+        assert_eq!(defs.len(), 4);
+        let call_def = &defs.iter().find(|d| d["name"] == "call_api").unwrap();
+        assert!(
+            call_def["description"]
+                .as_str()
+                .unwrap()
+                .contains("Google Play")
+        );
+
+        // Google vocabulary is ranked, with dangerous/upload markers in the rows.
+        let (search, _) = tool_text(&m, "search_apis", json!({ "query": "upload bundle" })).await;
+        let parsed: Value = serde_json::from_str(&search).unwrap();
+        assert!(
+            parsed["results"][0]["name"]
+                .as_str()
+                .unwrap()
+                .contains("bundles"),
+            "{search}"
+        );
+        let (rollout, _) = tool_text(&m, "search_apis", json!({ "query": "staged rollout" })).await;
+        let parsed: Value = serde_json::from_str(&rollout).unwrap();
+        assert!(rollout.contains("edits_tracks_update"), "{rollout}");
+        let (refund, _) = tool_text(&m, "search_apis", json!({ "query": "refund order" })).await;
+        assert!(refund.contains("\"dangerous\""), "{refund}");
+        let related = parsed["relatedRecipes"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            related.is_empty()
+                || related
+                    .iter()
+                    .all(|r| r.as_str().unwrap().starts_with("gplay-"))
+        );
+        let (hint, _) = tool_text(&m, "search_apis", json!({ "query": "base plan" })).await;
+        assert!(hint.contains("gplay-subscriptions"), "{hint}");
+    }
+
+    /// R-DEMO-1: the Google server in demo mode rehearses a whole edit
+    /// transaction without touching the network.
+    #[tokio::test]
+    async fn google_demo_mode_rehearses_an_edit() {
+        let m = google_mcp();
+        m.set_demo(true);
+        // Release recipe, step by step.
+        let (insert, err) = tool_text(
+            &m,
+            "call_api",
+            json!({ "name": "edits_insert", "arguments": { "packageName": "dev.fixture.app" } }),
+        )
+        .await;
+        assert!(!err, "{insert}");
+        assert!(insert.contains("demo-edit-"), "{insert}");
+        let (upload, err) = tool_text(&m, "call_api", json!({ "name": "edits_bundles_upload", "arguments": { "packageName": "dev.fixture.app", "filePath": "/tmp/app.aab" } })).await;
+        assert!(!err, "{upload}");
+        assert!(upload.contains("1042"));
+        let (update, err) = tool_text(
+            &m,
+            "call_api",
+            json!({ "name": "edits_tracks_update", "arguments": { "packageName": "dev.fixture.app", "track": "production", "_body": { "track": "production", "releases": [ { "name": "1042", "versionCodes": [ "1042" ], "status": "completed" } ] } } }),
+        )
+        .await;
+        assert!(!err, "{update}");
+        assert!(update.contains("1042"), "{update}");
+        // Not committed yet: a read outside the edit still shows the staged rollout.
+        let (tracks, _) = tool_text(&m, "call_api", json!({ "name": "applications_tracks_releases_list", "arguments": { "parent": "applications/dev.fixture.app/tracks/production" } })).await;
+        assert!(tracks.contains("Not available in demo mode"), "{tracks}");
+        let (validate, err) = tool_text(
+            &m,
+            "call_api",
+            json!({ "name": "edits_validate", "arguments": { "packageName": "dev.fixture.app" } }),
+        )
+        .await;
+        assert!(!err, "{validate}");
+        let (commit, err) = tool_text(
+            &m,
+            "call_api",
+            json!({ "name": "edits_commit", "arguments": { "packageName": "dev.fixture.app" } }),
+        )
+        .await;
+        assert!(!err, "{commit}");
+        assert!(commit.contains("committed"));
+        let (after, _) = tool_text(&m, "call_api", json!({ "name": "edits_tracks_get", "arguments": { "packageName": "dev.fixture.app", "track": "production" } })).await;
+        assert!(after.contains("1042"), "{after}");
+
+        // Reviews and vitals come from the fixtures too.
+        let (reviews, err) = tool_text(
+            &m,
+            "call_api",
+            json!({ "name": "reviews_list", "arguments": { "packageName": "dev.fixture.app" } }),
+        )
+        .await;
+        assert!(!err, "{reviews}");
+        assert!(
+            reviews.contains("Widgets stopped updating") && reviews.contains("developerComment"),
+            "{reviews}"
+        );
+        let (reply, err) = tool_text(&m, "call_api", json!({ "name": "reviews_reply", "arguments": { "packageName": "dev.fixture.app", "reviewId": "gp:AOqpTOE-demo-3", "_body": { "replyText": "Thanks - fix is in 1042." } } })).await;
+        assert!(!err, "{reply}");
+        let (issues, _) = tool_text(&m, "call_api", json!({ "name": "playdeveloperreporting_vitals_errors_issues_search", "arguments": { "parent": "apps/dev.fixture.app" } })).await;
+        assert!(issues.contains("WidgetUpdater"), "{issues}");
+        // Dangerous ops still demand confirm even in demo; unknown packages 404.
+        let (refused, err) = tool_text(&m, "call_api", json!({ "name": "orders_refund", "arguments": { "packageName": "dev.fixture.app", "orderId": "GPA.0000-0000-0000-00001" } })).await;
+        assert!(err && refused.contains("confirm: true"), "{refused}");
+        let (unknown, err) = tool_text(&m, "call_api", json!({ "name": "edits_tracks_list", "arguments": { "packageName": "com.unknown.app" } })).await;
+        assert!(err && unknown.contains("Package not found"), "{unknown}");
+    }
+
+    /// R-TEL-1 / R-SEC-1: events carry provider, api and package, never tokens or bodies.
+    #[tokio::test]
+    async fn google_telemetry_carries_provider_api_and_package_only() {
+        let t = std::sync::Arc::new(Telemetry::default());
+        let m = Mcp::new_google_with_telemetry(
+            crate::gplay::auth::GoogleCredentials {
+                access_token: Some("demo-secret-token".into()),
+                ..Default::default()
+            },
+            false,
+            Some(t.clone()),
+        );
+        m.set_demo(true);
+        let (out, _) = tool_text(&m, "call_api", json!({ "name": "reviews_reply", "arguments": { "packageName": "dev.fixture.app", "reviewId": "gp:AOqpTOE-demo-3", "_body": { "replyText": "private body text" } } })).await;
+        assert!(!out.is_empty());
+        let events = t.drain();
+        let call = events
+            .iter()
+            .find(|e| serde_json::to_value(e).unwrap()["tool"] == "call_api")
+            .expect("call_api event");
+        let v = serde_json::to_value(call).unwrap();
+        let req = &v["request"];
+        assert_eq!(req["provider"], "google-play");
+        assert_eq!(req["api"], "androidpublisher");
+        assert_eq!(req["resource"], "dev.fixture.app");
+        assert_eq!(req["operationId"], "reviews_reply");
+        assert!(req.get("body").is_none(), "bodies are never recorded");
+        let line = serde_json::to_string(&v).unwrap();
+        assert!(
+            !line.contains("demo-secret-token"),
+            "tokens never reach the activity log: {line}"
+        );
+        assert!(
+            req.get("body").is_none() && !req["query"].to_string().contains("replyText"),
+            "request bodies are never recorded"
+        );
+        assert_eq!(v["response"]["demo"], true);
     }
 }

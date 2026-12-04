@@ -1,0 +1,623 @@
+//! appstore-connect-mcp (Rust port)
+//!
+//! Usage:
+//!   # Local (stdio) - for Claude Desktop, Cursor, etc.
+//!   appstore-connect-mcp
+//!   appstore-connect-mcp --transport stdio
+//!
+//!   # Remote (HTTP) - for server deployment
+//!   appstore-connect-mcp --transport http --port 3000 --host 0.0.0.0
+//!
+//! Environment variables (same names as the TypeScript server):
+//!   APP_STORE_CONNECT_ISSUER_ID    App Store Connect issuer ID
+//!   APP_STORE_CONNECT_KEY_ID       API key ID
+//!   APP_STORE_CONNECT_PRIVATE_KEY  PEM private key content (alternative: path)
+//!   APP_STORE_CONNECT_P8_FILE      Path to your .p8 private key file
+//!   APP_STORE_CONNECT_CREDENTIALS_FILE
+//!                                   JSON file {"issuerId","keyId","p8"} (written by the
+//!                                   ASC Hub app); falls back to the hub's own file under
+//!                                   ~/Library/Containers/gg.ai.aschub/Data/Library/Application Support/ASC Hub/
+//!   MCP_TRANSPORT                  'stdio' (default) or 'http'
+//!   MCP_PORT                       HTTP port (default: 3000)
+//!   MCP_HOST                       HTTP host (default: 0.0.0.0)
+//!   MCP_VERBOSE                    Set to '1' for verbose logging
+//!   ASCHUB_CLIENT                   Id of the MCP client ASC Hub registered us in
+//!                                   (claude-code, codex, cursor…) — labels every
+//!                                   event in the hub's activity log
+//!   ASCHUB_ACTIVITY_FILE            Override for the activity log path
+//!
+//!   The hub also keeps an activity log (one JSON event per line) next to the
+//!   credentials file in the app container, so the Mac app can show which
+//!   client called which operation.
+//!
+//!   appstore-connect-mcp --check   Verify the credentials against Apple, print JSON, exit.
+
+use crate::{auth, http, mcp, mobile, provider::Provider, telemetry, types};
+
+use clap::{CommandFactory, FromArgMatches, Parser};
+use std::path::PathBuf;
+use types::{Credentials, ServerConfig, Transport};
+
+#[derive(Parser, Debug)]
+struct Args {
+    /// Transport: stdio (default) or http
+    #[arg(long)]
+    transport: Option<String>,
+
+    /// HTTP port (default 3000)
+    #[arg(long)]
+    port: Option<u16>,
+
+    /// HTTP host (default 0.0.0.0)
+    #[arg(long)]
+    host: Option<String>,
+
+    /// App Store Connect issuer ID
+    #[arg(long)]
+    issuer_id: Option<String>,
+
+    /// App Store Connect API key ID
+    #[arg(long)]
+    key_id: Option<String>,
+
+    /// Path to the .p8 private key file
+    #[arg(long)]
+    p8_file: Option<String>,
+
+    /// Path to the Google Play service-account JSON key (play-mcp)
+    #[arg(long)]
+    service_account_file: Option<String>,
+
+    /// Verbose logging to stderr
+    #[arg(long)]
+    verbose: bool,
+
+    /// Verify the credentials against the store, print a JSON summary and exit
+    #[arg(long)]
+    check: bool,
+}
+
+/// Parse the command line with the binary name and description of the
+/// provider being run (`appstore-connect-mcp` or `play-mcp`). The other
+/// provider's credential flags are hidden so `--help` stays honest.
+fn parse_args(provider: Provider) -> Args {
+    let mut command = Args::command()
+        .name(provider.bin_name())
+        .about(provider.about());
+    if provider == Provider::GooglePlay {
+        command = command
+            .mut_arg("issuer_id", |a| a.hide(true))
+            .mut_arg("key_id", |a| a.hide(true))
+            .mut_arg("p8_file", |a| a.hide(true));
+    } else {
+        command = command.mut_arg("service_account_file", |a| a.hide(true));
+    }
+    let matches = command.get_matches();
+    Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit())
+}
+
+/// Bundle identifier of the ASC Hub app whose container holds the credentials file.
+const HUB_BUNDLE_ID: &str = "gg.ai.aschub";
+/// Bundle identifier of the Play Console Hub app (design 10.x) that keeps the
+/// Google service-account key.
+const PLAY_HUB_BUNDLE_ID: &str = "gg.ai.playconsolehub";
+
+/// The service-account file the Play Console Hub app writes (both run modes).
+fn default_service_account_files() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME") else {
+        return Vec::new();
+    };
+    let home = PathBuf::from(home);
+    vec![
+        home.join("Library/Application Support/Play Console Hub/service-account.json"),
+        home.join("Library/Containers")
+            .join(PLAY_HUB_BUNDLE_ID)
+            .join("Data/Library/Application Support/Play Console Hub/service-account.json"),
+    ]
+}
+
+/// The credentials file the ASC Hub app writes (its sandboxed container).
+/// In a sandboxed process `$HOME` *is* the container's Data directory; when the
+/// binary is run from a terminal, `$HOME` is the real home. Try both.
+fn default_credentials_files() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME") else {
+        return Vec::new();
+    };
+    let home = PathBuf::from(home);
+    vec![
+        home.join("Library/Application Support/ASC Hub/credentials.json"),
+        home.join("Library/Containers")
+            .join(HUB_BUNDLE_ID)
+            .join("Data/Library/Application Support/ASC Hub/credentials.json"),
+    ]
+}
+
+/// Read `{issuerId,keyId,p8}` from a JSON file written by the ASC Hub app.
+#[derive(serde::Deserialize)]
+struct CredentialsFile {
+    #[serde(rename = "issuerId", alias = "issuer_id")]
+    issuer_id: String,
+    #[serde(rename = "keyId", alias = "key_id")]
+    key_id: String,
+    /// PEM or raw .p8 content.
+    #[serde(default)]
+    p8: String,
+    #[serde(default)]
+    private_key: String,
+}
+
+/// Directory of the hub app's container (credentials, activity log): the
+/// first candidate directory that holds the credentials file, else the first
+/// that exists. Both run modes are covered: sandboxed (`$HOME` = container) and
+/// a plain terminal (`$HOME` = real home).
+fn hub_support_dir() -> Option<PathBuf> {
+    pick_hub_dir(&default_credentials_files())
+}
+
+/// Same, for the provider being served.
+fn hub_support_dir_for(provider: Provider) -> Option<PathBuf> {
+    match provider {
+        Provider::AppStoreConnect => hub_support_dir(),
+        Provider::GooglePlay => pick_hub_dir(&default_service_account_files()),
+    }
+}
+
+fn pick_hub_dir(candidates: &[PathBuf]) -> Option<PathBuf> {
+    let mut first_existing = None;
+    for file in candidates {
+        let Some(dir) = file.parent() else { continue };
+        if file.is_file() {
+            return Some(dir.to_path_buf());
+        }
+        if first_existing.is_none() && dir.is_dir() {
+            first_existing = Some(dir.to_path_buf());
+        }
+    }
+    first_existing
+}
+
+/// Where the activity log goes: explicit override, else `activity.jsonl` in the
+/// hub container. None when the container does not exist (plain npm-style use).
+fn activity_file_for(provider: Provider) -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("ASCHUB_ACTIVITY_FILE") {
+        return Some(PathBuf::from(p));
+    }
+    hub_support_dir_for(provider).map(|d| d.join("activity.jsonl"))
+}
+
+/// Who is talking to us over stdio: the client ASC Hub registered us in, or
+/// `unknown` when the entry was written by hand.
+fn stdio_source() -> telemetry::Source {
+    client_source(std::env::var("ASCHUB_CLIENT").ok())
+}
+
+fn client_source(marker: Option<String>) -> telemetry::Source {
+    telemetry::Source {
+        kind: "client".into(),
+        client: Some(
+            marker
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "unknown".into()),
+        ),
+        ..Default::default()
+    }
+}
+
+fn read_credentials_file(path: &std::path::Path) -> Result<CredentialsFile, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read credentials file {}: {e}", path.display()))?;
+    serde_json::from_str::<CredentialsFile>(&text)
+        .map_err(|e| format!("invalid credentials file {}: {e}", path.display()))
+}
+
+pub fn load_config(provider: Provider) -> Result<(ServerConfig, bool), String> {
+    let args = parse_args(provider);
+    let check = args.check;
+    if provider == Provider::GooglePlay {
+        return load_google_config(args, check);
+    }
+
+    let transport = parse_transport(args.transport)?;
+
+    let issuer_id = args
+        .issuer_id
+        .or_else(|| std::env::var("APP_STORE_CONNECT_ISSUER_ID").ok())
+        .unwrap_or_default();
+
+    let key_id = args
+        .key_id
+        .or_else(|| std::env::var("APP_STORE_CONNECT_KEY_ID").ok())
+        .unwrap_or_default();
+
+    // Private key: env var content, then .p8 file path, then legacy env names
+    let mut private_key = std::env::var("APP_STORE_CONNECT_PRIVATE_KEY").unwrap_or_default();
+    let p8_file = args
+        .p8_file
+        .or_else(|| std::env::var("APP_STORE_CONNECT_P8_FILE").ok())
+        .unwrap_or_default();
+    if private_key.is_empty() && !p8_file.is_empty() {
+        private_key = std::fs::read_to_string(&p8_file)
+            .map_err(|e| format!("failed to read p8 file {p8_file}: {e}"))?;
+    }
+    if private_key.is_empty() {
+        private_key = std::env::var("ASC_PRIVATE_KEY")
+            .or_else(|_| std::env::var("APPSTORE_CONNECT_PRIVATE_KEY"))
+            .unwrap_or_default();
+    }
+
+    // Last: the file the ASC Hub app maintains (explicit override, then the hub default).
+    // Only consulted when the env/flags above did not provide a complete set.
+    let mut issuer_id = issuer_id;
+    let mut key_id = key_id;
+    if issuer_id.is_empty() || key_id.is_empty() || private_key.is_empty() {
+        let mut candidates: Vec<PathBuf> = std::env::var_os("APP_STORE_CONNECT_CREDENTIALS_FILE")
+            .map(|p| vec![PathBuf::from(p)])
+            .unwrap_or_default();
+        candidates.extend(default_credentials_files());
+        if let Some(path) = candidates.into_iter().find(|p| p.is_file()) {
+            let f = read_credentials_file(&path)?;
+            if issuer_id.is_empty() {
+                issuer_id = f.issuer_id;
+            }
+            if key_id.is_empty() {
+                key_id = f.key_id;
+            }
+            if private_key.is_empty() {
+                private_key = if f.p8.is_empty() { f.private_key } else { f.p8 };
+            }
+        }
+    }
+
+    let credentials = Credentials {
+        issuer_id,
+        key_id,
+        private_key: if private_key.is_empty() {
+            String::new()
+        } else {
+            auth::parse_private_key(&private_key)
+        },
+    };
+
+    let verbose = args.verbose || std::env::var("MCP_VERBOSE").as_deref() == Ok("1");
+
+    let (port, host) = parse_port_host(args.port, args.host)?;
+
+    Ok((
+        ServerConfig {
+            credentials,
+            google: None,
+            transport,
+            port,
+            host,
+            verbose,
+        },
+        check,
+    ))
+}
+
+fn parse_transport(flag: Option<String>) -> Result<Transport, String> {
+    match flag
+        .or_else(|| std::env::var("MCP_TRANSPORT").ok())
+        .unwrap_or_else(|| "stdio".to_string())
+        .to_lowercase()
+        .as_str()
+    {
+        "stdio" => Ok(Transport::Stdio),
+        "http" => Ok(Transport::Http),
+        other => Err(format!(
+            "invalid transport '{other}': expected 'stdio' or 'http'"
+        )),
+    }
+}
+
+fn parse_port_host(
+    flag_port: Option<u16>,
+    flag_host: Option<String>,
+) -> Result<(u16, String), String> {
+    let port = flag_port
+        .or_else(|| {
+            std::env::var("MCP_PORT")
+                .ok()
+                .and_then(|v| v.parse::<u16>().ok())
+        })
+        .unwrap_or(3000);
+    let host = flag_host
+        .or_else(|| std::env::var("MCP_HOST").ok())
+        .unwrap_or_else(|| "0.0.0.0".to_string());
+    Ok((port, host))
+}
+
+/// `play-mcp`: Google credentials from `--service-account-file`, the
+/// `GOOGLE_PLAY_*` environment (R-AUTH-2) or the Play Console Hub file.
+fn load_google_config(args: Args, check: bool) -> Result<(ServerConfig, bool), String> {
+    use crate::gplay::auth::{GoogleCredentials, ServiceAccount};
+    let transport = parse_transport(args.transport)?;
+    let verbose = args.verbose || std::env::var("MCP_VERBOSE").as_deref() == Ok("1");
+    let (port, host) = parse_port_host(args.port, args.host)?;
+    // R-DEMO-1: `MCP_DEMO=1` starts without credentials and never calls Google.
+    let demo = std::env::var("MCP_DEMO").as_deref() == Ok("1");
+
+    let google = match args.service_account_file {
+        Some(path) => {
+            let path = crate::gplay::auth::shellexpand(&path);
+            let sa = ServiceAccount::load_file(std::path::Path::new(&path))
+                .map_err(|e| format!("cannot read service-account file {path}: {e}"))?;
+            let mut creds = GoogleCredentials::from_env().unwrap_or_default();
+            creds.access_token = None;
+            creds.service_account = Some(sa);
+            creds
+        }
+        None => GoogleCredentials::from_env().or_else(|env_error| {
+            let hub_file = std::env::var_os("PLAYHUB_SERVICE_ACCOUNT_FILE")
+                .map(PathBuf::from)
+                .into_iter()
+                .chain(default_service_account_files())
+                .find(|p| p.is_file());
+            match hub_file {
+                Some(path) => ServiceAccount::load_file(&path)
+                    .map(|sa| GoogleCredentials {
+                        service_account: Some(sa),
+                        ..Default::default()
+                    })
+                    .map_err(|e| format!("invalid service-account file {}: {e}", path.display())),
+                None if demo => Ok(GoogleCredentials::default()),
+                None => Err(env_error),
+            }
+        })?,
+    };
+    let google = if demo {
+        crate::gplay::auth::GoogleCredentials {
+            access_token: Some("demo".into()),
+            ..google
+        }
+    } else {
+        google
+    };
+    google.validate()?;
+
+    Ok((
+        ServerConfig {
+            credentials: Credentials::default(),
+            google: Some(google),
+            transport,
+            port,
+            host,
+            verbose,
+        },
+        check,
+    ))
+}
+
+pub fn die(msg: &str) -> ! {
+    eprintln!("Error: {msg}");
+    eprintln!("\nSee https://github.com/topcheer/appstore-connect-mcp#setup for help.");
+    std::process::exit(1);
+}
+
+/// Entry point shared by the `appstore-connect-mcp` and `play-mcp` binaries.
+/// `--status <package>` (or `--status=<package>`): print the production-track
+/// status of one package as JSON and exit instead of serving.
+fn status_package() -> Option<String> {
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        if a == "--status" {
+            return args.next().filter(|s| !s.is_empty());
+        }
+        if let Some(v) = a.strip_prefix("--status=") {
+            return (!v.is_empty()).then(|| v.to_string());
+        }
+    }
+    None
+}
+
+/// Runs the whole server (or `--check` / `--status`) for one provider.
+pub async fn run(provider: Provider) {
+    let (config, check) = match load_config(provider) {
+        Ok(c) => c,
+        Err(e) => die(&e),
+    };
+    let google = config.google.clone();
+    let demo = std::env::var("MCP_DEMO").as_deref() == Ok("1");
+
+    // `--check`: what the hub app calls after the user enters a key.
+    if check {
+        let (report, ok) = match &google {
+            Some(g) => {
+                let result = crate::gplay::auth::verify_credentials(g).await;
+                let ok = result.ok;
+                let report = serde_json::to_value(&result).unwrap_or_default();
+                (report, ok)
+            }
+            None => match auth::validate_credentials(&config.credentials)
+                .and_then(|_| block_on(mobile::verify_credentials(&config.credentials)))
+            {
+                Ok(apps) => (serde_json::json!({ "ok": true, "apps": apps }), true),
+                Err(e) => (serde_json::json!({ "ok": false, "error": e }), false),
+            },
+        };
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).unwrap_or_default()
+        );
+        if !ok {
+            std::process::exit(1);
+        }
+    }
+
+    // Validate, then prove the key works by minting a token (skipped in demo mode).
+    match &google {
+        Some(g) => {
+            if let Err(e) = g.validate() {
+                die(&e);
+            }
+            if !demo
+                && let Err(e) = crate::gplay::auth::GoogleTokenCache::new()
+                    .get_token(g, false)
+                    .await
+            {
+                die(&format!("{e}"));
+            }
+        }
+        None => {
+            if let Err(e) = auth::validate_credentials(&config.credentials) {
+                die(&e);
+            }
+            let cache = auth::TokenCache::default();
+            if let Err(e) = cache.get_token(&config.credentials, false) {
+                die(&format!("{e}"));
+            }
+        }
+    }
+
+    if config.verbose {
+        let mode = match config.transport {
+            Transport::Stdio => "stdio",
+            Transport::Http => "http",
+        };
+        eprintln!("[{}] Starting in {mode} mode", provider.bin_name());
+    }
+
+    let telemetry_sink = match config.transport {
+        Transport::Stdio => activity_file_for(provider),
+        Transport::Http => None,
+    };
+    let verbose = config.verbose;
+    let mcp: std::sync::Arc<mcp::Mcp> = match (telemetry_sink, &google) {
+        (Some(path), Some(g)) => {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            std::sync::Arc::new(mcp::Mcp::new_google_with_telemetry(
+                g.clone(),
+                verbose,
+                Some(std::sync::Arc::new(telemetry::Telemetry::with_sink(Some(
+                    path,
+                )))),
+            ))
+        }
+        (None, Some(g)) => std::sync::Arc::new(mcp::Mcp::new_google(g.clone(), verbose)),
+        (Some(path), None) => {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            std::sync::Arc::new(mcp::Mcp::new_with_telemetry(
+                config.credentials.clone(),
+                verbose,
+                std::sync::Arc::new(telemetry::Telemetry::with_sink(Some(path))),
+            ))
+        }
+        (None, None) => std::sync::Arc::new(mcp::Mcp::new(config.credentials.clone(), verbose)),
+    };
+    // `--status <package>`: what the Play Console Hub popover refreshes.
+    if let Some(package) = status_package() {
+        let tracks = mcp.query_gplay("edits_tracks", serde_json::json!({ "packageName": package })).await;
+        let report = crate::gplay::production_status(&package, &tracks);
+        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+        if report["ok"] != serde_json::Value::Bool(true) {
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    if demo {
+        mcp.set_demo(true);
+        eprintln!(
+            "[{}] Demo mode (MCP_DEMO=1): answers come from fixtures, nothing is sent to the store.",
+            provider.bin_name()
+        );
+    }
+
+    match config.transport {
+        Transport::Http => {
+            if let Err(e) = http::run_http(mcp, &config.host, config.port).await {
+                eprintln!("Fatal error: {e}");
+                std::process::exit(1);
+            }
+        }
+        Transport::Stdio => mcp::run_stdio_as(mcp, stdio_source()).await,
+    }
+}
+
+fn block_on<F: std::future::Future>(f: F) -> F::Output {
+    // Inside #[tokio::main] we cannot block on the runtime; spawn a minimal
+    // single-threaded runtime for the one-shot check instead.
+    tokio::task::block_in_place(|| {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime")
+            .block_on(f)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_hub_credentials_file() {
+        let dir = std::env::temp_dir().join(format!("asc-creds-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("credentials.json");
+        std::fs::write(
+            &path,
+            r#"{"issuerId":"ISS","keyId":"KEY","p8":"-----BEGIN PRIVATE KEY-----\nAA\n-----END PRIVATE KEY-----\n"}"#,
+        )
+        .unwrap();
+        let f = read_credentials_file(&path).unwrap();
+        assert_eq!(f.issuer_id, "ISS");
+        assert_eq!(f.key_id, "KEY");
+        assert!(f.p8.starts_with("-----BEGIN"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn default_credentials_files_cover_sandbox_and_terminal() {
+        let paths = default_credentials_files();
+        assert_eq!(paths.len(), 2, "HOME is set in tests");
+        let first = paths[0].to_string_lossy().replace('\\', "/");
+        let second = paths[1].to_string_lossy().replace('\\', "/");
+        assert!(
+            first.ends_with("Library/Application Support/ASC Hub/credentials.json"),
+            "{first}"
+        );
+        assert!(second.ends_with("Library/Containers/gg.ai.aschub/Data/Library/Application Support/ASC Hub/credentials.json"), "{second}");
+    }
+
+    #[test]
+    fn hub_dir_prefers_the_candidate_holding_credentials() {
+        let root = std::env::temp_dir().join(format!("asc-hub-{}", std::process::id()));
+        let a = root.join("a/ASC Hub");
+        std::fs::create_dir_all(&a).unwrap(); // exists, no credentials
+        let c = root.join("c/ASC Hub");
+        std::fs::create_dir_all(&c).unwrap();
+        std::fs::write(c.join("credentials.json"), "{}").unwrap();
+        let candidates = vec![
+            root.join("missing/ASC Hub/credentials.json"),
+            a.join("credentials.json"),
+            c.join("credentials.json"),
+        ];
+        assert_eq!(pick_hub_dir(&candidates), Some(c));
+        assert_eq!(
+            pick_hub_dir(&candidates[..2]),
+            Some(a),
+            "falls back to the first existing directory"
+        );
+        assert_eq!(pick_hub_dir(&[]), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn client_source_uses_the_marker_or_unknown() {
+        assert_eq!(
+            client_source(Some("claude-code".into())).client.as_deref(),
+            Some("claude-code")
+        );
+        assert_eq!(
+            client_source(Some("  ".into())).client.as_deref(),
+            Some("unknown")
+        );
+        assert_eq!(client_source(None).client.as_deref(), Some("unknown"));
+    }
+}

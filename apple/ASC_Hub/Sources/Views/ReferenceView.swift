@@ -7,6 +7,12 @@ struct ReferenceView: View {
     @State private var recipes: [RecipeSummary] = []
     @State private var searching = false
     @State private var task: Task<Void, Never>?
+    @State private var stats: Rust.JSON = [:]
+
+    /// Live catalog sizes from the core: the copy never hard-codes a count that
+    /// the monthly Google Play catalog refresh would make stale.
+    private var operationCount: Int { stats["operations"] as? Int ?? 0 }
+    private var recipeCount: Int { stats["recipes"] as? Int ?? 0 }
 
     var body: some View {
         NavigationStack {
@@ -58,7 +64,7 @@ struct ReferenceView: View {
                         }
                     }
                     Section {
-                        Text("1,216 App Store Connect operations · 21 live-tested recipes. Search by task (“upload build”, “create iap”) or by operation id.")
+                        Text("\(operationCount.formatted()) \(model.store.apiName) operations · \(recipeCount) live-tested recipes. Search by task (\(model.store == .googlePlay ? "“upload build”, “staged rollout”" : "“upload build”, “create iap”")) or by operation id.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -66,7 +72,10 @@ struct ReferenceView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Reference")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search 1,216 APIs by task or id")
+            .task {
+                stats = await Task.detached(priority: .userInitiated) { Rust.catalogStats() }.value
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: operationCount > 0 ? "Search \(operationCount.formatted()) operations by task or id" : "Search operations by task or id")
             // Single-parameter form: the two-parameter closure is iOS 17+.
             .onChange(of: query) { q in
                 task?.cancel()

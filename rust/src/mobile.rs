@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 use tokio::sync::oneshot;
 
@@ -147,7 +147,7 @@ struct Session {
 }
 
 pub struct MobileState {
-    pub mcp: Arc<Mcp>,
+    mcp: RwLock<Arc<Mcp>>,
     pub telemetry: Arc<Telemetry>,
     config: Mutex<MobileConfig>,
     trusted: Mutex<Vec<Device>>,
@@ -164,7 +164,7 @@ pub struct MobileState {
 impl MobileState {
     pub fn new(mcp: Arc<Mcp>, telemetry: Arc<Telemetry>, config: MobileConfig) -> Arc<Self> {
         Arc::new(Self {
-            mcp,
+            mcp: RwLock::new(mcp),
             telemetry,
             config: Mutex::new(config),
             trusted: Mutex::new(Vec::new()),
@@ -177,6 +177,28 @@ impl MobileState {
             handoff: Mutex::new(None),
             started_ms: now_ms(),
         })
+    }
+
+    // ----- provider / mcp ------------------------------------------------
+
+    /// The server of the current provider (one `Mcp` per store).
+    pub fn mcp(&self) -> Arc<Mcp> {
+        self.mcp.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Serve the other store (`appstore-connect` or `google-play`): a fresh `Mcp`
+    /// of that provider, carrying over demo mode (design 6.1).
+    pub fn set_provider(self: &Arc<Self>, provider: &str) {
+        let old = self.mcp();
+        if old.provider == provider {
+            return;
+        }
+        let fresh = Arc::new(Mcp::new_mobile_for(provider, self.telemetry.clone()));
+        fresh.set_demo(old.is_demo());
+        *self.mcp.write().unwrap_or_else(|e| e.into_inner()) = fresh.clone();
+        self.telemetry.record(EventBuilder::system(&format!(
+            "Provider switched to {provider}"
+        )));
     }
 
     // ----- persistence ---------------------------------------------------
@@ -271,7 +293,7 @@ impl MobileState {
     ) -> Result<u64, String> {
         crate::auth::validate_credentials(&creds)?;
         let apps = verify_credentials(&creds).await?;
-        self.mcp.set_credentials(creds.clone());
+        self.mcp().set_credentials(creds.clone());
         *self.cred_status.lock().unwrap_or_else(|e| e.into_inner()) = CredentialStatus {
             present: true,
             key_id: Some(creds.key_id.clone()),
@@ -283,8 +305,34 @@ impl MobileState {
         Ok(apps)
     }
 
+    /// Install Google service-account credentials (Play Console Hub → add key):
+    /// validated locally, verified against Google, then handed to the Play runtime.
+    pub async fn install_google_credentials(
+        &self,
+        creds: crate::gplay::auth::GoogleCredentials,
+        remember: bool,
+    ) -> Result<crate::gplay::auth::CredentialsCheck, String> {
+        creds.validate()?;
+        let check = crate::gplay::auth::verify_credentials(&creds).await;
+        if let Some(err) = &check.error {
+            return Err(err.clone());
+        }
+        if !self.mcp().set_google_credentials(creds.clone()) {
+            return Err("the server is not running the Google Play provider (start it with provider 'google-play')".into());
+        }
+        *self.cred_status.lock().unwrap_or_else(|e| e.into_inner()) = CredentialStatus {
+            present: true,
+            key_id: creds.service_account.as_ref().map(|s| s.client_email.clone()),
+            issuer_id: Some("google-play".into()),
+            apps: Some(check.apps.len() as u64),
+            verified_ms: Some(now_ms()),
+            remember,
+        };
+        Ok(check)
+    }
+
     pub fn forget_credentials(&self) {
-        self.mcp.clear_credentials();
+        self.mcp().clear_credentials();
         *self.cred_status.lock().unwrap_or_else(|e| e.into_inner()) = CredentialStatus::default();
         *self.handoff.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
@@ -390,7 +438,7 @@ impl MobileState {
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         let clients = self.trusted.lock().unwrap_or_else(|e| e.into_inner()).len();
-        let creds_ready = self.mcp.credentials().is_some() || self.mcp.is_demo();
+        let creds_ready = self.mcp().credentials().is_some() || self.mcp().is_demo();
         json!({
             "name": "ASC Hub",
             "server": SERVER_NAME,
@@ -402,7 +450,8 @@ impl MobileState {
             "deviceId": cfg.device_id,
             "clients": clients,
             "credentialsReady": creds_ready,
-            "demo": self.mcp.is_demo(),
+            "provider": self.mcp().provider,
+            "demo": self.mcp().is_demo(),
         })
     }
 
@@ -447,14 +496,15 @@ impl MobileState {
             "clients": devices,
             "sessions": sessions.len(),
             "credentials": {
-                "present": self.mcp.credentials().is_some(),
+                "present": self.mcp().credentials().is_some(),
                 "keyId": cred.key_id,
                 "issuerId": cred.issuer_id,
                 "apps": cred.apps,
                 "verifiedMs": cred.verified_ms,
                 "remember": cred.remember,
             },
-            "demo": self.mcp.is_demo(),
+            "demo": self.mcp().is_demo(),
+            "provider": self.mcp().provider,
             "startedMs": self.started_ms,
         })
     }
@@ -738,7 +788,7 @@ async fn pair_credentials(
         Err(e) => return err(StatusCode::BAD_REQUEST, e),
     };
 
-    state.mcp.set_credentials(creds.clone());
+    state.mcp().set_credentials(creds.clone());
     let (token, hash) = match pairing::new_device_token() {
         Ok(t) => t,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e),
@@ -847,7 +897,7 @@ async fn mcp_post(
         ip: Some(ip.clone()),
         session: sid.clone(),
     };
-    let response = state.mcp.handle_message_from(&msg, Some(&source)).await;
+    let response = state.mcp().handle_message_from(&msg, Some(&source)).await;
 
     let new_session = if sid.is_none() {
         let new_sid = uuid::Uuid::new_v4().to_string();
@@ -1062,7 +1112,7 @@ mod tests {
             first_paired_ms: 0,
             last_used_ms: 0,
         });
-        st.mcp.set_demo(true);
+        st.mcp().set_demo(true);
         let (base, handle, tx) = spawn(st.clone()).await;
         let http = reqwest::Client::new();
 

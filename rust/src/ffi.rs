@@ -24,7 +24,7 @@ use tokio::sync::oneshot;
 
 static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 static TELEMETRY: OnceLock<Arc<Telemetry>> = OnceLock::new();
-static MCP: OnceLock<Arc<Mcp>> = OnceLock::new();
+static MCP: std::sync::RwLock<Option<Arc<Mcp>>> = std::sync::RwLock::new(None);
 static STATE: OnceLock<Arc<MobileState>> = OnceLock::new();
 static RUNNING: Mutex<Option<RunningServer>> = Mutex::new(None);
 
@@ -49,8 +49,36 @@ fn telemetry() -> &'static Arc<Telemetry> {
     TELEMETRY.get_or_init(|| Arc::new(Telemetry::new()))
 }
 
-fn mcp() -> &'static Arc<Mcp> {
-    MCP.get_or_init(|| Arc::new(Mcp::new_mobile(telemetry().clone())))
+/// The server of the current provider. `asc_server_start` switches it; the
+/// hub apps call `asc_server_state` to learn which store is served.
+fn mcp() -> Arc<Mcp> {
+    if let Some(m) = MCP.read().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        return m.clone();
+    }
+    let fresh = Arc::new(Mcp::new_mobile_for(crate::provider::APP_STORE_CONNECT, telemetry().clone()));
+    let _ = MCP.write().unwrap_or_else(|e| e.into_inner()).replace(fresh.clone());
+    fresh
+}
+
+/// `google-play` selects the Play store; anything else (including absent) is App Store Connect.
+fn provider_of(name: Option<&str>) -> &'static str {
+    if name == Some(crate::provider::GOOGLE_PLAY) {
+        crate::provider::GOOGLE_PLAY
+    } else {
+        crate::provider::APP_STORE_CONNECT
+    }
+}
+
+/// Switch both the standalone server (`mcp()`) and the mobile state to `provider`.
+fn set_provider(provider: &str) {
+    let current = mcp();
+    if current.provider == provider {
+        return;
+    }
+    let fresh = Arc::new(Mcp::new_mobile_for(provider, telemetry().clone()));
+    fresh.set_demo(current.is_demo());
+    let _ = MCP.write().unwrap_or_else(|e| e.into_inner()).replace(fresh);
+    state().set_provider(provider);
 }
 
 fn state() -> &'static Arc<MobileState> {
@@ -135,6 +163,9 @@ struct StartConfig {
     /// next `port_range - 1` ports before giving up.
     #[serde(default = "default_port_range")]
     port_range: u16,
+    /// Which store this server serves: `appstore-connect` (default) or `google-play`.
+    #[serde(default)]
+    provider: Option<String>,
     #[serde(flatten)]
     mobile: MobileConfig,
     /// Where trusted clients are persisted (Application Support/trusted.json).
@@ -158,6 +189,7 @@ pub extern "C" fn asc_server_start(config_json: *const c_char) -> *mut c_char {
     guarded(|| {
         let cfg: StartConfig = parse(&c_str(config_json))?;
         stop_running()?;
+        set_provider(provider_of(cfg.provider.as_deref()));
         let (host, first_port, port_range) = (cfg.host.clone(), cfg.port, cfg.port_range);
         let listener = block_on_core(async move {
             let mut last_err: Option<std::io::Error> = None;
@@ -209,6 +241,7 @@ pub extern "C" fn asc_server_start(config_json: *const c_char) -> *mut c_char {
         ok(json!({
             "port": addr.port(),
             "host": cfg.host,
+            "provider": st.mcp().provider,
             "info": st.info(),
         }))
     })
@@ -263,10 +296,22 @@ pub extern "C" fn asc_server_state() -> *mut c_char {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CredentialsInput {
-    issuer_id: String,
-    key_id: String,
-    /// PEM or raw .p8 file content.
-    p8: String,
+    /// `google-play` installs a service-account key; absent/other = App Store Connect.
+    #[serde(default)]
+    provider: Option<String>,
+    #[serde(default)]
+    issuer_id: Option<String>,
+    #[serde(default)]
+    key_id: Option<String>,
+    /// PEM or raw .p8 file content (App Store Connect).
+    #[serde(default)]
+    p8: Option<String>,
+    /// Service-account JSON text (Google Play).
+    #[serde(default)]
+    service_account_json: Option<String>,
+    /// Path to a service-account JSON file (Google Play).
+    #[serde(default)]
+    service_account_file: Option<String>,
     #[serde(default = "default_true")]
     remember: bool,
 }
@@ -280,10 +325,42 @@ fn default_true() -> bool {
 pub extern "C" fn asc_set_credentials(config_json: *const c_char) -> *mut c_char {
     guarded(|| {
         let input: CredentialsInput = parse(&c_str(config_json))?;
+        let provider = provider_of(input.provider.as_deref());
+        if provider == crate::provider::GOOGLE_PLAY {
+            let text = match (&input.service_account_json, &input.service_account_file) {
+                (Some(json), _) => json.clone(),
+                (None, Some(path)) => std::fs::read_to_string(crate::gplay::auth::shellexpand(path))
+                    .map_err(|e| format!("cannot read service-account file {path}: {e}"))?,
+                (None, None) => return Err("google-play credentials need serviceAccountJson or serviceAccountFile".into()),
+            };
+            let sa = crate::gplay::auth::ServiceAccount::from_json(&text)
+                .map_err(|e| format!("{e}"))?;
+            let creds = crate::gplay::auth::GoogleCredentials {
+                service_account: Some(sa),
+                ..Default::default()
+            };
+            let check = block_on_core(state().install_google_credentials(creds, input.remember))??;
+            telemetry().record(EventBuilder::system(&format!(
+                "Google Play credentials installed · verified · {} app(s)",
+                check.apps.len()
+            )));
+            // The Reporting API entries are passed through raw ({name, title, ...});
+            // the Swift onboarding derives the package from `packageName` or `name`.
+            return ok(json!({
+                "provider": "google-play",
+                "apps": check.apps.len(),
+                "appsList": check.apps,
+                "scopes": check.scopes,
+                "warnings": check.warnings,
+            }));
+        }
+        let issuer_id = input.issuer_id.ok_or("issuerId is required")?;
+        let key_id = input.key_id.ok_or("keyId is required")?;
+        let p8 = input.p8.ok_or("p8 is required")?;
         let creds = Credentials {
-            issuer_id: input.issuer_id.trim().to_string(),
-            key_id: input.key_id.trim().to_string(),
-            private_key: crate::auth::parse_private_key(&input.p8),
+            issuer_id: issuer_id.trim().to_string(),
+            key_id: key_id.trim().to_string(),
+            private_key: crate::auth::parse_private_key(&p8),
         };
         let apps = block_on_core(state().install_credentials(creds, input.remember))??;
         telemetry().record(EventBuilder::system(&format!(
@@ -455,6 +532,9 @@ pub extern "C" fn asc_set_demo(flag_json: *const c_char) -> *mut c_char {
     guarded(|| {
         let f: DemoFlag = parse(&c_str(flag_json))?;
         mcp().set_demo(f.enabled);
+        if let Some(g) = GPLAY.get() {
+            g.set_demo(f.enabled);
+        }
         telemetry().record(EventBuilder::system(if f.enabled {
             "Demo mode on — calls are answered from fixtures"
         } else {
@@ -542,7 +622,7 @@ pub extern "C" fn asc_get_operation(id_json: *const c_char) -> *mut c_char {
             .ok_or_else(|| format!("unknown operation: {}", d.id))?;
         let mut details = crate::tools::tool_details(tool, &m.data);
         if let Value::Object(o) = &mut details {
-            o.insert("recipes".into(), Value::Array(recipes_using(m, &d.id)));
+            o.insert("recipes".into(), Value::Array(recipes_using(m.as_ref(), &d.id)));
             o.insert("example".into(), crate::tools::build_example(tool, &m.data));
         }
         ok(details)
@@ -570,6 +650,16 @@ pub extern "C" fn asc_list_recipes() -> *mut c_char {
         let m = mcp();
         let list: Vec<Value> = m.knowledge.recipes.iter().map(recipe_summary).collect();
         ok(json!({ "recipes": list }))
+    })
+}
+
+/// Size of the served catalog, for the Reference screen's copy (follows the active
+/// provider): `{ "operations": n, "recipes": m }`.
+#[unsafe(no_mangle)]
+pub extern "C" fn asc_catalog_stats() -> *mut c_char {
+    guarded(|| {
+        let m = mcp();
+        ok(json!({ "operations": m.data.tools.len(), "recipes": m.knowledge.recipes.len() }))
     })
 }
 
@@ -668,7 +758,36 @@ pub extern "C" fn asc_suggest(id_json: *const c_char) -> *mut c_char {
         let d: IdOnly = parse(&c_str(id_json))?;
         let app_id = d.id.clone();
         let (state, list) =
-            block_on_core(async move { crate::suggest::suggest(mcp(), &app_id).await })??;
+            block_on_core(async move { crate::suggest::suggest(&mcp(), &app_id).await })??;
+        let state = serde_json::to_value(state).map_err(|e| e.to_string())?;
+        let list = serde_json::to_value(list).map_err(|e| e.to_string())?;
+        ok(json!({ "state": state, "suggestions": list }))
+    })
+}
+
+/// The Google Play Mcp for the Hub (R-FLOW-3): credentials from the same env as
+/// `play-mcp`, demo flag mirrors the App Store server's.
+static GPLAY: OnceLock<Arc<Mcp>> = OnceLock::new();
+
+fn gplay_mcp() -> &'static Arc<Mcp> {
+    GPLAY.get_or_init(|| {
+        let creds = crate::gplay::auth::GoogleCredentials::from_env().unwrap_or_default();
+        let m = Arc::new(Mcp::new_google(creds, false));
+        m.set_demo(mcp().is_demo());
+        m
+    })
+}
+
+/// "Next steps" for one Google Play package (design 5.11): reads only, demo-aware.
+/// In: `{ "id": "com.example.app" }`; out: `{ "state": {...}, "suggestions": [...] }`.
+#[unsafe(no_mangle)]
+pub extern "C" fn asc_gplay_next_steps(id_json: *const c_char) -> *mut c_char {
+    guarded(|| {
+        let d: IdOnly = parse(&c_str(id_json))?;
+        let package = d.id.clone();
+        let (state, list) = block_on_core(async move {
+            crate::gplay::next_steps::suggest(gplay_mcp(), &package).await
+        })??;
         let state = serde_json::to_value(state).map_err(|e| e.to_string())?;
         let list = serde_json::to_value(list).map_err(|e| e.to_string())?;
         ok(json!({ "state": state, "suggestions": list }))
@@ -679,6 +798,35 @@ pub extern "C" fn asc_suggest(id_json: *const c_char) -> *mut c_char {
 #[unsafe(no_mangle)]
 pub extern "C" fn asc_list_apps() -> *mut c_char {
     guarded(|| {
+        // The Play API has no "list my packages" call; the Hub asks for the package name
+        // instead (R-IOS-2). Demo mode is the exception: the fixtures' packages are listed
+        // so Today can show next steps before any onboarding (R-DEMO-1).
+        if mcp().provider == crate::provider::GOOGLE_PLAY {
+            if !mcp().is_demo() {
+                return ok(json!({ "apps": [], "provider": "google-play" }));
+            }
+            let v = block_on_core(async move {
+                gplay_mcp()
+                    .query_gplay("playdeveloperreporting_apps_search", json!({}))
+                    .await
+            })??;
+            let apps: Vec<Value> = v["apps"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| {
+                            let pkg = x["packageName"].as_str()?;
+                            Some(json!({
+                                "id": pkg,
+                                "name": x["displayName"].as_str().unwrap_or(pkg),
+                                "bundleId": pkg,
+                            }))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            return ok(json!({ "apps": apps, "provider": "google-play" }));
+        }
         let v = block_on_core(async move {
             mcp()
                 .query_operation(
@@ -736,11 +884,9 @@ pub extern "C" fn asc_call_operation(input_json: *const c_char) -> *mut c_char {
         let content = &response["result"]["content"][0]["text"];
         let is_error = response["result"]["isError"].as_bool().unwrap_or(false);
         let text = content.as_str().unwrap_or("").to_string();
-        // The matching telemetry event carries the Apple status/duration.
-        let last = telemetry()
-            .drain()
-            .into_iter()
-            .find(|e| e.method == "tools/call");
+        // The matching telemetry event carries the status/duration. Read it without
+        // draining: Swift's Activity feed polls asc_take_events for the same event.
+        let last = telemetry().latest_tool_call();
         ok(json!({
             "isError": is_error,
             "text": text,
@@ -783,9 +929,57 @@ mod tests {
         serde_json::from_str(&s).expect("valid JSON")
     }
 
+    /// Design 6.1: `provider` on `asc_server_start` serves the other store;
+    /// the catalog, state and credential shape follow it (no network here).
+    #[tokio::test]
+    async fn provider_field_switches_catalog_and_credentials_shape() {
+        let _g = LOCK.lock().await;
+        let started = take(asc_server_start(to_c(
+            json!({ "port": 0, "provider": "google-play", "deviceName": "Play Hub", "deviceId": "dev-play-test", "pairingMode": "ask" }).to_string(),
+        )));
+        assert_eq!(started["provider"], json!("google-play"), "{started}");
+        assert_eq!(started["info"]["provider"], json!("google-play"), "{started}");
+        let state = take(asc_server_state());
+        assert_eq!(state["provider"], json!("google-play"), "{state}");
+
+        // The Google catalog is served and the Apple one is not.
+        let found = take(asc_search(to_c(json!({ "query": "edits tracks" }).to_string())));
+        assert!(found.to_string().contains("edits_tracks"), "{found}");
+        assert!(!found.to_string().contains("apps_getCollection"), "{found}");
+        let apps = take(asc_list_apps());
+        assert_eq!(apps["provider"], json!("google-play"), "{apps}");
+
+        // Google credentials: a malformed key is a validation error, not a crash.
+        let err = take(asc_set_credentials(to_c(
+            json!({ "provider": "google-play", "serviceAccountJson": "{\"client_email\": \"x@y.iam.gserviceaccount.com\"}" })
+                .to_string(),
+        )));
+        assert_eq!(err["ok"], json!(false), "{err}");
+        let missing = take(asc_set_credentials(to_c(
+            json!({ "provider": "google-play" }).to_string(),
+        )));
+        assert!(
+            missing.to_string().contains("serviceAccountJson"),
+            "{missing}"
+        );
+
+        // Back to App Store Connect: the Apple catalog is served again.
+        let back = take(asc_server_start(to_c(
+            json!({ "port": 0, "provider": "appstore-connect", "deviceName": "Test", "deviceId": "dev-test", "pairingMode": "ask" }).to_string(),
+        )));
+        assert_eq!(back["provider"], json!("appstore-connect"), "{back}");
+        let found = take(asc_search(to_c(json!({ "query": "list apps" }).to_string())));
+        assert!(found.to_string().contains("apps_getCollection"), "{found}");
+        let _ = take(asc_server_stop());
+    }
+
     #[tokio::test]
     async fn codegen_suggest_and_apps_work_in_demo_mode() {
         let _g = LOCK.lock().await;
+        // Another test may have left the server on the Google Play provider.
+        let _ = take(asc_server_start(to_c(
+            json!({ "port": 0, "provider": "appstore-connect", "deviceName": "Test", "deviceId": "dev-test", "pairingMode": "ask" }).to_string(),
+        )));
         assert_eq!(
             take(asc_set_demo(to_c(json!({ "enabled": true }).to_string())))["demo"],
             json!(true)
@@ -924,5 +1118,74 @@ mod tests {
         assert_eq!(stopped["ok"], json!(true));
         let st = take(asc_server_state());
         assert_eq!(st["running"], json!(false));
+    }
+
+    #[tokio::test]
+    async fn gplay_next_steps_work_in_demo_mode() {
+        let _g = LOCK.lock().await;
+        take(asc_set_demo(to_c(json!({ "enabled": true }).to_string())));
+        let out = take(asc_gplay_next_steps(to_c(
+            json!({ "id": "dev.fixture.app" }).to_string(),
+        )));
+        assert_eq!(out["ok"], json!(true), "{out}");
+        let titles: Vec<&str> = out["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["title"].as_str().unwrap())
+            .collect();
+        assert!(
+            titles
+                .iter()
+                .any(|t| t.starts_with("Staged rollout at 20%")),
+            "{titles:?}"
+        );
+        let suggestions = out["suggestions"].as_array().unwrap();
+        assert!(
+            suggestions
+                .iter()
+                .all(|s| s["recipeId"].as_str().unwrap().starts_with("gplay-")),
+            "{suggestions:?}"
+        );
+        assert!(out["state"]["package"] == "dev.fixture.app");
+        take(asc_set_demo(to_c(json!({ "enabled": false }).to_string())));
+    }
+
+    /// R-DEMO-1 on the Hub: in demo mode the Play packages of the fixtures are listed
+    /// (same `{id, name, bundleId}` shape as the Apple list), so Today has next steps
+    /// before any onboarding. Live mode still has no package list (R-IOS-2).
+    #[tokio::test]
+    async fn gplay_demo_lists_the_fixture_packages() {
+        let _g = LOCK.lock().await;
+        take(asc_set_demo(to_c(json!({ "enabled": true }).to_string())));
+        take(asc_server_start(to_c(
+            json!({ "port": 0, "provider": "google-play", "deviceName": "Play Hub", "deviceId": "dev-play-demo", "pairingMode": "ask" }).to_string(),
+        )));
+        let out = take(asc_list_apps());
+        assert_eq!(out["ok"], json!(true), "{out}");
+        assert_eq!(out["provider"], json!("google-play"), "{out}");
+        let apps = out["apps"].as_array().unwrap();
+        let ids: Vec<&str> = apps.iter().map(|a| a["id"].as_str().unwrap()).collect();
+        assert!(ids.contains(&"dev.fixture.app"), "{ids:?}");
+        assert!(apps.iter().all(|a| a["bundleId"] == a["id"] && a["name"].is_string()), "{apps:?}");
+        let stats = take(asc_catalog_stats());
+        assert!(stats["operations"].as_u64().unwrap() > 0 && stats["recipes"].as_u64().unwrap() > 0, "{stats}");
+        // The Reference "Try it" path (asc_call_operation → tools/call call_api) must be
+        // answered from the fixtures in demo mode without any service-account key.
+        let run = take(asc_call_operation(to_c(
+            json!({ "id": "playdeveloperreporting_apps_search", "arguments": {} }).to_string(),
+        )));
+        assert_eq!(run["ok"], json!(true), "{run}");
+        assert_eq!(run["isError"], json!(false), "{run}");
+        assert!(run["text"].as_str().unwrap().contains("dev.fixture.app"), "{run}");
+        // ...and the same call must still reach the Activity feed (no draining of the ring).
+        let events = take(asc_take_events());
+        assert!(
+            events["events"].as_array().is_some_and(|v| v.iter().any(|e| e["method"] == "tools/call")),
+            "{events}"
+        );
+        let stopped = take(asc_server_stop());
+        assert_eq!(stopped["ok"], json!(true));
+        take(asc_set_demo(to_c(json!({ "enabled": false }).to_string())));
     }
 }

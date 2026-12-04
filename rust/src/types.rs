@@ -15,6 +15,8 @@ pub struct Credentials {
 #[derive(Clone, Debug)]
 pub struct ServerConfig {
     pub credentials: Credentials,
+    /// `play-mcp`: the Google Play credentials (service account or token).
+    pub google: Option<crate::gplay::auth::GoogleCredentials>,
     pub transport: Transport,
     pub port: u16,
     pub host: String,
