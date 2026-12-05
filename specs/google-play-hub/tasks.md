@@ -149,6 +149,8 @@ Phases A, B, C are all v1 (decision Q4); the order minimizes risk. Do not start 
   contact + notes written; iOS submission 648cab6b and macOS aa97f16a both WAITING_FOR_REVIEW.
   `submit` hardened after two live pitfalls: contentRightsDeclaration must be on /v1/apps/{id}
   (set when missing), and open empty submissions are reused (concurrent-submission cap of 5).
+  Result: iOS 1.0 **READY_FOR_SALE** (approved, submission 648cab6b COMPLETE); macOS 1.0 IN_REVIEW
+  (submission aa97f16a). Three empty IOS submissions remain on the app (harmless, not deletable).
 
 ## Phase E - Release (board: task-12)
 
@@ -156,9 +158,12 @@ Phases A, B, C are all v1 (decision Q4); the order minimizes risk. Do not start 
   (R-PKG-2). Verify: `npx @ggaiteam/google-play-mcp --check` works on a clean machine.
   2026-12-04: release chain verified (npm pack dry-run clean, postinstall asset names + sha256 match
   release.yml, play-mcp assets attached); `npm-publish.yml` gained an opt-in wrapper step
-  (`NPM_PUBLISH_GOOGLE_PLAY=1`). Tag/Docker/crates: ggops after CI. BLOCKER owner-only: the first
-  npm publish needs `npm login` (ENEEDAUTH for agents, package 404 on the registry) and must come
-  after the v1.4.0 release assets exist.
+  (`NPM_PUBLISH_GOOGLE_PLAY=1`). Published 2026-12-04 (ggops): root npm 1.4.0, crates.io 1.4.0,
+  Docker `:gplay`; Release v1.4.0 has all 12 assets (darwin-arm64 built natively on the release Mac
+  after macOS-runner starvation; verified: the wrapper's real postinstall downloads it from the
+  latest release, checks the sha256 and the binary runs). Remaining, owner-only: the first
+  `npm publish` of the wrapper (`npm login` required - ENEEDAUTH for agents), then
+  `NPM_PUBLISH_GOOGLE_PLAY=1` + npm trusted publishing.
 - [x] 44. Update root README (two servers, two apps), `docs/release-handover.md`, and save a project
   memory with the quota buckets and Discovery refresh cadence. Verify: links resolve.
   (README sections "iOS apps: ASC Hub & Play Console Hub" + "Google Play server (play-mcp)";

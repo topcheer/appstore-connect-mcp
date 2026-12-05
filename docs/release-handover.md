@@ -245,6 +245,8 @@ dedicated simulators in `.simulator-udid-play` / the iPad created alongside it.
    empty submission can be neither cancelled nor deleted, so each failed `submit` that created
    one burned a slot (three leaked IOS ones: 4c28a6b6, 36afd666, 3570e60d) - `submit` now
    reuses an open empty submission before creating a new one.
+   **Outcome (2026-12-05):** iOS 1.0 READY_FOR_SALE (on the App Store, submission 648cab6b
+   COMPLETE); macOS 1.0 still IN_REVIEW (submission aa97f16a).
    **Remaining (ggops):** Track A publish only. `@ggaiteam/google-play-mcp` does not exist on
    npm yet; its first publish needs an `npm login` on the release machine
    (`cd packages/google-play-mcp && npm publish --access public`).
