@@ -19,7 +19,7 @@ A [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes
 - **Two transports** — `stdio` for local use (ggcode, Claude Desktop, Cursor), `HTTP` for remote deployment
 - **JWT authentication** — automatic ES256 token generation and caching
 - **Docker ready** — multi-stage Dockerfile with health checks (TypeScript and Rust images)
-- **Rust port** — feature-parallel implementation in [`rust/`](https://github.com/topcheer/appstore-connect-mcp/blob/main/rust/README.md) sharing the same generated catalog: single 6.6MB binary, no runtime deps
+- **Rust port** — feature-parallel implementation in [`rust/`](https://github.com/topcheer/appstore-connect-mcp/blob/main/rust/README.md) sharing the same generated catalog: single 6.6MB binary, no runtime deps; the same core also serves the **Google Play Developer API** (`play-mcp`) and the **Microsoft Store submission API** (`msstore-mcp`)
 - **Auto-publish** — push a git tag `v1.x.x` to publish to npm (OIDC, no token needed)
 - **iOS app: ASC Hub** — your .p8 key sealed in the Secure Enclave, serving agents over the LAN with on-phone approvals and a live Activity screen; the npm `--mobile` bridge pairs it with any stdio MCP client (see [ASC Hub](#ios-app-asc-hub--mobile-bridge))
 
@@ -319,6 +319,52 @@ or a raw `GOOGLE_PLAY_ACCESS_TOKEN`). Claude Desktop:
 `--check` proves the key (token + Reporting `apps.search`), `scripts/verify-live-gplay.mjs --package <id>`
 runs the read-only smoke against a real package, and the release recipes can be rehearsed
 first with `MCP_DEMO=1` (fixtures, nothing is sent to Google).
+
+## Microsoft Store server (`msstore-mcp`)
+
+The same core serves the **Microsoft Store submission API** (Partner Center) as a third binary,
+`msstore-mcp`: apps, app submissions (create from the published one → upload the package ZIP to
+its `fileUploadUrl` → `PUT` the whole resource → commit → poll), gradual rollout, package flights
+and add-ons - 32 operations behind the same 4 tools, with the submission model handled for you
+(a `*_submissions_create` copy with its `fileUploadUrl`, `applicationPackages[]` with
+`fileStatus: PendingUpload`, `MissingFiles` diagnosis, 409 `InvalidState` hints), archive uploads
+from `MSSTORE_UPLOAD_ROOTS`, a `confirm: true` gate on deletes and 6 task recipes (see above).
+Details: [docs/microsoft-store.md](docs/microsoft-store.md).
+
+**Install** - any of:
+
+```bash
+# npm wrapper (downloads the prebuilt binary, SHA-256 verified)
+npx -y @ggaiteam/microsoft-store-mcp --check        # verify credentials against the real API
+MCP_DEMO=1 npx -y @ggaiteam/microsoft-store-mcp     # try it without any credentials
+
+# install.sh variant
+BIN=msstore-mcp bash install.sh                      # -> ~/.local/bin/msstore-mcp
+
+# from source / crates.io
+cd rust && cargo build --release --bin msstore-mcp
+cargo install appstore-connect-mcp --bin msstore-mcp
+
+# Docker (same Dockerfile, BIN picks the server; also ghcr.io/topcheer/appstore-connect-mcp-rust:msstore)
+docker build -f rust/Dockerfile --build-arg BIN=msstore-mcp -t appstore-connect-mcp:msstore .
+docker run --rm -p 3000:3000 -e MICROSOFT_STORE_TENANT_ID=... -e MICROSOFT_STORE_CLIENT_ID=... -e MICROSOFT_STORE_CLIENT_SECRET=... appstore-connect-mcp:msstore
+```
+
+**Credentials**: an Azure AD application associated with the Partner Center account
+(Partner Center > Account settings > User management > Add Azure AD application, with the
+Store submission API permission), passed as `MICROSOFT_STORE_TENANT_ID`, `MICROSOFT_STORE_CLIENT_ID`
+and `MICROSOFT_STORE_CLIENT_SECRET` (or a pre-minted `MICROSOFT_STORE_ACCESS_TOKEN`). Claude Desktop:
+
+```json
+{ "mcpServers": { "microsoft-store": {
+    "command": "npx", "args": ["-y", "@ggaiteam/microsoft-store-mcp"],
+    "env": { "MICROSOFT_STORE_TENANT_ID": "...", "MICROSOFT_STORE_CLIENT_ID": "...",
+             "MICROSOFT_STORE_CLIENT_SECRET": "..." } } } }
+```
+
+`--check` mints a token and lists the account's apps, and the submission recipes can be rehearsed
+first with `MCP_DEMO=1` (fixtures, nothing is sent to Microsoft). Note that apps themselves cannot
+be created through the API and Store-managed consumables / mandatory updates need Partner Center.
 
 ## Remote Deployment (HTTP Mode)
 

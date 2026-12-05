@@ -191,6 +191,24 @@ jobs:
           cache-from: type=gha,scope=rust-image
           cache-to: type=gha,mode=max,scope=rust-image
 
+      # Microsoft Store server image: same Dockerfile, BIN=msstore-mcp.
+      # Tags: :msstore (moving) and :msstore-<ref> (tag pushes).
+      - name: Build and push (ghcr, msstore)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: rust/Dockerfile
+          build-args: |
+            BIN=msstore-mcp
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-rust:msstore
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-rust:msstore-${{ github.ref_name }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=rust-image
+          cache-to: type=gha,mode=max,scope=rust-image
+
       - name: Build and push (Docker Hub)
         if: env.DOCKERHUB_USERNAME != ''
         uses: docker/build-push-action@v6

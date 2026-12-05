@@ -17,6 +17,8 @@ pub struct ServerConfig {
     pub credentials: Credentials,
     /// `play-mcp`: the Google Play credentials (service account or token).
     pub google: Option<crate::gplay::auth::GoogleCredentials>,
+    /// `msstore-mcp`: the Azure AD credentials of the Microsoft Store server.
+    pub microsoft: Option<crate::msstore::MsCredentials>,
     pub transport: Transport,
     pub port: u16,
     pub host: String,

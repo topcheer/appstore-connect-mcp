@@ -25,6 +25,13 @@ const gplay = existsSync(gplayPath) ? JSON.parse(readFileSync(gplayPath, "utf-8"
 const gplayTools = JSON.parse(readFileSync(join(root, "rust/gplay-tools.json"), "utf-8"));
 const gplayNames = new Set(gplayTools.tools.map((t) => t.name));
 
+// Microsoft Store knowledge (src/msstore-recipes.json): same schema, validated
+// against the curated catalog rust/msstore-tools.json, mirrored to rust/ and
+// exported as skills/<id>/SKILL.md.
+const msstorePath = join(root, "src/msstore-recipes.json");
+const msstore = existsSync(msstorePath) ? JSON.parse(readFileSync(msstorePath, "utf-8")) : null;
+const msstoreNames = new Set(JSON.parse(readFileSync(join(root, "rust/msstore-tools.json"), "utf-8")).tools.map((t) => t.name));
+
 // ── 1. Validate operation names referenced in recipes ──────────────────────
 // An operation name looks like `resource_action` in backticks, e.g.
 // `apps_getCollection`. Relationship placeholders like {data:...} are skipped.
@@ -97,6 +104,22 @@ if (gplay) {
   writeFileSync(join(root, "rust/gplay-recipes.json"), JSON.stringify(gplay, null, 2) + "\n");
 }
 
+if (msstore) {
+  const badM = [];
+  for (const r of msstore.recipes) {
+    const text = [...r.steps, ...r.pitfalls].join("\n");
+    for (const m of text.matchAll(OP_RE)) if (!msstoreNames.has(m[1])) badM.push(`${r.id}: ${m[1]}`);
+  }
+  for (const [phrase, ops] of Object.entries(msstore.phrases ?? {})) {
+    for (const op of ops) if (!msstoreNames.has(op)) badM.push(`phrase "${phrase}": ${op}`);
+  }
+  if (badM.length) {
+    console.error("build-skills: unknown operation names in msstore recipes:\n  " + badM.join("\n  "));
+    process.exit(1);
+  }
+  writeFileSync(join(root, "rust/msstore-recipes.json"), JSON.stringify(msstore, null, 2) + "\n");
+}
+
 // ── 3. Export Agent Skills (SKILL.md) ──────────────────────────────────────
 const skillsDir = join(root, "skills");
 rmSync(skillsDir, { recursive: true, force: true });
@@ -119,6 +142,8 @@ function writeSkill(r, { source, server, catalog }) {
     "Every operation below is called through the MCP tool `call_api` with `name` = the operation name. " +
     (catalog === "google-play"
       ? "Call `get_tool_details(name)` before the first POST/PATCH of each operation; `_body` is the JSON body, `filePath` (or `_file`) uploads a file, collections page with `pageToken`/`token`, and dangerous operations need `confirm: true`. Responses are plain JSON: ids come from the body (editId, versionCode, reviewId...)."
+      : catalog === "microsoft-store"
+      ? "Call `get_tool_details(name)` before the first PUT/POST; PUT takes the whole submission resource returned by create/get, `applications_submissions_uploadarchive` takes `sasUrl` + `filePath`/`contentBase64`, lists page with `@nextLink`, and dangerous operations need `confirm: true`. Responses are plain JSON: ids come from the body (id, flightId, inAppProductId...)."
       : "Call `get_tool_details(name)` before the first POST/PATCH of each operation. Responses are JSON:API: ids come from `data.id` / `data[].id`.");
   const body = [
     `# ${r.title}`,
@@ -145,8 +170,14 @@ if (gplay) {
     writeSkill(r, { source: "google-play-mcp", server: "play-mcp", catalog: "google-play" });
   }
 }
+if (msstore) {
+  for (const r of msstore.recipes) {
+    writeSkill(r, { source: "appstore-connect-mcp", server: "msstore-mcp", catalog: "microsoft-store" });
+  }
+}
 
 console.log(
   `build-skills: ${knowledge.recipes.length} recipes validated, mirrored to rust/recipes.json, exported to skills/` +
-    (gplay ? `; ${gplay.recipes.length} Google Play recipes -> rust/gplay-recipes.json + skills/gplay-*` : "")
+    (gplay ? `; ${gplay.recipes.length} Google Play recipes -> rust/gplay-recipes.json + skills/gplay-*` : "") +
+    (msstore ? `; ${msstore.recipes.length} Microsoft Store recipes -> rust/msstore-recipes.json + skills/msstore-*` : "")
 );

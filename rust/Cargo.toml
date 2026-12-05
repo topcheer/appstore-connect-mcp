@@ -53,3 +53,8 @@ path = "src/main.rs"
 [[bin]]
 name = "play-mcp"
 path = "src/bin/play_mcp.rs"
+
+# Microsoft Store server (Partner Center submission API).
+[[bin]]
+name = "msstore-mcp"
+path = "src/bin/msstore_mcp.rs"

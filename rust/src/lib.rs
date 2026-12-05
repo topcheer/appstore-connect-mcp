@@ -16,6 +16,7 @@ pub mod http;
 pub mod knowledge;
 pub mod mcp;
 pub mod mobile;
+pub mod msstore;
 pub mod pairing;
 pub mod provider;
 pub mod suggest;

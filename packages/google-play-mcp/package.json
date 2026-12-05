@@ -30,6 +30,7 @@
   },
   "files": [
     "bin/",
+    "scripts/",
     "README.md",
     "LICENSE"
   ],

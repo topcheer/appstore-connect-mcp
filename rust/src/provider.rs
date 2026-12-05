@@ -1,17 +1,23 @@
-//! provider.rs - store provider abstraction shared by the two binaries.
+//! provider.rs - store provider abstraction shared by the three binaries.
 //!
-//! One library serves two providers: App Store Connect (Apple, JSON:API) and
-//! Google Play (six REST APIs). Every catalog operation carries an `api` id and
-//! `ToolDef::provider()` maps it to a provider. Apple operations predate the
-//! field and default to `APPLE_API`.
+//! One library serves three providers: App Store Connect (Apple, JSON:API),
+//! Google Play (six REST APIs) and Microsoft Store (submission API). Every
+//! catalog operation carries an `api` id and `ToolDef::provider()` maps it to a
+//! provider. Apple operations predate the field and default to `APPLE_API`.
 
 use crate::data::ToolDef;
 
 pub const APP_STORE_CONNECT: &str = "appstore-connect";
 pub const GOOGLE_PLAY: &str = "google-play";
+pub const MICROSOFT_STORE: &str = "microsoft-store";
 
 /// Apple's API id; `ToolDef.api` is absent in tools.json.
 pub const APPLE_API: &str = "appstoreconnect";
+
+/// Microsoft Store submission API id and base URL (`/v1.0/my` prefix included:
+/// catalog paths are relative to it).
+pub const MICROSOFT_API: &str = "submission";
+pub const MICROSOFT_API_BASE: &str = "https://manage.devcenter.microsoft.com/v1.0/my";
 
 /// Google REST APIs in scope (catalog order) with their hosts. Play EMM
 /// (`androidenterprise`) is deliberately excluded: it is for EMM vendors only.
@@ -30,8 +36,11 @@ pub const GOOGLE_APIS: &[(&str, &str)] = &[
     ("playintegrity", "https://playintegrity.googleapis.com"),
 ];
 
-/// Base URL of a Google API id, None for unknown ids.
+/// Base URL of a Google or Microsoft API id, None for unknown ids.
 pub fn base_url_for_api(api: &str) -> Option<&'static str> {
+    if api == MICROSOFT_API {
+        return Some(MICROSOFT_API_BASE);
+    }
     GOOGLE_APIS
         .iter()
         .find(|(id, _)| *id == api)
@@ -39,7 +48,7 @@ pub fn base_url_for_api(api: &str) -> Option<&'static str> {
 }
 
 pub fn is_google_api(api: &str) -> bool {
-    base_url_for_api(api).is_some()
+    api != MICROSOFT_API && base_url_for_api(api).is_some()
 }
 
 /// In-process API base overrides (api id -> base URL), consulted before the
@@ -77,6 +86,9 @@ pub fn resolve_base_url(api: &str) -> String {
 /// Provider id for an API id; unknown ids fall back to Apple so a malformed
 /// catalog entry can never be routed to Google by accident.
 pub fn provider_for_api(api: &str) -> &'static str {
+    if api == MICROSOFT_API {
+        return MICROSOFT_STORE;
+    }
     if is_google_api(api) {
         GOOGLE_PLAY
     } else {
@@ -89,6 +101,7 @@ pub fn provider_for_api(api: &str) -> &'static str {
 pub enum Provider {
     AppStoreConnect,
     GooglePlay,
+    MicrosoftStore,
 }
 
 impl Provider {
@@ -96,6 +109,7 @@ impl Provider {
         match self {
             Provider::AppStoreConnect => APP_STORE_CONNECT,
             Provider::GooglePlay => GOOGLE_PLAY,
+            Provider::MicrosoftStore => MICROSOFT_STORE,
         }
     }
 
@@ -104,6 +118,7 @@ impl Provider {
         match self {
             Provider::AppStoreConnect => "appstore-connect-mcp",
             Provider::GooglePlay => "play-mcp",
+            Provider::MicrosoftStore => "msstore-mcp",
         }
     }
 
@@ -115,6 +130,9 @@ impl Provider {
             Provider::GooglePlay => {
                 "Google Play MCP server exposing the Play Developer, Reporting, Play Games and Integrity APIs via 4 tools"
             }
+            Provider::MicrosoftStore => {
+                "Microsoft Store MCP server exposing the Partner Center submission API (apps, packages, flights, add-ons) via 4 tools"
+            }
         }
     }
 
@@ -122,6 +140,7 @@ impl Provider {
         match id {
             APP_STORE_CONNECT => Some(Provider::AppStoreConnect),
             GOOGLE_PLAY => Some(Provider::GooglePlay),
+            MICROSOFT_STORE => Some(Provider::MicrosoftStore),
             _ => None,
         }
     }
@@ -176,7 +195,14 @@ mod tests {
         assert_eq!(provider_for_api(APPLE_API), APP_STORE_CONNECT);
         assert_eq!(provider_for_api("playintegrity"), GOOGLE_PLAY);
         assert_eq!(provider_for_api("unknown"), APP_STORE_CONNECT);
-        for p in [Provider::AppStoreConnect, Provider::GooglePlay] {
+        assert_eq!(provider_for_api(MICROSOFT_API), MICROSOFT_STORE);
+        assert_eq!(base_url_for_api(MICROSOFT_API), Some(MICROSOFT_API_BASE));
+        assert!(!is_google_api(MICROSOFT_API));
+        for p in [
+            Provider::AppStoreConnect,
+            Provider::GooglePlay,
+            Provider::MicrosoftStore,
+        ] {
             assert_eq!(Provider::from_id(p.id()), Some(p));
             assert!(!p.bin_name().is_empty());
         }

@@ -53,6 +53,26 @@ runtime. Once a month (and before any release that touches Google ops):
   verifier needs the system roots, otherwise the server panics at startup with "No CA
   certificates were loaded" (the Apple image had the same latent gap).
 
+### Microsoft Store packaging (same release, added after v1.4.0)
+
+- `msstore-mcp` (Partner Center submission API, 32 operations, 6 recipes - see
+  `docs/microsoft-store.md`) rides the same release: `release.yml` attaches
+  `msstore-mcp-<os>-<arch>.tar.gz`, `docker.yml` pushes
+  `ghcr.io/topcheer/appstore-connect-mcp-rust:msstore`, `install.sh` takes `BIN=msstore-mcp`,
+  and `packages/microsoft-store-mcp` is the npm wrapper (`@ggaiteam/microsoft-store-mcp`).
+- **First publish is manual and owner-only**, same rule as the Google wrapper: wait until a
+  GitHub Release with the `msstore-mcp-*.tar.gz` assets is `latest` (the next tag after
+  v1.4.0; v1.4.0 itself has no such assets), then `npm login` + `cd packages/microsoft-store-mcp
+  && npm publish --access public`, then set `NPM_PUBLISH_MICROSOFT_STORE=1` + npm trusted
+  publishing. Until then the workflow step is skipped.
+- `npm pack --dry-run` caught a latent gap in BOTH wrappers: `scripts/` was missing from
+  `files`, so `postinstall.mjs` was not shipped and `npm install` would fail. Fixed in
+  `packages/google-play-mcp/package.json` too - publish that one only after this change is on
+  the tag you publish from.
+- Rehearsals (no credentials, no network): `npm run verify:msstore` runs
+  `scripts/msstore-e2e.py` (demo mode over stdio) and `scripts/msstore-mock-e2e.py` (live
+  transport against a local mock of Azure AD, the Store API and the blob upload).
+
 ## Track B: ASC Hub App Store release
 
 ### Prerequisites (machine-specific, already set up on this Mac)

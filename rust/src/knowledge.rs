@@ -18,6 +18,8 @@ use std::collections::{HashMap, HashSet};
 pub const RECIPES_JSON: &str = include_str!("../recipes.json");
 /// Google Play task knowledge (specs/google-play-hub R-FLOW-1); same schema.
 pub const GPLAY_RECIPES_JSON: &str = include_str!("../gplay-recipes.json");
+/// Microsoft Store task knowledge (same schema), mirrored by scripts/build-skills.mjs.
+pub const MSSTORE_RECIPES_JSON: &str = include_str!("../msstore-recipes.json");
 
 // ── Knowledge data ─────────────────────────────────────────────────────────
 
@@ -62,13 +64,20 @@ pub fn load_gplay_knowledge() -> Knowledge {
     serde_json::from_str(GPLAY_RECIPES_JSON).expect("embedded gplay-recipes.json must parse")
 }
 
-/// Knowledge for a provider id ("google-play" or App Store Connect).
+/// Knowledge for a provider id ("google-play", "microsoft-store" or App Store Connect).
 pub fn load_knowledge_for(provider: &str) -> Knowledge {
     if provider == crate::provider::GOOGLE_PLAY {
         load_gplay_knowledge()
+    } else if provider == crate::provider::MICROSOFT_STORE {
+        load_msstore_knowledge()
     } else {
         load_knowledge()
     }
+}
+
+/// Knowledge of the `msstore-mcp` binary (Microsoft recipes, synonyms, phrases).
+pub fn load_msstore_knowledge() -> Knowledge {
+    serde_json::from_str(MSSTORE_RECIPES_JSON).expect("embedded msstore-recipes.json must parse")
 }
 
 // ── Tokenization ───────────────────────────────────────────────────────────
@@ -497,25 +506,30 @@ pub fn render_recipe_for(
     };
 
     let mut lines = vec![format!("# {}", recipe.title), String::new()];
-    lines.push(
-        if provider == crate::provider::GOOGLE_PLAY {
-            "Every operation below is called through `call_api` with `name` = the operation name. \
-             Call `get_tool_details(name)` before the first POST/PATCH of each operation: `_body` is the JSON body, \
-             `filePath` (or `_file`) uploads a file, collections page with `pageToken`/`token` and dangerous \
-             operations need `confirm: true`. Responses are plain JSON: ids come from the body \
-             (editId, versionCode, reviewId...). The server keeps the newest edit per package open for 2 h, \
-             so `edits_*` calls may omit editId; nothing is live until `edits_commit`. \
-             If a step fails with 400/403/409, read the hint in the error and adjust instead of retrying blindly."
-                .to_string()
-        } else {
-            "Every operation below is called through `call_api` with `name` = the operation name. \
-             Call `get_tool_details(name)` before the first POST/PATCH of each operation to get the exact \
-             body schema and attribute enums. Responses are JSON:API: ids come from `data.id` / `data[].id`. \
-             Operation names and body fields are verified against the API catalog; the step order follows Apple's \
-             documented workflows - if a step fails with 403/409, re-read the error and adjust rather than retrying blindly."
-                .to_string()
-        },
-    );
+    let preamble = if provider == crate::provider::GOOGLE_PLAY {
+        "Every operation below is called through `call_api` with `name` = the operation name. \
+         Call `get_tool_details(name)` before the first POST/PATCH of each operation: `_body` is the JSON body, \
+         `filePath` (or `_file`) uploads a file, collections page with `pageToken`/`token` and dangerous \
+         operations need `confirm: true`. Responses are plain JSON: ids come from the body \
+         (editId, versionCode, reviewId...). The server keeps the newest edit per package open for 2 h, \
+         so `edits_*` calls may omit editId; nothing is live until `edits_commit`. \
+         If a step fails with 400/403/409, read the hint in the error and adjust instead of retrying blindly."
+    } else if provider == crate::provider::MICROSOFT_STORE {
+        "Every operation below is called through `call_api` with `name` = the operation name. \
+         Call `get_tool_details(name)` before the first PUT/POST: PUT operations take the WHOLE submission \
+         resource returned by create/get (read-only fields are ignored). The archive upload \
+         (`applications_submissions_uploadarchive`) takes `sasUrl` (the submission's fileUploadUrl) plus \
+         `filePath` or `contentBase64`. Responses are plain JSON: ids come from the body \
+         (id, flightId, inAppProductId...); lists page with `@nextLink`. Destructive operations need \
+         `confirm: true`. If a step fails with 400/409, read the hint in the error and adjust instead of retrying blindly."
+    } else {
+        "Every operation below is called through `call_api` with `name` = the operation name. \
+         Call `get_tool_details(name)` before the first POST/PATCH of each operation to get the exact \
+         body schema and attribute enums. Responses are JSON:API: ids come from `data.id` / `data[].id`. \
+         Operation names and body fields are verified against the API catalog; the step order follows Apple's \
+         documented workflows - if a step fails with 403/409, re-read the error and adjust rather than retrying blindly."
+    };
+    lines.push(preamble.to_string());
     lines.push(String::new());
     for step in &recipe.steps {
         lines.push(sub(step));
@@ -539,6 +553,9 @@ pub fn instructions(knowledge: &Knowledge, total_ops: usize) -> String {
 pub fn instructions_for(provider: &str, knowledge: &Knowledge, total_ops: usize) -> String {
     if provider == crate::provider::GOOGLE_PLAY {
         return google_instructions(knowledge, total_ops);
+    }
+    if provider == crate::provider::MICROSOFT_STORE {
+        return microsoft_instructions(knowledge, total_ops);
     }
     let mut s = String::new();
     s.push_str(&format!(
@@ -604,6 +621,34 @@ pub fn google_instructions(knowledge: &Knowledge, total_ops: usize) -> String {
         s.push_str(&format!("- {}: {}\n", r.id, d));
     }
     s.push_str("\nDestructive calls (flagged dangerous) require confirm: true and the user's explicit go-ahead; refunds, revokes, deletes and app-recovery deploys cannot be undone.\n");
+    s
+}
+
+/// Server instructions of the `msstore-mcp` binary.
+pub fn microsoft_instructions(knowledge: &Knowledge, total_ops: usize) -> String {
+    let mut s = String::new();
+    s.push_str(&format!(
+        "Microsoft Store submission API (Partner Center, manage.devcenter.microsoft.com/v1.0/my) with {total_ops} operations exposed through 4 tools (search_apis, get_tool_details, call_api, list_categories).\n\n"
+    ));
+    s.push_str("## How to find the right operation\n");
+    s.push_str("- search_apis is tokenized and ranked; use 1-4 keywords (e.g. 'create submission', 'package flight', 'add-on', 'price tiers'). Names follow <resource>_<action>: applications_list, applications_submissions_create / _get / _update / _commit / _status / _delete / _uploadarchive / _pricetiers, flights_* and flights_submissions_*, inappproducts_* and inappproducts_submissions_*.\n");
+    s.push_str("- Always call get_tool_details(name) before PUT/POST: it returns path/query params, the body schema and the response schema. GETs only need the path params shown in the path.\n");
+    s.push_str("- call_api arguments: path params by name (applicationId, submissionId, flightId, inAppProductId), query params by name (top, skip), the JSON body under `_body` (remaining keys are accepted as the body when `_body` is absent), `confirm: true` for the 5 dangerous operations (applications_submissions_delete, flights_delete, flights_submissions_delete, inappproducts_delete, inappproducts_submissions_delete).\n");
+    s.push_str("- Submissions are the unit of work: `*_submissions_create` returns a COPY of the last published submission (or a template for a never-published product) with status PendingCommit and a `fileUploadUrl`; PUT the whole object back with your changes (`*_submissions_update`), then `*_commit`; poll `*_status` until Published or a *Failed state. The `id` of the pending submission is also on the parent resource (pendingApplicationSubmission / pendingFlightSubmission / pendingInAppProductSubmission).\n");
+    s.push_str("- Packages, listing images and trailers travel in ONE ZIP uploaded to fileUploadUrl: `applications_submissions_uploadarchive` with `sasUrl` = fileUploadUrl and `filePath` (absolute path under MSSTORE_UPLOAD_ROOTS) or `contentBase64` (<= 20 MiB). Every new file must be listed in the submission with fileStatus `PendingUpload` (applicationPackages[].fileName / flightPackages[] / listings images / trailers), else ingestion fails with MissingFiles.\n");
+    s.push_str("- Collections page with top/skip and return `@nextLink` verbatim (append to /v1.0/my); the server never auto-paginates.\n");
+    s.push_str("- Errors: {error:{httpStatus, code, message, hint, retryable}} - read `hint`. 409 InvalidState = a pending submission already exists (reuse its id) or the submission was edited in Partner Center (delete and recreate); 409 by design for mandatory updates / Store-managed consumables / Pricing Version 2 products (use Partner Center). 429/5xx are retried by the server with backoff.\n");
+    s.push_str("- Auth: Azure AD client credentials of an application associated with the Partner Center account (Account settings > User management) with the Store submission API; token resource https://manage.devcenter.microsoft.com, valid 60 minutes, refreshed automatically.\n\n");
+    s.push_str("## Task recipes (multi-call workflows)\n");
+    s.push_str("For these tasks, fetch the recipe first with prompts/get (name = recipe id, pass its arguments) instead of discovering the chain by searching:\n");
+    for r in &knowledge.recipes {
+        let d = r
+            .description
+            .strip_prefix("Use when the user wants to ")
+            .unwrap_or(&r.description);
+        s.push_str(&format!("- {}: {}\n", r.id, d));
+    }
+    s.push_str("\nDestructive calls (flagged dangerous) require confirm: true and the user's explicit go-ahead; committing a submission sends it to certification and cannot be edited afterwards (delete it to start over).\n");
     s
 }
 

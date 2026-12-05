@@ -5,6 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/topcheer/appstore-connect-mcp/main/install.sh | bash
 #   bash install.sh v1.1.0        # pin a specific version
 #   BIN=play-mcp bash install.sh  # the Google Play server instead
+#   BIN=msstore-mcp bash install.sh  # the Microsoft Store server instead
 #
 # Installs to ~/.local/bin/<bin> (override with PREFIX).
 set -euo pipefail
@@ -12,11 +13,11 @@ set -euo pipefail
 REPO="topcheer/appstore-connect-mcp"
 VERSION="${1:-}"
 PREFIX="${PREFIX:-$HOME/.local/bin}"
-# appstore-connect-mcp (Apple) or play-mcp (Google Play)
+# appstore-connect-mcp (Apple), play-mcp (Google Play) or msstore-mcp (Microsoft Store)
 BIN="${BIN:-appstore-connect-mcp}"
 case "$BIN" in
-  appstore-connect-mcp|play-mcp) ;;
-  *) echo "Unknown BIN=$BIN (appstore-connect-mcp | play-mcp)" >&2; exit 1 ;;
+  appstore-connect-mcp|play-mcp|msstore-mcp) ;;
+  *) echo "Unknown BIN=$BIN (appstore-connect-mcp | play-mcp | msstore-mcp)" >&2; exit 1 ;;
 esac
 
 # --- detect platform -------------------------------------------------

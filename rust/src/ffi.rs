@@ -66,12 +66,13 @@ fn mcp() -> Arc<Mcp> {
     fresh
 }
 
-/// `google-play` selects the Play store; anything else (including absent) is App Store Connect.
+/// `google-play` selects the Play store, `microsoft-store` the Store server;
+/// anything else (including absent) is App Store Connect.
 fn provider_of(name: Option<&str>) -> &'static str {
-    if name == Some(crate::provider::GOOGLE_PLAY) {
-        crate::provider::GOOGLE_PLAY
-    } else {
-        crate::provider::APP_STORE_CONNECT
+    match name {
+        Some(crate::provider::GOOGLE_PLAY) => crate::provider::GOOGLE_PLAY,
+        Some(crate::provider::MICROSOFT_STORE) => crate::provider::MICROSOFT_STORE,
+        _ => crate::provider::APP_STORE_CONNECT,
     }
 }
 
@@ -321,6 +322,13 @@ struct CredentialsInput {
     /// Path to a service-account JSON file (Google Play).
     #[serde(default)]
     service_account_file: Option<String>,
+    /// Azure AD tenant id / client id / client secret (Microsoft Store).
+    #[serde(default)]
+    tenant_id: Option<String>,
+    #[serde(default)]
+    client_id: Option<String>,
+    #[serde(default)]
+    client_secret: Option<String>,
     #[serde(default = "default_true")]
     remember: bool,
 }
@@ -368,6 +376,25 @@ pub extern "C" fn asc_set_credentials(config_json: *const c_char) -> *mut c_char
                 "appsList": check.apps,
                 "scopes": check.scopes,
                 "warnings": check.warnings,
+            }));
+        }
+        if provider == crate::provider::MICROSOFT_STORE {
+            let creds = crate::msstore::MsCredentials {
+                tenant_id: input.tenant_id.clone().unwrap_or_default(),
+                client_id: input.client_id.clone().unwrap_or_default(),
+                client_secret: input.client_secret.clone().unwrap_or_default(),
+                access_token: None,
+            };
+            let check =
+                block_on_core(state().install_microsoft_credentials(creds, input.remember))??;
+            telemetry().record(EventBuilder::system(&format!(
+                "Microsoft Store credentials installed · verified · {} app(s)",
+                check.apps.len()
+            )));
+            return ok(json!({
+                "provider": "microsoft-store",
+                "apps": check.apps.len(),
+                "appsList": check.apps,
             }));
         }
         let issuer_id = input.issuer_id.ok_or("issuerId is required")?;

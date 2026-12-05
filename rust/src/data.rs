@@ -15,6 +15,8 @@ pub const TOOLS_JSON: &str = include_str!("../tools.json");
 /// `scripts/generate-tools-gplay.py` from Discovery documents + the hand
 /// maintained Reporting API source).
 pub const GPLAY_TOOLS_JSON: Option<&str> = Some(include_str!("../gplay-tools.json"));
+/// Curated Microsoft Store catalog (scripts/generate-tools-msstore.py).
+pub const MSSTORE_TOOLS_JSON: &str = include_str!("../msstore-tools.json");
 
 /// A single parameter in a tool definition (path or query).
 #[derive(Deserialize, Debug, Clone)]
@@ -192,14 +194,22 @@ pub fn load_tools() -> ToolsData {
 }
 
 /// Catalog of one provider. `google-play` serves the generated Google
-/// catalog only; every other id (the default) serves App Store Connect. The
-/// two servers never mix catalogs (design section 7.1).
+/// catalog, `microsoft-store` the curated Store catalog; every other id (the
+/// default) serves App Store Connect. The servers never mix catalogs (design 7.1).
 pub fn load_tools_for(provider: &str) -> ToolsData {
     if provider == crate::provider::GOOGLE_PLAY {
         gplay_tools()
+    } else if provider == crate::provider::MICROSOFT_STORE {
+        msstore_tools()
     } else {
         load_tools()
     }
+}
+
+/// The embedded Microsoft Store catalog. Panics on malformed JSON - a catalog
+/// build bug, not a runtime condition.
+pub fn msstore_tools() -> ToolsData {
+    serde_json::from_str(MSSTORE_TOOLS_JSON).expect("msstore-tools.json must parse")
 }
 
 /// The embedded Google Play catalog. Panics on malformed JSON - a catalog

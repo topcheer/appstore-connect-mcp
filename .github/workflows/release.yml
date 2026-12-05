@@ -7,6 +7,7 @@
 #   appstore-connect-mcp-darwin-x86_64.tar.gz  (Intel Mac)
 #   appstore-connect-mcp-linux-x86_64.tar.gz   (glibc >= 2.31)
 #   play-mcp-{darwin-arm64,darwin-x86_64,linux-x86_64}.tar.gz  (Google Play server)
+#   msstore-mcp-{darwin-arm64,darwin-x86_64,linux-x86_64}.tar.gz (Microsoft Store server)
 #
 # Other platforms: `cargo install` from source, or the Docker image.
 # ─────────────────────────────────────────────────────────────────
@@ -66,7 +67,7 @@ jobs:
       - name: Package
         run: |
           cd rust/target/${{ matrix.target }}/release
-          for pair in "appstore-connect-mcp:appstore-connect-mcp" "play-mcp:play-mcp"; do
+          for pair in "appstore-connect-mcp:appstore-connect-mcp" "play-mcp:play-mcp" "msstore-mcp:msstore-mcp"; do
             BIN="${pair%%:*}"; ASSET="${pair##*:}-${{ matrix.asset }}"
             tar czf "$ASSET.tar.gz" "$BIN"
             shasum -a 256 "$ASSET.tar.gz" > "$ASSET.tar.gz.sha256"
@@ -82,4 +83,6 @@ jobs:
             appstore-connect-mcp-*.sha256
             play-mcp-*.tar.gz
             play-mcp-*.sha256
+            msstore-mcp-*.tar.gz
+            msstore-mcp-*.sha256
           generate_release_notes: true

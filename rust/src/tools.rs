@@ -80,8 +80,10 @@ pub fn tool_details(tool: &ToolDef, data: &ToolsData) -> Value {
 
     // Google Play additions (design 5.4): scopes, quota bucket, edit-session
     // semantics, upload/download arguments, metric sets and pagination.
-    if tool.api.is_some() {
+    if tool.provider() == crate::provider::GOOGLE_PLAY {
         obj.insert("googlePlay".into(), google_play_details(tool));
+    } else if tool.provider() == crate::provider::MICROSOFT_STORE {
+        obj.insert("microsoftStore".into(), microsoft_store_details(tool));
     }
 
     if let Some(bs) = tool
@@ -118,6 +120,45 @@ pub fn tool_details(tool: &ToolDef, data: &ToolsData) -> Value {
 
     obj.insert("example".into(), build_example(tool, data));
     Value::Object(obj)
+}
+
+/// The `microsoftStore` block of `get_tool_details` for one Store operation:
+/// the danger flag, the archive upload arguments and `@nextLink` paging.
+fn microsoft_store_details(tool: &ToolDef) -> Value {
+    let mut g = Map::new();
+    if let Some(reason) = &tool.dangerous {
+        g.insert("dangerous".into(), json!(true));
+        g.insert("confirmRequired".into(), json!(true));
+        g.insert("dangerousReason".into(), json!(reason));
+    }
+    if let Some(upload) = &tool.upload {
+        g.insert("upload".into(), upload.clone());
+        g.insert(
+            "uploadArgs".into(),
+            json!({
+                "sasUrl": "the submission's fileUploadUrl (Azure Blob SAS URI returned by *_submissions_create)",
+                "filePath": "absolute path of the ZIP (or single package) under MSSTORE_UPLOAD_ROOTS",
+                "contentBase64": "archive bytes inline instead of a file (<= 20 MiB)",
+                "_contentType": "media type; defaults to application/zip",
+                "result": "{ok, submissionId, fileName, bytes, sha256, files[]}; every new package/image/trailer of the submission must appear in files[]",
+            }),
+        );
+    }
+    if tool.query_params.iter().any(|p| p.name == "skip") {
+        g.insert(
+            "pagination".into(),
+            json!({
+                "top": "items per page (default 10)",
+                "skip": "items to bypass",
+                "nextLink": "`@nextLink` in the response is the relative path of the next page; pass its top/skip again until absent",
+            }),
+        );
+    }
+    g.insert(
+        "auth".into(),
+        json!("Azure AD access token of an application associated with the Partner Center account (resource https://manage.devcenter.microsoft.com); handled by the server"),
+    );
+    Value::Object(g)
 }
 
 /// Full OAuth scope URL for a short scope name (`androidpublisher` ->

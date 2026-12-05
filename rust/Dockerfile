@@ -9,7 +9,8 @@
 # embeds ../src/tools.json at compile time:
 #   docker build -f rust/Dockerfile -t appstore-connect-mcp-rust .
 #   docker build -f rust/Dockerfile --build-arg BIN=play-mcp -t appstore-connect-mcp:gplay .
-# BIN picks which server ships (appstore-connect-mcp | play-mcp); both are built.
+#   docker build -f rust/Dockerfile --build-arg BIN=msstore-mcp -t appstore-connect-mcp:msstore .
+# BIN picks which server ships (appstore-connect-mcp | play-mcp | msstore-mcp); all are built.
 # ─────────────────────────────────────────────────────────────────
 
 # ── Stage 1: Build ───────────────────────────────────────────────
@@ -40,6 +41,9 @@ COPY rust/recipes.json ./recipes.json
 # Google Play catalog + recipes (data.rs / knowledge.rs include_str!("../gplay-*.json"))
 COPY rust/gplay-tools.json ./gplay-tools.json
 COPY rust/gplay-recipes.json ./gplay-recipes.json
+# Microsoft Store catalog + recipes (data.rs / knowledge.rs include_str!("../msstore-*.json"))
+COPY rust/msstore-tools.json ./msstore-tools.json
+COPY rust/msstore-recipes.json ./msstore-recipes.json
 # Demo fixtures and the codegen client helpers are embedded too
 # (demo.rs / codegen.rs include_str!("../demo/…"), ("../helpers/…"))
 COPY rust/demo ./demo
@@ -54,7 +58,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     BUILDARCH="$(printf '%s' "$BUILDPLATFORM" | cut -d/ -f2)"; \
     if [ "$TARGETARCH" = "$BUILDARCH" ]; then \
         cargo build --release --locked; \
-        cp target/release/appstore-connect-mcp target/release/play-mcp /usr/local/bin/; \
+        cp target/release/appstore-connect-mcp target/release/play-mcp target/release/msstore-mcp /usr/local/bin/; \
     elif [ "$TARGETARCH" = "arm64" ]; then \
         rustup target add aarch64-unknown-linux-gnu; \
         export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
@@ -63,7 +67,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
                AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar \
                BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-linux-gnu --sysroot=/usr/aarch64-linux-gnu"; \
         cargo build --release --locked --target aarch64-unknown-linux-gnu; \
-        cp target/aarch64-unknown-linux-gnu/release/appstore-connect-mcp target/aarch64-unknown-linux-gnu/release/play-mcp /usr/local/bin/; \
+        cp target/aarch64-unknown-linux-gnu/release/appstore-connect-mcp target/aarch64-unknown-linux-gnu/release/play-mcp target/aarch64-unknown-linux-gnu/release/msstore-mcp /usr/local/bin/; \
     elif [ "$TARGETARCH" = "amd64" ]; then \
         rustup target add x86_64-unknown-linux-gnu; \
         export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc \
@@ -72,7 +76,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
                AR_x86_64_unknown_linux_gnu=x86_64-linux-gnu-ar \
                BINDGEN_EXTRA_CLANG_ARGS="--target=x86_64-linux-gnu --sysroot=/usr/x86_64-linux-gnu"; \
         cargo build --release --locked --target x86_64-unknown-linux-gnu; \
-        cp target/x86_64-unknown-linux-gnu/release/appstore-connect-mcp target/x86_64-unknown-linux-gnu/release/play-mcp /usr/local/bin/; \
+        cp target/x86_64-unknown-linux-gnu/release/appstore-connect-mcp target/x86_64-unknown-linux-gnu/release/play-mcp target/x86_64-unknown-linux-gnu/release/msstore-mcp /usr/local/bin/; \
     else \
         echo "unsupported TARGETARCH=$TARGETARCH" >&2; exit 1; \
     fi
@@ -80,7 +84,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # ── Stage 2: Runtime ─────────────────────────────────────────────
 FROM debian:bookworm-slim AS runtime
 
-# Which server to ship: appstore-connect-mcp (default) or play-mcp (Google Play).
+# Which server to ship: appstore-connect-mcp (default), play-mcp (Google Play) or msstore-mcp (Microsoft Store).
 ARG BIN=appstore-connect-mcp
 
 LABEL org.opencontainers.image.title="appstore-connect-mcp-rust" \

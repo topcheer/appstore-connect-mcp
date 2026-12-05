@@ -31,6 +31,8 @@ pub struct Mcp {
     pub creds: RwLock<Option<Credentials>>,
     /// Present only on the `play-mcp` binary (Google Play provider).
     pub google: Option<std::sync::Arc<crate::gplay::http::Runtime>>,
+    /// Present only on the `msstore-mcp` binary (Microsoft Store provider).
+    pub microsoft: Option<std::sync::Arc<crate::msstore::http::Runtime>>,
     pub verbose: bool,
     pub tokens: TokenCache,
     pub http: reqwest::Client,
@@ -38,12 +40,12 @@ pub struct Mcp {
     pub telemetry: Option<Arc<Telemetry>>,
     /// Demo mode: `call_api` answers from fixtures instead of Apple.
     pub demo: AtomicBool,
-    /// Which store this server serves (crate::provider::APP_STORE_CONNECT or GOOGLE_PLAY).
+    /// Which store this server serves (crate::provider::APP_STORE_CONNECT, GOOGLE_PLAY or MICROSOFT_STORE).
     pub provider: &'static str,
 }
 impl Mcp {
     pub fn new(creds: Credentials, verbose: bool) -> Self {
-        Self::build(Some(creds), verbose, None, None)
+        Self::build(Some(creds), verbose, None, None, None)
     }
 
     /// Desktop helper: credentials up front, telemetry attached (ASC Hub Mac app).
@@ -52,12 +54,12 @@ impl Mcp {
         verbose: bool,
         telemetry: Arc<Telemetry>,
     ) -> Self {
-        Self::build(Some(creds), verbose, Some(telemetry), None)
+        Self::build(Some(creds), verbose, Some(telemetry), None, None)
     }
 
     /// Mobile: no credentials until pairing succeeds, telemetry attached.
     pub fn new_mobile(telemetry: Arc<Telemetry>) -> Self {
-        Self::build(None, false, Some(telemetry), None)
+        Self::build(None, false, Some(telemetry), None, None)
     }
 
     /// `play-mcp`: the Google Play catalog with its own runtime (design 7.1).
@@ -76,12 +78,35 @@ impl Mcp {
             verbose,
             telemetry,
             Some(std::sync::Arc::new(crate::gplay::http::Runtime::new(creds))),
+            None,
         ))
     }
 
-    /// Mobile server for either store: `google-play` serves the Google catalog
-    /// with an (initially unconfigured) Play runtime; anything else is App Store
-    /// Connect (design 6.1: the Hub picks the provider at `asc_server_start`).
+    /// `msstore-mcp`: the Microsoft Store catalog with its own runtime.
+    pub fn new_microsoft(creds: crate::msstore::MsCredentials, verbose: bool) -> Self {
+        Self::new_microsoft_with_telemetry(creds, verbose, None)
+    }
+
+    /// `msstore-mcp` with an activity log attached.
+    pub fn new_microsoft_with_telemetry(
+        creds: crate::msstore::MsCredentials,
+        verbose: bool,
+        telemetry: Option<Arc<Telemetry>>,
+    ) -> Self {
+        Self::with_microsoft_catalog(Self::build(
+            None,
+            verbose,
+            telemetry,
+            None,
+            Some(std::sync::Arc::new(crate::msstore::http::Runtime::new(
+                creds,
+            ))),
+        ))
+    }
+
+    /// Mobile server for any store: `google-play` / `microsoft-store` serve
+    /// their catalogs with an (initially unconfigured) runtime; anything else
+    /// is App Store Connect (design 6.1: the Hub picks the provider at `asc_server_start`).
     pub fn new_mobile_for(provider: &str, telemetry: Arc<Telemetry>) -> Self {
         if provider == crate::provider::GOOGLE_PLAY {
             let runtime = std::sync::Arc::new(crate::gplay::http::Runtime::new(
@@ -92,9 +117,22 @@ impl Mcp {
                 false,
                 Some(telemetry),
                 Some(runtime),
+                None,
             ));
         }
-        Self::build(None, false, Some(telemetry), None)
+        if provider == crate::provider::MICROSOFT_STORE {
+            let runtime = std::sync::Arc::new(crate::msstore::http::Runtime::new(
+                crate::msstore::MsCredentials::default(),
+            ));
+            return Self::with_microsoft_catalog(Self::build(
+                None,
+                false,
+                Some(telemetry),
+                None,
+                Some(runtime),
+            ));
+        }
+        Self::build(None, false, Some(telemetry), None, None)
     }
 
     fn with_google_catalog(mut mcp: Self) -> Self {
@@ -105,12 +143,33 @@ impl Mcp {
         mcp
     }
 
-    /// Credentials installed for *this* provider (Apple .p8 or Google service account).
+    fn with_microsoft_catalog(mut mcp: Self) -> Self {
+        mcp.provider = crate::provider::MICROSOFT_STORE;
+        mcp.data = crate::data::load_tools_for(crate::provider::MICROSOFT_STORE);
+        mcp.knowledge = knowledge::load_msstore_knowledge();
+        mcp.search = OpSearch::new(&mcp.data, &mcp.knowledge);
+        mcp
+    }
+
+    /// Credentials installed for *this* provider (Apple .p8, Google service account, Azure AD app).
     pub fn has_credentials(&self) -> bool {
         if self.provider == crate::provider::GOOGLE_PLAY {
             self.google.as_ref().is_some_and(|g| g.is_configured())
+        } else if self.provider == crate::provider::MICROSOFT_STORE {
+            self.microsoft.as_ref().is_some_and(|m| m.is_configured())
         } else {
             self.credentials().is_some()
+        }
+    }
+
+    /// Install (or replace) the Azure AD credentials of a `microsoft-store` server.
+    pub fn set_microsoft_credentials(&self, creds: crate::msstore::MsCredentials) -> bool {
+        match &self.microsoft {
+            Some(m) => {
+                m.set_credentials(creds);
+                true
+            }
+            None => false,
         }
     }
 
@@ -130,11 +189,17 @@ impl Mcp {
         self.google.as_ref()
     }
 
+    /// Runtime of the `msstore-mcp` server, if this is that server.
+    pub fn microsoft_runtime(&self) -> Option<&std::sync::Arc<crate::msstore::http::Runtime>> {
+        self.microsoft.as_ref()
+    }
+
     fn build(
         creds: Option<Credentials>,
         verbose: bool,
         telemetry: Option<Arc<Telemetry>>,
         google: Option<std::sync::Arc<crate::gplay::http::Runtime>>,
+        microsoft: Option<std::sync::Arc<crate::msstore::http::Runtime>>,
     ) -> Self {
         let data = load_tools();
         let knowledge = knowledge::load_knowledge();
@@ -153,6 +218,7 @@ impl Mcp {
                 .unwrap_or_default(),
             telemetry,
             google,
+            microsoft,
             demo: AtomicBool::new(false),
             provider: crate::provider::APP_STORE_CONNECT,
         }
@@ -170,6 +236,9 @@ impl Mcp {
         if let Some(g) = &self.google {
             g.set_credentials(crate::gplay::auth::GoogleCredentials::default());
         }
+        if let Some(m) = &self.microsoft {
+            m.set_credentials(crate::msstore::MsCredentials::default());
+        }
     }
 
     pub fn credentials(&self) -> Option<Credentials> {
@@ -181,10 +250,15 @@ impl Mcp {
         if let Some(g) = &self.google {
             g.set_demo(on);
         }
+        if let Some(m) = &self.microsoft {
+            m.set_demo(on);
+        }
     }
 
     pub fn is_demo(&self) -> bool {
-        self.demo.load(Ordering::Relaxed) || self.google.as_ref().is_some_and(|g| g.is_demo())
+        self.demo.load(Ordering::Relaxed)
+            || self.google.as_ref().is_some_and(|g| g.is_demo())
+            || self.microsoft.as_ref().is_some_and(|m| m.is_demo())
     }
 
     /// Handle one JSON-RPC message (or batch). Returns the response message,
@@ -277,7 +351,11 @@ impl Mcp {
             "protocolVersion": requested,
             "capabilities": { "tools": {}, "prompts": {} },
             "instructions": knowledge::instructions_for(self.provider, &self.knowledge, self.data.stats.total as usize),
-            "serverInfo": { "name": SERVER_NAME, "version": SERVER_VERSION },
+            // serverInfo carries the binary actually serving (play-mcp, msstore-mcp).
+            "serverInfo": {
+                "name": crate::provider::Provider::from_id(self.provider).map(|p| p.bin_name()).unwrap_or(SERVER_NAME),
+                "version": SERVER_VERSION
+            },
         })
     }
 
@@ -340,6 +418,7 @@ impl Mcp {
     /// tools/list time (parity with the TypeScript server's descriptions).
     fn tool_definitions(&self) -> Vec<Value> {
         let google = self.provider == crate::provider::GOOGLE_PLAY;
+        let microsoft = self.provider == crate::provider::MICROSOFT_STORE;
         let (catalog, _responses, search_desc, details_desc, call_desc, args_desc): (
             &str,
             &str,
@@ -356,6 +435,15 @@ impl Mcp {
                 "Execute any Google Play API operation. Workflow: search_apis to find the operation, get_tool_details for the exact body schema, then call_api. Edits are transactions: edits_insert -> mutations -> edits_validate -> edits_commit (the server remembers the open edit per package). Uploads take filePath/contentBase64; downloads take _saveTo; dangerous operations need confirm: true. Errors come back as isError text with an actionable hint.".into(),
                 "Arguments for the operation. Path params by name (packageName, editId, track...), query params by name (pageToken, updateMask, fields...). Body: \"_body\" with the JSON body (or the body fields directly). Uploads: \"filePath\" (absolute path under GPLAY_UPLOAD_ROOTS) or \"contentBase64\" (<= 20 MiB), optional \"_uploadType\" (media | multipart | resumable) and \"_contentType\". Downloads: \"_saveTo\" file name. \"confirm\": true for operations flagged dangerous.\"_accept\" overrides the Accept header.".into(),
             )
+        } else if microsoft {
+            (
+                "Microsoft Store submission API (Partner Center: apps, app submissions, package flights, add-ons)",
+                "plain JSON: read ids from the body (id, flightId, inAppProductId, pendingApplicationSubmission.id)",
+                "Search Microsoft Store submission API operations by keywords (ranked, synonym-aware: 'appx' finds packages, 'flight' finds package flights, 'submission status' finds the status calls). Returns matching operation names with method, path, category and a `dangerous` flag, best first. Use this first to find the right operation before calling call_api.".into(),
+                "Get full details of a specific Microsoft Store submission API operation. Returns: all path/query parameters with types and required status; the request body schema (the submission/flight/add-on resource with every field described) and an example body; the response schema; for the archive upload the protocol, media types and size limit. ALWAYS call this between search_apis and call_api: PUT takes the WHOLE submission resource.".into(),
+                "Execute any Microsoft Store submission API operation. Workflow: search_apis to find the operation, get_tool_details for the exact body schema, then call_api. Submissions are the unit of work: *_submissions_create (copy of the published one + fileUploadUrl) -> applications_submissions_uploadarchive (sasUrl + filePath) -> *_submissions_update (PUT whole object) -> *_submissions_commit -> *_submissions_status. 409 InvalidState = a pending submission already exists; dangerous operations need confirm: true. Errors come back as isError text with an actionable hint.".into(),
+                "Arguments for the operation. Path params by name (applicationId, submissionId, flightId, inAppProductId), query params by name (top, skip). Body: \"_body\" with the JSON body (or the body fields directly). Archive upload: \"sasUrl\" (the submission's fileUploadUrl) and \"filePath\" (absolute path under MSSTORE_UPLOAD_ROOTS) or \"contentBase64\" (<= 20 MiB). \"confirm\": true for operations flagged dangerous.".into(),
+            )
         } else {
             (
                 "App Store Connect API",
@@ -366,7 +454,7 @@ impl Mcp {
                 "Arguments for the operation. Path params: e.g. {\"id\": \"123456\"}. Query params: e.g. {\"filter[name]\": \"MyApp\", \"limit\": 10}. For POST/PATCH: include \"_body\" with the JSON:API request body - call get_tool_details first for the exact body schema (attributes, relationships and response field names). Optional \"_accept\" overrides the HTTP Accept header for non-JSON endpoints: salesReports/financeReports need \"application/a-gzip\" (gzip report; the Rust build returns metadata only), perfPowerMetrics needs \"*/*\".".into(),
             )
         };
-        let method_enum = if google {
+        let method_enum = if google || microsoft {
             json!(["GET", "POST", "PATCH", "PUT", "DELETE"])
         } else {
             json!(["GET", "POST", "PATCH", "DELETE"])
@@ -381,7 +469,7 @@ impl Mcp {
                         "query": { "type": "string", "description": "Search keywords (e.g. 'upload bundle', 'staged rollout', 'review submit', 'beta tester')" },
                         "category": { "type": "string", "description": "Filter by category. Use list_categories to see all options." },
                         "method": { "type": "string", "enum": method_enum, "description": "Filter by HTTP method" },
-                        "provider": { "type": "string", "enum": ["appstore-connect", "google-play"], "description": "Filter by store provider" }
+                        "provider": { "type": "string", "enum": ["appstore-connect", "google-play", "microsoft-store"], "description": "Filter by store provider" }
                     },
                     "required": ["query"]
                 }
@@ -499,9 +587,11 @@ impl Mcp {
                     "category": t.category,
                     "hasBody": t.has_body,
                 });
-                if t.provider() == crate::provider::GOOGLE_PLAY {
+                if t.provider() != crate::provider::APP_STORE_CONNECT {
                     row["api"] = json!(t.api_id());
-                    row["scopes"] = json!(t.scopes);
+                    if let Some(scopes) = &t.scopes {
+                        row["scopes"] = json!(scopes);
+                    }
                     if let Some(reason) = &t.dangerous {
                         row["dangerous"] = json!(reason);
                     }
@@ -575,7 +665,21 @@ impl Mcp {
             )));
         };
 
-        // Google Play operations take the gplay transport (design 6.2).
+        // Google Play and Microsoft Store operations take their own transports (design 6.2).
+        if tool.provider() == crate::provider::MICROSOFT_STORE {
+            let Some(runtime) = &self.microsoft else {
+                return ToolRun::local(Err(format!(
+                    "{op_name} is a Microsoft Store operation: run the msstore-mcp binary (MCP provider 'microsoft-store') to call it."
+                )));
+            };
+            if !runtime.is_configured() && !runtime.is_demo() {
+                return ToolRun::local(Err(format!(
+                    "{op_name} needs Microsoft Store credentials: set MICROSOFT_STORE_TENANT_ID, MICROSOFT_STORE_CLIENT_ID and MICROSOFT_STORE_CLIENT_SECRET (Azure AD application associated with the Partner Center account) or pass them to asc_set_credentials; MCP_DEMO=1 rehearses against fixtures."
+                )));
+            }
+            return crate::msstore::http::call_tool(runtime, tool, &op_args).await;
+        }
+
         if tool.provider() == crate::provider::GOOGLE_PLAY {
             let Some(runtime) = &self.google else {
                 return ToolRun::local(Err(format!(
@@ -1430,6 +1534,168 @@ mod tests {
         assert!(err && refused.contains("confirm: true"), "{refused}");
         let (unknown, err) = tool_text(&m, "call_api", json!({ "name": "edits_tracks_list", "arguments": { "packageName": "com.unknown.app" } })).await;
         assert!(err && unknown.contains("Package not found"), "{unknown}");
+    }
+
+    fn microsoft_mcp() -> Mcp {
+        Mcp::new_microsoft(crate::msstore::MsCredentials::default(), false)
+    }
+
+    #[tokio::test]
+    async fn microsoft_server_serves_store_catalog_and_recipes() {
+        let m = microsoft_mcp();
+        assert_eq!(m.provider, crate::provider::MICROSOFT_STORE);
+        assert!(!m.has_credentials(), "no Azure AD app configured yet");
+        let init = m
+            .handle_message(
+                &json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            init.pointer("/result/serverInfo/name").unwrap(),
+            "msstore-mcp"
+        );
+        let instructions = init
+            .pointer("/result/instructions")
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(
+            instructions.starts_with("Microsoft Store"),
+            "{instructions}"
+        );
+        assert!(instructions.contains("msstore-submit-app"));
+        assert!(
+            !instructions.contains("edits_commit"),
+            "Google recipes stay on the Play server"
+        );
+
+        let list = m
+            .handle_message(
+                &json!({ "jsonrpc": "2.0", "id": 2, "method": "prompts/list", "params": {} }),
+            )
+            .await
+            .unwrap();
+        let names: Vec<&str> = list
+            .pointer("/result/prompts")
+            .and_then(Value::as_array)
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names.len(), 6, "{names:?}");
+        assert!(names.iter().all(|n| n.starts_with("msstore-")), "{names:?}");
+
+        let rendered = m
+            .handle_message(&json!({ "jsonrpc": "2.0", "id": 3, "method": "prompts/get", "params": { "name": "msstore-gradual-rollout", "arguments": { "application_id": "9NBLGGH4R315", "file": "/tmp/pkg.zip", "package_file": "Contoso_1.1.0.0_x64.msix" } } }))
+            .await
+            .unwrap();
+        let text = rendered
+            .pointer("/result/messages/0/content/text")
+            .and_then(Value::as_str)
+            .unwrap();
+        assert!(
+            text.contains("9NBLGGH4R315") && text.contains("packageRollout"),
+            "{text}"
+        );
+
+        let tools = m
+            .handle_message(
+                &json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/list", "params": {} }),
+            )
+            .await
+            .unwrap();
+        let providers = tools
+            .pointer("/result/tools/0/inputSchema/properties/provider/enum")
+            .and_then(Value::as_array)
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            providers,
+            ["appstore-connect", "google-play", "microsoft-store"]
+        );
+
+        let (search, _) = tool_text(&m, "search_apis", json!({ "query": "upload package" })).await;
+        let v: Value = serde_json::from_str(&search).unwrap();
+        assert_eq!(
+            v["results"][0]["name"],
+            "applications_submissions_uploadarchive"
+        );
+        let (details, _) =
+            tool_text(&m, "get_tool_details", json!({ "name": "flights_delete" })).await;
+        let v: Value = serde_json::from_str(&details).unwrap();
+        assert_eq!(v["microsoftStore"]["dangerous"], true);
+        assert!(v.get("googlePlay").is_none());
+
+        // Without credentials (and not in demo mode) the call is refused with a hint.
+        let (out, err) = tool_text(
+            &m,
+            "call_api",
+            json!({ "name": "applications_list", "arguments": {} }),
+        )
+        .await;
+        assert!(err && out.contains("MICROSOFT_STORE"), "{out}");
+    }
+
+    #[tokio::test]
+    async fn microsoft_mobile_server_takes_its_own_credentials() {
+        let m = Mcp::new_mobile_for(
+            crate::provider::MICROSOFT_STORE,
+            std::sync::Arc::new(Telemetry::default()),
+        );
+        assert_eq!(m.provider, crate::provider::MICROSOFT_STORE);
+        assert!(m.microsoft_runtime().is_some());
+        assert!(
+            m.google_runtime().is_none(),
+            "no Play runtime on the Store server"
+        );
+        assert!(m.set_google_credentials(Default::default()) == false);
+        assert!(m.set_microsoft_credentials(crate::msstore::MsCredentials {
+            tenant_id: "t".into(),
+            client_id: "c".into(),
+            client_secret: "s".into(),
+            access_token: None,
+        }));
+        assert!(m.has_credentials());
+        m.clear_credentials();
+        assert!(!m.has_credentials());
+    }
+
+    /// R-TEL-1 / R-SEC-1: events carry provider and operation, never secrets.
+    #[tokio::test]
+    async fn microsoft_telemetry_carries_provider_and_operation_only() {
+        let t = std::sync::Arc::new(Telemetry::default());
+        let m = Mcp::new_microsoft_with_telemetry(
+            crate::msstore::MsCredentials {
+                access_token: Some("demo-secret-token".into()),
+                ..Default::default()
+            },
+            false,
+            Some(t.clone()),
+        );
+        m.set_demo(true);
+        let (out, err) = tool_text(
+            &m,
+            "call_api",
+            json!({ "name": "applications_get", "arguments": { "applicationId": "9NBLGGH4R315" } }),
+        )
+        .await;
+        assert!(!err, "{out}");
+        let events = t.drain();
+        let call = events
+            .iter()
+            .find(|e| serde_json::to_value(e).unwrap()["tool"] == "call_api")
+            .expect("call_api event");
+        let v = serde_json::to_value(call).unwrap();
+        assert_eq!(v["request"]["provider"], "microsoft-store");
+        assert_eq!(v["request"]["operationId"], "applications_get");
+        assert!(
+            !serde_json::to_string(&v)
+                .unwrap()
+                .contains("demo-secret-token")
+        );
+        assert_eq!(v["response"]["demo"], true);
     }
 
     /// R-TEL-1 / R-SEC-1: events carry provider, api and package, never tokens or bodies.

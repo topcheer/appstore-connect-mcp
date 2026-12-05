@@ -68,6 +68,18 @@ struct Args {
     #[arg(long)]
     service_account_file: Option<String>,
 
+    /// Azure AD tenant id of the Partner Center application (msstore-mcp)
+    #[arg(long)]
+    tenant_id: Option<String>,
+
+    /// Azure AD client id (msstore-mcp)
+    #[arg(long)]
+    client_id: Option<String>,
+
+    /// Azure AD client secret / key (msstore-mcp)
+    #[arg(long)]
+    client_secret: Option<String>,
+
     /// Verbose logging to stderr
     #[arg(long)]
     verbose: bool,
@@ -78,20 +90,41 @@ struct Args {
 }
 
 /// Parse the command line with the binary name and description of the
-/// provider being run (`appstore-connect-mcp` or `play-mcp`). The other
-/// provider's credential flags are hidden so `--help` stays honest.
+/// provider being run (`appstore-connect-mcp`, `play-mcp` or `msstore-mcp`). The
+/// other providers' credential flags are hidden so `--help` stays honest.
 fn parse_args(provider: Provider) -> Args {
     let mut command = Args::command()
         .name(provider.bin_name())
         .about(provider.about());
-    if provider == Provider::GooglePlay {
-        command = command
-            .mut_arg("issuer_id", |a| a.hide(true))
-            .mut_arg("key_id", |a| a.hide(true))
-            .mut_arg("p8_file", |a| a.hide(true));
-    } else {
-        command = command.mut_arg("service_account_file", |a| a.hide(true));
-    }
+    let hide = |c: clap::Command, names: &[&str]| {
+        names.iter().fold(c, |c, n| c.mut_arg(n, |a| a.hide(true)))
+    };
+    command = match provider {
+        Provider::GooglePlay => hide(
+            command,
+            &[
+                "issuer_id",
+                "key_id",
+                "p8_file",
+                "tenant_id",
+                "client_id",
+                "client_secret",
+            ],
+        ),
+        Provider::MicrosoftStore => hide(
+            command,
+            &["issuer_id", "key_id", "p8_file", "service_account_file"],
+        ),
+        Provider::AppStoreConnect => hide(
+            command,
+            &[
+                "service_account_file",
+                "tenant_id",
+                "client_id",
+                "client_secret",
+            ],
+        ),
+    };
     let matches = command.get_matches();
     Args::from_arg_matches(&matches).unwrap_or_else(|e| e.exit())
 }
@@ -159,6 +192,8 @@ fn hub_support_dir_for(provider: Provider) -> Option<PathBuf> {
     match provider {
         Provider::AppStoreConnect => hub_support_dir(),
         Provider::GooglePlay => pick_hub_dir(&default_service_account_files()),
+        // No Store hub app yet: credentials come from the environment or flags.
+        Provider::MicrosoftStore => None,
     }
 }
 
@@ -216,6 +251,9 @@ pub fn load_config(provider: Provider) -> Result<(ServerConfig, bool), String> {
     let check = args.check;
     if provider == Provider::GooglePlay {
         return load_google_config(args, check);
+    }
+    if provider == Provider::MicrosoftStore {
+        return load_microsoft_config(args, check);
     }
 
     let transport = parse_transport(args.transport)?;
@@ -287,6 +325,49 @@ pub fn load_config(provider: Provider) -> Result<(ServerConfig, bool), String> {
         ServerConfig {
             credentials,
             google: None,
+            microsoft: None,
+            transport,
+            port,
+            host,
+            verbose,
+        },
+        check,
+    ))
+}
+
+/// `msstore-mcp`: Azure AD credentials from `--tenant-id/--client-id/--client-secret`
+/// or the `MICROSOFT_STORE_*` environment. `MCP_DEMO=1` starts without any.
+fn load_microsoft_config(args: Args, check: bool) -> Result<(ServerConfig, bool), String> {
+    use crate::msstore::MsCredentials;
+    let transport = parse_transport(args.transport)?;
+    let verbose = args.verbose || std::env::var("MCP_VERBOSE").as_deref() == Ok("1");
+    let (port, host) = parse_port_host(args.port, args.host)?;
+    let demo = std::env::var("MCP_DEMO").as_deref() == Ok("1");
+    let flag = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let mut creds = MsCredentials::from_env();
+    if let Some(v) = flag(args.tenant_id) {
+        creds.tenant_id = v;
+    }
+    if let Some(v) = flag(args.client_id) {
+        creds.client_id = v;
+    }
+    if let Some(v) = flag(args.client_secret) {
+        creds.client_secret = v;
+    }
+    if demo {
+        // R-DEMO-1: a placeholder token keeps `is_configured()` true; the demo
+        // runtime never sends a request.
+        if !creds.is_configured() {
+            creds.access_token = Some("demo".into());
+        }
+    } else {
+        creds.validate()?;
+    }
+    Ok((
+        ServerConfig {
+            credentials: Credentials::default(),
+            google: None,
+            microsoft: Some(creds),
             transport,
             port,
             host,
@@ -380,6 +461,7 @@ fn load_google_config(args: Args, check: bool) -> Result<(ServerConfig, bool), S
         ServerConfig {
             credentials: Credentials::default(),
             google: Some(google),
+            microsoft: None,
             transport,
             port,
             host,
@@ -418,18 +500,27 @@ pub async fn run(provider: Provider) {
         Err(e) => die(&e),
     };
     let google = config.google.clone();
+    let microsoft = config.microsoft.clone();
     let demo = std::env::var("MCP_DEMO").as_deref() == Ok("1");
 
     // `--check`: what the hub app calls after the user enters a key.
     if check {
-        let (report, ok) = match &google {
-            Some(g) => {
+        let (report, ok) = match (&google, &microsoft) {
+            (Some(g), _) => {
                 let result = crate::gplay::auth::verify_credentials(g).await;
                 let ok = result.ok;
                 let report = serde_json::to_value(&result).unwrap_or_default();
                 (report, ok)
             }
-            None => match auth::validate_credentials(&config.credentials)
+            (None, Some(m)) => {
+                match crate::msstore::auth::verify_credentials(m, &crate::msstore::http::api_base())
+                    .await
+                {
+                    Ok(r) => (serde_json::to_value(&r).unwrap_or_default(), r.ok),
+                    Err(e) => (serde_json::json!({ "ok": false, "error": e }), false),
+                }
+            }
+            (None, None) => match auth::validate_credentials(&config.credentials)
                 .and_then(|_| block_on(mobile::verify_credentials(&config.credentials)))
             {
                 Ok(apps) => (serde_json::json!({ "ok": true, "apps": apps }), true),
@@ -446,8 +537,8 @@ pub async fn run(provider: Provider) {
     }
 
     // Validate, then prove the key works by minting a token (skipped in demo mode).
-    match &google {
-        Some(g) => {
+    match (&google, &microsoft) {
+        (Some(g), _) => {
             if let Err(e) = g.validate() {
                 die(&e);
             }
@@ -459,7 +550,19 @@ pub async fn run(provider: Provider) {
                 die(&format!("{e}"));
             }
         }
-        None => {
+        (None, Some(m)) => {
+            if let Err(e) = m.validate() {
+                die(&e);
+            }
+            if !demo
+                && let Err(e) = crate::msstore::auth::TokenCache::new()
+                    .get_token(m, false)
+                    .await
+            {
+                die(&e);
+            }
+        }
+        (None, None) => {
             if let Err(e) = auth::validate_credentials(&config.credentials) {
                 die(&e);
             }
@@ -483,34 +586,36 @@ pub async fn run(provider: Provider) {
         Transport::Http => None,
     };
     let verbose = config.verbose;
-    let mcp: std::sync::Arc<mcp::Mcp> = match (telemetry_sink, &google) {
-        (Some(path), Some(g)) => {
-            if let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            std::sync::Arc::new(mcp::Mcp::new_google_with_telemetry(
-                g.clone(),
-                verbose,
-                Some(std::sync::Arc::new(telemetry::Telemetry::with_sink(Some(
-                    path,
-                )))),
-            ))
+    let telemetry_of = |path: &PathBuf| {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
         }
-        (None, Some(g)) => std::sync::Arc::new(mcp::Mcp::new_google(g.clone(), verbose)),
-        (Some(path), None) => {
-            if let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            std::sync::Arc::new(mcp::Mcp::new_with_telemetry(
-                config.credentials.clone(),
-                verbose,
-                std::sync::Arc::new(telemetry::Telemetry::with_sink(Some(path))),
-            ))
+        std::sync::Arc::new(telemetry::Telemetry::with_sink(Some(path.clone())))
+    };
+    let mcp: std::sync::Arc<mcp::Mcp> = match (&telemetry_sink, &google, &microsoft) {
+        (Some(path), Some(g), _) => std::sync::Arc::new(mcp::Mcp::new_google_with_telemetry(
+            g.clone(),
+            verbose,
+            Some(telemetry_of(path)),
+        )),
+        (None, Some(g), _) => std::sync::Arc::new(mcp::Mcp::new_google(g.clone(), verbose)),
+        (Some(path), _, Some(m)) => std::sync::Arc::new(mcp::Mcp::new_microsoft_with_telemetry(
+            m.clone(),
+            verbose,
+            Some(telemetry_of(path)),
+        )),
+        (None, _, Some(m)) => std::sync::Arc::new(mcp::Mcp::new_microsoft(m.clone(), verbose)),
+        (Some(path), None, None) => std::sync::Arc::new(mcp::Mcp::new_with_telemetry(
+            config.credentials.clone(),
+            verbose,
+            telemetry_of(path),
+        )),
+        (None, None, None) => {
+            std::sync::Arc::new(mcp::Mcp::new(config.credentials.clone(), verbose))
         }
-        (None, None) => std::sync::Arc::new(mcp::Mcp::new(config.credentials.clone(), verbose)),
     };
     // `--status <package>`: what the Play Console Hub popover refreshes.
-    if let Some(package) = status_package() {
+    if let Some(package) = status_package().filter(|_| provider == Provider::GooglePlay) {
         let tracks = mcp
             .query_gplay(
                 "edits_tracks",

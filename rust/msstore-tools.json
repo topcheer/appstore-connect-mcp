@@ -1,0 +1,2608 @@
+{
+  "$comment": "Microsoft Store submission API catalog for msstore-mcp. Curated from learn.microsoft.com/windows/uwp/monetize (get-all-apps, get-an-app, get-flights-for-an-app, get-add-ons-for-an-app, manage-app-submissions, manage-add-on-submissions, manage-flight-submissions, manage-add-ons, create-a-flight, create-an-app-submission, create-and-manage-submissions-using-windows-store-services) on 2026-12-05. Regenerate: python3 scripts/generate-tools-msstore.py",
+  "provider": "microsoft-store",
+  "apiVersion": "v1.0",
+  "baseUrl": "https://manage.devcenter.microsoft.com/v1.0/my",
+  "stats": {
+    "total": 32,
+    "by_method": {
+      "GET": 14,
+      "POST": 8,
+      "PUT": 5,
+      "DELETE": 5
+    },
+    "by_api": {
+      "submission": 32
+    }
+  },
+  "categories": [
+    "submission.applications",
+    "submission.inappproducts",
+    "submission.applications.flights",
+    "submission.applications.submissions",
+    "submission.inappproducts.submissions",
+    "submission.applications.flights.submissions"
+  ],
+  "bodySchemas": {
+    "ms:ApplicationSubmission": {
+      "type": "object",
+      "description": "App submission resource. The app must already have one completed submission with age ratings filled in. Update = PUT the object returned by create/get with your changes; create returns a copy of the last published submission plus a fresh fileUploadUrl.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Submission id (read-only)."
+        },
+        "friendlyName": {
+          "type": "string",
+          "description": "Submission name shown in Partner Center (read-only)."
+        },
+        "applicationCategory": {
+          "type": "string",
+          "description": "Category and subcategory joined by `_`, e.g. BooksAndReference_EReader."
+        },
+        "pricing": {
+          "$ref": "ms:Pricing",
+          "description": "Pricing resource."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public | Private | Hidden | NotSet.",
+          "enum": [
+            "Public",
+            "Private",
+            "Hidden",
+            "NotSet"
+          ]
+        },
+        "targetPublishMode": {
+          "type": "string",
+          "description": "Immediate | Manual | SpecificDate.",
+          "enum": [
+            "Immediate",
+            "Manual",
+            "SpecificDate"
+          ]
+        },
+        "targetPublishDate": {
+          "type": "string",
+          "description": "Publish date in ISO 8601 when targetPublishMode is SpecificDate; otherwise 1601-01-01T00:00:00Z."
+        },
+        "listings": {
+          "type": "object",
+          "description": "Dictionary keyed by language (e.g. `en-us`, `de-de`); each value is a listing resource {baseListing, platformOverrides}. Listing language keys must match the package languages.",
+          "properties": {}
+        },
+        "hardwarePreferences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Hardware preference.",
+            "enum": [
+              "Touch",
+              "Keyboard",
+              "Mouse",
+              "Camera",
+              "NfcHce",
+              "Nfc",
+              "BluetoothLE",
+              "Telephony"
+            ]
+          },
+          "description": "Hardware preferences (Windows 8.x only)."
+        },
+        "automaticBackupEnabled": {
+          "type": "boolean",
+          "description": "Allow Windows to include the app's data in OneDrive automatic backups."
+        },
+        "canInstallOnRemovableMedia": {
+          "type": "boolean",
+          "description": "Allow installation on removable storage (Windows 8.x only)."
+        },
+        "isGameDvrEnabled": {
+          "type": "boolean",
+          "description": "Enable Game DVR for the app."
+        },
+        "gamingOptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "Gaming options resource.",
+            "properties": {
+              "genres": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "Genre id (e.g. Games_InstantAction)."
+                },
+                "description": "Genres."
+              },
+              "isLocalMultiplayer": {
+                "type": "boolean",
+                "description": "Local multiplayer."
+              },
+              "isLocalCooperative": {
+                "type": "boolean",
+                "description": "Local co-op."
+              },
+              "isOnlineMultiplayer": {
+                "type": "boolean",
+                "description": "Online multiplayer."
+              },
+              "isOnlineCooperative": {
+                "type": "boolean",
+                "description": "Online co-op."
+              },
+              "isBroadcastingPrivilegeGranted": {
+                "type": "boolean",
+                "description": "Broadcasting enabled."
+              },
+              "isCrossPlayEnabled": {
+                "type": "boolean",
+                "description": "Cross-play with Xbox."
+              },
+              "kinectDataForExternal": {
+                "type": "string",
+                "description": "None | NotRequested | Required | Optional."
+              },
+              "isFullTrust": {
+                "type": "boolean",
+                "description": "Full-trust Win32 app (allows win32 app listings)."
+              },
+              "targetDeviceFamilies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "Device family with min version, e.g. `Windows.Desktop min version 10.0.10240.0`."
+                },
+                "description": "Target device families."
+              }
+            }
+          },
+          "description": "Up to one gaming options resource (games only)."
+        },
+        "hasExternalInAppProducts": {
+          "type": "boolean",
+          "description": "App lets users make purchases outside the Microsoft Store commerce system (Windows 8.x only)."
+        },
+        "meetAccessibilityGuidelines": {
+          "type": "boolean",
+          "description": "App has been tested against accessibility guidelines (recommended)."
+        },
+        "notesForCertification": {
+          "type": "string",
+          "description": "Notes for the certification testers (<= 1500 chars, e.g. test account credentials)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Read-only: None | Canceled | PendingCommit | CommitStarted | CommitFailed | PendingPublication | Publishing | Published | PublishFailed | PreProcessing | PreProcessingFailed | Certification | CertificationFailed | Release | ReleaseFailed."
+        },
+        "statusDetails": {
+          "$ref": "ms:StatusDetails",
+          "description": "Errors, warnings and certification reports."
+        },
+        "fileUploadUrl": {
+          "type": "string",
+          "description": "Read-only: Azure Blob SAS URI returned by create; PUT the ZIP with packages/images/trailers here (see applications_submissions_uploadarchive)."
+        },
+        "applicationPackages": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:ApplicationPackage",
+            "description": "Application package."
+          },
+          "description": "Packages in this submission; new packages use fileStatus PendingUpload."
+        },
+        "packageDeliveryOptions": {
+          "$ref": "ms:PackageDeliveryOptions",
+          "description": "Gradual rollout / mandatory update settings."
+        },
+        "enterpriseLicensing": {
+          "type": "string",
+          "description": "None | Online | Offline | OnlineAndOffline (Online = Store-managed licensing, Offline = disconnected licensing).",
+          "enum": [
+            "None",
+            "Online",
+            "Offline",
+            "OnlineAndOffline"
+          ]
+        },
+        "allowMicrosoftDecideAppAvailabilityToFutureDeviceFamilies": {
+          "type": "boolean",
+          "description": "Let Microsoft make the app available to future device families (Windows 8.x only)."
+        },
+        "allowTargetFutureDeviceFamilies": {
+          "type": "object",
+          "description": "Dictionary keyed by device family (Desktop, Mobile, Holographic, Xbox, Team) -> boolean (Windows 10+ only).",
+          "properties": {}
+        },
+        "trailers": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:Trailer",
+            "description": "Trailer."
+          },
+          "description": "Up to 15 video trailers."
+        }
+      }
+    },
+    "ms:Flight": {
+      "type": "object",
+      "description": "Package flight resource. Create/update body: friendlyName, groupIds, rankHigherThan.",
+      "properties": {
+        "flightId": {
+          "type": "string",
+          "description": "Flight id (read-only)."
+        },
+        "friendlyName": {
+          "type": "string",
+          "description": "Name of the package flight as shown in Partner Center."
+        },
+        "groupIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Flight group id (`0` = a known customer group; otherwise the group's id)."
+          },
+          "description": "Flight groups associated with this flight."
+        },
+        "rankHigherThan": {
+          "type": "string",
+          "description": "Friendly name of the flight ranked immediately below; `Non-flighted submission` when this flight outranks the non-flighted submission."
+        },
+        "pendingFlightSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Pending flight submission, if any."
+        },
+        "lastPublishedFlightSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Last published flight submission, if any."
+        }
+      }
+    },
+    "ms:FlightSubmission": {
+      "type": "object",
+      "description": "Package flight submission resource. Create returns a copy of the last published flight submission plus a fresh fileUploadUrl; update = PUT the whole object.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Submission id (read-only)."
+        },
+        "friendlyName": {
+          "type": "string",
+          "description": "Submission name (read-only)."
+        },
+        "fileUploadUrl": {
+          "type": "string",
+          "description": "Read-only: SAS URI for the ZIP with the flight packages (see applications_submissions_uploadarchive)."
+        },
+        "flightPackages": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:FlightPackage",
+            "description": "Flight package."
+          },
+          "description": "Packages of this flight submission; new packages use fileStatus PendingUpload."
+        },
+        "packageDeliveryOptions": {
+          "$ref": "ms:PackageDeliveryOptions",
+          "description": "Gradual rollout / mandatory update settings."
+        },
+        "status": {
+          "type": "string",
+          "description": "Read-only status (same enum as app submissions)."
+        },
+        "statusDetails": {
+          "$ref": "ms:StatusDetails",
+          "description": "Errors, warnings, certification reports."
+        }
+      }
+    },
+    "ms:AddOn": {
+      "type": "object",
+      "description": "Add-on resource. Create body: applicationIds, productId, productType.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Store ID of the add-on (read-only)."
+        },
+        "productId": {
+          "type": "string",
+          "description": "Developer-defined product id (the IAP id used in code; immutable once published)."
+        },
+        "productType": {
+          "type": "string",
+          "description": "Durable | Consumable | (Store-managed consumables and unmanaged consumables are not supported by the API for submissions).",
+          "enum": [
+            "Durable",
+            "Consumable"
+          ]
+        },
+        "applicationIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Store ID of the parent app."
+          },
+          "description": "Parent app (exactly one id) - create only."
+        },
+        "applications": {
+          "type": "object",
+          "description": "Read-only: `{value:[{id, resourceLocation}], totalCount}`.",
+          "properties": {}
+        },
+        "pendingInAppProductSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Pending add-on submission, if any."
+        },
+        "lastPublishedInAppProductSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Last published add-on submission, if any."
+        }
+      }
+    },
+    "ms:AddOnSubmission": {
+      "type": "object",
+      "description": "Add-on submission resource. Create returns a copy of the last published add-on submission; update = PUT the whole object.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Submission id (read-only)."
+        },
+        "friendlyName": {
+          "type": "string",
+          "description": "Submission name (read-only)."
+        },
+        "pricing": {
+          "$ref": "ms:Pricing",
+          "description": "Pricing resource (priceId etc.)."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public | Private | Hidden | NotSet.",
+          "enum": [
+            "Public",
+            "Private",
+            "Hidden",
+            "NotSet"
+          ]
+        },
+        "targetPublishMode": {
+          "type": "string",
+          "description": "Immediate | Manual | SpecificDate.",
+          "enum": [
+            "Immediate",
+            "Manual",
+            "SpecificDate"
+          ]
+        },
+        "targetPublishDate": {
+          "type": "string",
+          "description": "ISO 8601 date when targetPublishMode is SpecificDate."
+        },
+        "listings": {
+          "type": "object",
+          "description": "Dictionary keyed by language -> listing resource {baseListing:{title, description, logo:{fileName, fileStatus, id, imageType}}, platformOverrides?}.",
+          "properties": {}
+        },
+        "tag": {
+          "type": "string",
+          "description": "Custom developer tag (<= 3000 chars, not shown to customers)."
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Keyword (<= 50 chars)."
+          },
+          "description": "Up to 10 keywords (each <= 50 chars)."
+        },
+        "lifetime": {
+          "type": "string",
+          "description": "Durable only: Forever | OneDay | ThreeDays | FiveDays | SevenDays | FourteenDays | ThirtyDays | SixtyDays | NinetyDays | OneHundredTwentyDays | OneHundredEightyDays | ThreeHundredSixtyFiveDays | TwoHundredSeventyDays | FourHundredEightyDays | SevenHundredThirtyDays."
+        },
+        "contentDeveloperDependencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "Dependency.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Framework name."
+              },
+              "minVersion": {
+                "type": "string",
+                "description": "Minimum version."
+              }
+            }
+          },
+          "description": "Content developer dependencies (legacy, usually empty)."
+        },
+        "storeLogos": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:ListingImage",
+            "description": "Store logo."
+          },
+          "description": "Store logos (create/add new ones with fileStatus PendingUpload)."
+        },
+        "notesForCertification": {
+          "type": "string",
+          "description": "Notes for certification testers (<= 1500 chars)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Read-only status (same enum as app submissions)."
+        },
+        "statusDetails": {
+          "$ref": "ms:StatusDetails",
+          "description": "Errors, warnings, certification reports."
+        },
+        "fileUploadUrl": {
+          "type": "string",
+          "description": "Read-only: SAS URI for listing images/logos (not needed when no new files are added)."
+        }
+      }
+    }
+  },
+  "resourceSchemas": {
+    "ms:Application": {
+      "type": "object",
+      "description": "Application resource.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Store ID of the app."
+        },
+        "primaryName": {
+          "type": "string",
+          "description": "Primary name of the app."
+        },
+        "packageFamilyName": {
+          "type": "string",
+          "description": "Package family name (PFN)."
+        },
+        "packageIdentityName": {
+          "type": "string",
+          "description": "Package identity name."
+        },
+        "publisherName": {
+          "type": "string",
+          "description": "Publisher display name."
+        },
+        "firstPublishedDate": {
+          "type": "string",
+          "description": "First publish date, ISO 8601 (1601-01-01 when never published)."
+        },
+        "pendingApplicationSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Pending submission, if any."
+        },
+        "lastPublishedApplicationSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Last published submission, if any."
+        },
+        "hasAdvancedListingPermission": {
+          "type": "boolean",
+          "description": "Account has advanced listing permission (game trailers etc.)."
+        }
+      }
+    },
+    "ms:ApplicationSubmission": {
+      "type": "object",
+      "description": "App submission resource. The app must already have one completed submission with age ratings filled in. Update = PUT the object returned by create/get with your changes; create returns a copy of the last published submission plus a fresh fileUploadUrl.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Submission id (read-only)."
+        },
+        "friendlyName": {
+          "type": "string",
+          "description": "Submission name shown in Partner Center (read-only)."
+        },
+        "applicationCategory": {
+          "type": "string",
+          "description": "Category and subcategory joined by `_`, e.g. BooksAndReference_EReader."
+        },
+        "pricing": {
+          "$ref": "ms:Pricing",
+          "description": "Pricing resource."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public | Private | Hidden | NotSet.",
+          "enum": [
+            "Public",
+            "Private",
+            "Hidden",
+            "NotSet"
+          ]
+        },
+        "targetPublishMode": {
+          "type": "string",
+          "description": "Immediate | Manual | SpecificDate.",
+          "enum": [
+            "Immediate",
+            "Manual",
+            "SpecificDate"
+          ]
+        },
+        "targetPublishDate": {
+          "type": "string",
+          "description": "Publish date in ISO 8601 when targetPublishMode is SpecificDate; otherwise 1601-01-01T00:00:00Z."
+        },
+        "listings": {
+          "type": "object",
+          "description": "Dictionary keyed by language (e.g. `en-us`, `de-de`); each value is a listing resource {baseListing, platformOverrides}. Listing language keys must match the package languages.",
+          "properties": {}
+        },
+        "hardwarePreferences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Hardware preference.",
+            "enum": [
+              "Touch",
+              "Keyboard",
+              "Mouse",
+              "Camera",
+              "NfcHce",
+              "Nfc",
+              "BluetoothLE",
+              "Telephony"
+            ]
+          },
+          "description": "Hardware preferences (Windows 8.x only)."
+        },
+        "automaticBackupEnabled": {
+          "type": "boolean",
+          "description": "Allow Windows to include the app's data in OneDrive automatic backups."
+        },
+        "canInstallOnRemovableMedia": {
+          "type": "boolean",
+          "description": "Allow installation on removable storage (Windows 8.x only)."
+        },
+        "isGameDvrEnabled": {
+          "type": "boolean",
+          "description": "Enable Game DVR for the app."
+        },
+        "gamingOptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "Gaming options resource.",
+            "properties": {
+              "genres": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "Genre id (e.g. Games_InstantAction)."
+                },
+                "description": "Genres."
+              },
+              "isLocalMultiplayer": {
+                "type": "boolean",
+                "description": "Local multiplayer."
+              },
+              "isLocalCooperative": {
+                "type": "boolean",
+                "description": "Local co-op."
+              },
+              "isOnlineMultiplayer": {
+                "type": "boolean",
+                "description": "Online multiplayer."
+              },
+              "isOnlineCooperative": {
+                "type": "boolean",
+                "description": "Online co-op."
+              },
+              "isBroadcastingPrivilegeGranted": {
+                "type": "boolean",
+                "description": "Broadcasting enabled."
+              },
+              "isCrossPlayEnabled": {
+                "type": "boolean",
+                "description": "Cross-play with Xbox."
+              },
+              "kinectDataForExternal": {
+                "type": "string",
+                "description": "None | NotRequested | Required | Optional."
+              },
+              "isFullTrust": {
+                "type": "boolean",
+                "description": "Full-trust Win32 app (allows win32 app listings)."
+              },
+              "targetDeviceFamilies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "description": "Device family with min version, e.g. `Windows.Desktop min version 10.0.10240.0`."
+                },
+                "description": "Target device families."
+              }
+            }
+          },
+          "description": "Up to one gaming options resource (games only)."
+        },
+        "hasExternalInAppProducts": {
+          "type": "boolean",
+          "description": "App lets users make purchases outside the Microsoft Store commerce system (Windows 8.x only)."
+        },
+        "meetAccessibilityGuidelines": {
+          "type": "boolean",
+          "description": "App has been tested against accessibility guidelines (recommended)."
+        },
+        "notesForCertification": {
+          "type": "string",
+          "description": "Notes for the certification testers (<= 1500 chars, e.g. test account credentials)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Read-only: None | Canceled | PendingCommit | CommitStarted | CommitFailed | PendingPublication | Publishing | Published | PublishFailed | PreProcessing | PreProcessingFailed | Certification | CertificationFailed | Release | ReleaseFailed."
+        },
+        "statusDetails": {
+          "$ref": "ms:StatusDetails",
+          "description": "Errors, warnings and certification reports."
+        },
+        "fileUploadUrl": {
+          "type": "string",
+          "description": "Read-only: Azure Blob SAS URI returned by create; PUT the ZIP with packages/images/trailers here (see applications_submissions_uploadarchive)."
+        },
+        "applicationPackages": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:ApplicationPackage",
+            "description": "Application package."
+          },
+          "description": "Packages in this submission; new packages use fileStatus PendingUpload."
+        },
+        "packageDeliveryOptions": {
+          "$ref": "ms:PackageDeliveryOptions",
+          "description": "Gradual rollout / mandatory update settings."
+        },
+        "enterpriseLicensing": {
+          "type": "string",
+          "description": "None | Online | Offline | OnlineAndOffline (Online = Store-managed licensing, Offline = disconnected licensing).",
+          "enum": [
+            "None",
+            "Online",
+            "Offline",
+            "OnlineAndOffline"
+          ]
+        },
+        "allowMicrosoftDecideAppAvailabilityToFutureDeviceFamilies": {
+          "type": "boolean",
+          "description": "Let Microsoft make the app available to future device families (Windows 8.x only)."
+        },
+        "allowTargetFutureDeviceFamilies": {
+          "type": "object",
+          "description": "Dictionary keyed by device family (Desktop, Mobile, Holographic, Xbox, Team) -> boolean (Windows 10+ only).",
+          "properties": {}
+        },
+        "trailers": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:Trailer",
+            "description": "Trailer."
+          },
+          "description": "Up to 15 video trailers."
+        }
+      }
+    },
+    "ms:Flight": {
+      "type": "object",
+      "description": "Package flight resource. Create/update body: friendlyName, groupIds, rankHigherThan.",
+      "properties": {
+        "flightId": {
+          "type": "string",
+          "description": "Flight id (read-only)."
+        },
+        "friendlyName": {
+          "type": "string",
+          "description": "Name of the package flight as shown in Partner Center."
+        },
+        "groupIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Flight group id (`0` = a known customer group; otherwise the group's id)."
+          },
+          "description": "Flight groups associated with this flight."
+        },
+        "rankHigherThan": {
+          "type": "string",
+          "description": "Friendly name of the flight ranked immediately below; `Non-flighted submission` when this flight outranks the non-flighted submission."
+        },
+        "pendingFlightSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Pending flight submission, if any."
+        },
+        "lastPublishedFlightSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Last published flight submission, if any."
+        }
+      }
+    },
+    "ms:FlightSubmission": {
+      "type": "object",
+      "description": "Package flight submission resource. Create returns a copy of the last published flight submission plus a fresh fileUploadUrl; update = PUT the whole object.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Submission id (read-only)."
+        },
+        "friendlyName": {
+          "type": "string",
+          "description": "Submission name (read-only)."
+        },
+        "fileUploadUrl": {
+          "type": "string",
+          "description": "Read-only: SAS URI for the ZIP with the flight packages (see applications_submissions_uploadarchive)."
+        },
+        "flightPackages": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:FlightPackage",
+            "description": "Flight package."
+          },
+          "description": "Packages of this flight submission; new packages use fileStatus PendingUpload."
+        },
+        "packageDeliveryOptions": {
+          "$ref": "ms:PackageDeliveryOptions",
+          "description": "Gradual rollout / mandatory update settings."
+        },
+        "status": {
+          "type": "string",
+          "description": "Read-only status (same enum as app submissions)."
+        },
+        "statusDetails": {
+          "$ref": "ms:StatusDetails",
+          "description": "Errors, warnings, certification reports."
+        }
+      }
+    },
+    "ms:FlightPackage": {
+      "type": "object",
+      "description": "Flight package resource. On update only fileName, fileStatus, minimumDirectXVersion and minimumSystemRam are required.",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "description": "Package file name exactly as it appears in the uploaded ZIP (.appx/.appxbundle/.msixbundle...)."
+        },
+        "fileStatus": {
+          "type": "string",
+          "description": "None | PendingUpload (new package) | Uploaded | PendingDelete.",
+          "enum": [
+            "None",
+            "PendingUpload",
+            "Uploaded",
+            "PendingDelete"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "Package id assigned by Partner Center (read-only)."
+        },
+        "version": {
+          "type": "string",
+          "description": "Version (read-only)."
+        },
+        "architecture": {
+          "type": "string",
+          "description": "Architecture (read-only)."
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Language tag."
+          },
+          "description": "Languages (read-only)."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Capability."
+          },
+          "description": "Capabilities (read-only)."
+        },
+        "minimumDirectXVersion": {
+          "type": "string",
+          "description": "None | DirectX93 | DirectX100."
+        },
+        "minimumSystemRam": {
+          "type": "string",
+          "description": "None | Memory2GB."
+        }
+      }
+    },
+    "ms:ApplicationPackage": {
+      "type": "object",
+      "description": "Application package resource. On update only fileName, fileStatus, minimumDirectXVersion and minimumSystemRam are required.",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "description": "Name of the package exactly as it appears in the uploaded ZIP (.appx, .appxbundle, .msix, .msixbundle, .appxupload, .msixupload)."
+        },
+        "fileStatus": {
+          "type": "string",
+          "description": "None | PendingUpload (set for new packages) | Uploaded | PendingDelete.",
+          "enum": [
+            "None",
+            "PendingUpload",
+            "Uploaded",
+            "PendingDelete"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "Package id assigned by Partner Center (read-only)."
+        },
+        "version": {
+          "type": "string",
+          "description": "Package version, e.g. 1.0.0.0 (read-only, parsed from the package)."
+        },
+        "architecture": {
+          "type": "string",
+          "description": "Architecture (e.g. x64, ARM, neutral) - read-only."
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "BCP-47 language tag."
+          },
+          "description": "Languages declared by the package - read-only."
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Capability name."
+          },
+          "description": "Capabilities declared by the package - read-only."
+        },
+        "minimumDirectXVersion": {
+          "type": "string",
+          "description": "None | DirectX93 | DirectX100 (Windows 8.x apps only)."
+        },
+        "minimumSystemRam": {
+          "type": "string",
+          "description": "None | Memory2GB (Windows 8.x apps only)."
+        },
+        "targetDeviceFamilies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Device family string."
+          },
+          "description": "Target device families - read-only."
+        }
+      }
+    },
+    "ms:AddOn": {
+      "type": "object",
+      "description": "Add-on resource. Create body: applicationIds, productId, productType.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Store ID of the add-on (read-only)."
+        },
+        "productId": {
+          "type": "string",
+          "description": "Developer-defined product id (the IAP id used in code; immutable once published)."
+        },
+        "productType": {
+          "type": "string",
+          "description": "Durable | Consumable | (Store-managed consumables and unmanaged consumables are not supported by the API for submissions).",
+          "enum": [
+            "Durable",
+            "Consumable"
+          ]
+        },
+        "applicationIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Store ID of the parent app."
+          },
+          "description": "Parent app (exactly one id) - create only."
+        },
+        "applications": {
+          "type": "object",
+          "description": "Read-only: `{value:[{id, resourceLocation}], totalCount}`.",
+          "properties": {}
+        },
+        "pendingInAppProductSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Pending add-on submission, if any."
+        },
+        "lastPublishedInAppProductSubmission": {
+          "$ref": "ms:SubmissionRef",
+          "description": "Last published add-on submission, if any."
+        }
+      }
+    },
+    "ms:AddOnSubmission": {
+      "type": "object",
+      "description": "Add-on submission resource. Create returns a copy of the last published add-on submission; update = PUT the whole object.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Submission id (read-only)."
+        },
+        "friendlyName": {
+          "type": "string",
+          "description": "Submission name (read-only)."
+        },
+        "pricing": {
+          "$ref": "ms:Pricing",
+          "description": "Pricing resource (priceId etc.)."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Public | Private | Hidden | NotSet.",
+          "enum": [
+            "Public",
+            "Private",
+            "Hidden",
+            "NotSet"
+          ]
+        },
+        "targetPublishMode": {
+          "type": "string",
+          "description": "Immediate | Manual | SpecificDate.",
+          "enum": [
+            "Immediate",
+            "Manual",
+            "SpecificDate"
+          ]
+        },
+        "targetPublishDate": {
+          "type": "string",
+          "description": "ISO 8601 date when targetPublishMode is SpecificDate."
+        },
+        "listings": {
+          "type": "object",
+          "description": "Dictionary keyed by language -> listing resource {baseListing:{title, description, logo:{fileName, fileStatus, id, imageType}}, platformOverrides?}.",
+          "properties": {}
+        },
+        "tag": {
+          "type": "string",
+          "description": "Custom developer tag (<= 3000 chars, not shown to customers)."
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Keyword (<= 50 chars)."
+          },
+          "description": "Up to 10 keywords (each <= 50 chars)."
+        },
+        "lifetime": {
+          "type": "string",
+          "description": "Durable only: Forever | OneDay | ThreeDays | FiveDays | SevenDays | FourteenDays | ThirtyDays | SixtyDays | NinetyDays | OneHundredTwentyDays | OneHundredEightyDays | ThreeHundredSixtyFiveDays | TwoHundredSeventyDays | FourHundredEightyDays | SevenHundredThirtyDays."
+        },
+        "contentDeveloperDependencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "Dependency.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Framework name."
+              },
+              "minVersion": {
+                "type": "string",
+                "description": "Minimum version."
+              }
+            }
+          },
+          "description": "Content developer dependencies (legacy, usually empty)."
+        },
+        "storeLogos": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:ListingImage",
+            "description": "Store logo."
+          },
+          "description": "Store logos (create/add new ones with fileStatus PendingUpload)."
+        },
+        "notesForCertification": {
+          "type": "string",
+          "description": "Notes for certification testers (<= 1500 chars)."
+        },
+        "status": {
+          "type": "string",
+          "description": "Read-only status (same enum as app submissions)."
+        },
+        "statusDetails": {
+          "$ref": "ms:StatusDetails",
+          "description": "Errors, warnings, certification reports."
+        },
+        "fileUploadUrl": {
+          "type": "string",
+          "description": "Read-only: SAS URI for listing images/logos (not needed when no new files are added)."
+        }
+      }
+    },
+    "ms:SubmissionRef": {
+      "type": "object",
+      "description": "Reference to a submission.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Submission id."
+        },
+        "resourceLocation": {
+          "type": "string",
+          "description": "Relative path under the base URL of the submission resource."
+        }
+      }
+    },
+    "ms:SubmissionStatus": {
+      "type": "object",
+      "description": "Submission status response. Poll until Published or a *Failed state.",
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "Current status (see the submission resource `status` enum)."
+        },
+        "statusDetails": {
+          "$ref": "ms:StatusDetails",
+          "description": "Errors, warnings, certification reports."
+        }
+      }
+    },
+    "ms:StatusDetails": {
+      "type": "object",
+      "description": "Status details resource: errors, warnings and certification reports of a submission.",
+      "properties": {
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:StatusDetail",
+            "description": "Error."
+          },
+          "description": "Errors that block the submission (empty when none)."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:StatusDetail",
+            "description": "Warning."
+          },
+          "description": "Warnings (do not block publishing)."
+        },
+        "certificationReports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "Certification report resource.",
+            "properties": {
+              "date": {
+                "type": "string",
+                "description": "When the report was generated, ISO 8601."
+              },
+              "reportUrl": {
+                "type": "string",
+                "description": "URL of the certification report."
+              }
+            }
+          },
+          "description": "Certification reports (populated after certification)."
+        }
+      }
+    },
+    "ms:StatusDetail": {
+      "type": "object",
+      "description": "Status detail resource (one error or warning).",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Submission status code: None | InvalidArchive | MissingFiles | PackageValidationFailed | InvalidParameterValue | InvalidOperation | InvalidState | ResourceNotFound | ServiceError | ListingOptOutWarning | ListingOptInWarning | UpdateOnlyWarning | PackageValidationWarning | Other."
+        },
+        "details": {
+          "type": "string",
+          "description": "Message with more detail about the issue."
+        }
+      }
+    },
+    "ms:Pricing": {
+      "type": "object",
+      "description": "Pricing resource.",
+      "properties": {
+        "trialPeriod": {
+          "type": "string",
+          "description": "NoFreeTrial | OneDay | TrialNeverExpires | SevenDays | FifteenDays | ThirtyDays.",
+          "enum": [
+            "NoFreeTrial",
+            "OneDay",
+            "TrialNeverExpires",
+            "SevenDays",
+            "FifteenDays",
+            "ThirtyDays"
+          ]
+        },
+        "marketSpecificPricings": {
+          "type": "object",
+          "description": "Market-specific price tiers keyed by two-letter ISO 3166-1 country code (value = price tier id such as `Tier3`, `Free`, `Base`, `NotAvailable`); overrides priceId per market.",
+          "properties": {}
+        },
+        "sales": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Sale resource (deprecated, read-only)."
+          },
+          "description": "Deprecated: sale data can no longer be read or modified through this API."
+        },
+        "priceId": {
+          "type": "string",
+          "description": "Base price tier id (e.g. `Tier2`, `Free`). Look up supported ids with applications_submissions_pricetiers."
+        },
+        "isAdvancedPricingModel": {
+          "type": "boolean",
+          "description": "Read-only: true when the account has the extended tiers (Tier1012-Tier1424), false for Tier2-Tier96."
+        }
+      }
+    },
+    "ms:PackageRollout": {
+      "type": "object",
+      "description": "Package rollout resource (gradual rollout).",
+      "properties": {
+        "isPackageRollout": {
+          "type": "boolean",
+          "description": "Enables gradual package rollout for this submission."
+        },
+        "packageRolloutPercentage": {
+          "type": "number",
+          "description": "Percentage of users who receive the packages (0.0-100.0)."
+        },
+        "packageRolloutStatus": {
+          "type": "string",
+          "description": "Read-only: PackageRolloutNotStarted | PackageRolloutInProgress | PackageRolloutComplete | PackageRolloutStopped."
+        },
+        "fallbackSubmissionId": {
+          "type": "string",
+          "description": "Read-only: submission served to users outside the rollout."
+        }
+      }
+    },
+    "ms:PackageDeliveryOptions": {
+      "type": "object",
+      "description": "Package delivery options resource.",
+      "properties": {
+        "packageRollout": {
+          "$ref": "ms:PackageRollout",
+          "description": "Gradual rollout settings."
+        },
+        "isMandatoryUpdate": {
+          "type": "boolean",
+          "description": "Treat the packages as a mandatory update for self-installing apps."
+        },
+        "mandatoryUpdateEffectiveDate": {
+          "type": "string",
+          "description": "ISO 8601 UTC date when the update becomes mandatory (e.g. 2026-01-01T00:00:00.0000000Z)."
+        }
+      }
+    },
+    "ms:BaseListing": {
+      "type": "object",
+      "description": "Base listing resource (one language key, e.g. `en-us`).",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "App title (<= 200 chars; must include the app's name when used for Windows 8.x/8.1 listings)."
+        },
+        "shortTitle": {
+          "type": "string",
+          "description": "Short title (<= 50 chars, optional)."
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Subtitle (<= 55 chars, optional)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Full description (<= 10000 chars)."
+        },
+        "shortDescription": {
+          "type": "string",
+          "description": "Short description (<= 1000 chars, Windows 10+ only)."
+        },
+        "copyrightAndTrademarkInfo": {
+          "type": "string",
+          "description": "Copyright/trademark line (<= 200 chars)."
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Keyword (<= 30 chars)."
+          },
+          "description": "Search keywords, up to 7 (each <= 30 chars)."
+        },
+        "licenseTerms": {
+          "type": "string",
+          "description": "Custom license terms (optional; omit for the Standard Application License Terms)."
+        },
+        "privacyPolicy": {
+          "type": "string",
+          "description": "Privacy policy URL (required for most apps)."
+        },
+        "supportContact": {
+          "type": "string",
+          "description": "Support contact email or URL (required for most apps)."
+        },
+        "websiteUrl": {
+          "type": "string",
+          "description": "Website URL (optional)."
+        },
+        "releaseNotes": {
+          "type": "string",
+          "description": "Release notes / what's new (optional)."
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Feature bullet (<= 200 chars)."
+          },
+          "description": "Up to 20 feature bullets."
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:ListingImage",
+            "description": "Listing image."
+          },
+          "description": "Screenshots, logos and promotional images of this listing."
+        },
+        "recommendedHardware": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "Hardware recommendation (<= 100 chars)."
+          },
+          "description": "Up to 11 hardware recommendations (Windows 8.x only)."
+        },
+        "gameEngine": {
+          "type": "string",
+          "description": "Game engine name (optional)."
+        },
+        "trailers": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:Trailer",
+            "description": "Trailer."
+          },
+          "description": "Video trailers attached to this listing (optional)."
+        }
+      }
+    },
+    "ms:ListingImage": {
+      "type": "object",
+      "description": "Listing image resource.",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "description": "Image file name inside the uploaded ZIP (for new images) or as stored."
+        },
+        "fileStatus": {
+          "type": "string",
+          "description": "None | PendingUpload (new image) | Uploaded | PendingDelete.",
+          "enum": [
+            "None",
+            "PendingUpload",
+            "Uploaded",
+            "PendingDelete"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "Image id assigned by Partner Center (read-only)."
+        },
+        "imageType": {
+          "type": "string",
+          "description": "Screenshot | StoreLogo9x16 | StoreLogoSquare | PromotionImage_358x173 | PromotionImage_414x180 | PromotionImage_584x800 | PromotionImage_1920x1080 | PromotionImage_768x1152 | PromotionImage_2400x1200 | Icon | PackageLogo | ..."
+        },
+        "caption": {
+          "type": "string",
+          "description": "Optional caption (screenshots only)."
+        }
+      }
+    },
+    "ms:Trailer": {
+      "type": "object",
+      "description": "Trailer resource (up to 15 per submission).",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "description": "Trailer video file name inside the uploaded ZIP (.mp4/.m4v, or trailer's .youtube file for external video ids)."
+        },
+        "fileStatus": {
+          "type": "string",
+          "description": "None | PendingUpload | Uploaded | PendingDelete.",
+          "enum": [
+            "None",
+            "PendingUpload",
+            "Uploaded",
+            "PendingDelete"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "Trailer id assigned by Partner Center (read-only)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Trailer title (<= 255 chars)."
+        },
+        "imageList": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:TrailerImage",
+            "description": "Trailer still image."
+          },
+          "description": "Still images with their resolution."
+        }
+      }
+    },
+    "ms:TrailerImage": {
+      "type": "object",
+      "description": "Trailer still image resource.",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "description": "Still image file name inside the uploaded ZIP (PNG/JPG)."
+        },
+        "fileStatus": {
+          "type": "string",
+          "description": "None | PendingUpload | Uploaded | PendingDelete.",
+          "enum": [
+            "None",
+            "PendingUpload",
+            "Uploaded",
+            "PendingDelete"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "Image id assigned by Partner Center (read-only)."
+        },
+        "imageType": {
+          "type": "string",
+          "description": "Still image type, e.g. `Screenshot` (trailer stills)."
+        }
+      }
+    },
+    "ms:AppsListResponse": {
+      "type": "object",
+      "description": "Paged list of apps.",
+      "properties": {
+        "value": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:Application",
+            "description": "Application."
+          },
+          "description": "Apps of this page."
+        },
+        "@nextLink": {
+          "type": "string",
+          "description": "Relative path of the next page (append to the base URL); absent on the last page."
+        },
+        "totalCount": {
+          "type": "integer",
+          "description": "Total number of apps in the account."
+        }
+      }
+    },
+    "ms:FlightsListResponse": {
+      "type": "object",
+      "description": "Paged list of package flights.",
+      "properties": {
+        "value": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:Flight",
+            "description": "Package flight."
+          },
+          "description": "Flights of this page."
+        },
+        "@nextLink": {
+          "type": "string",
+          "description": "Relative path of the next page; absent on the last page."
+        },
+        "totalCount": {
+          "type": "integer",
+          "description": "Total number of flights for the app."
+        }
+      }
+    },
+    "ms:AddOnsListResponse": {
+      "type": "object",
+      "description": "Paged list of add-ons.",
+      "properties": {
+        "value": {
+          "type": "array",
+          "items": {
+            "$ref": "ms:AddOn",
+            "description": "Add-on."
+          },
+          "description": "Add-ons of this page (for listinappproducts only `inAppProductId` is populated)."
+        },
+        "@nextLink": {
+          "type": "string",
+          "description": "Relative path of the next page; absent on the last page."
+        },
+        "totalCount": {
+          "type": "integer",
+          "description": "Total number of add-ons."
+        }
+      }
+    },
+    "ms:PriceTiersResponse": {
+      "type": "object",
+      "description": "Price tiers available to this submission's account (legacy tiers + market-specific retail prices).",
+      "properties": {
+        "value": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "description": "Price tier.",
+            "properties": {
+              "priceId": {
+                "type": "string",
+                "description": "Price tier id, e.g. Tier2 or Free."
+              },
+              "price": {
+                "type": "string",
+                "description": "Retail price of the default market, e.g. `$2.49`."
+              },
+              "isAdvancedPricingModel": {
+                "type": "boolean",
+                "description": "Belongs to the extended tier set."
+              },
+              "marketSpecificPrices": {
+                "type": "object",
+                "description": "Market -> retail price string (keyed by country code).",
+                "properties": {}
+              }
+            }
+          },
+          "description": "Supported price tiers."
+        }
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "applications_list",
+      "summary": "Lists the apps of the Partner Center account.",
+      "description": "Lists the apps registered to the Partner Center account, paged with top/skip (@nextLink carries the next page). Default page size 10. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-all-apps)",
+      "method": "GET",
+      "path": "/applications",
+      "category": "submission.applications",
+      "pathParams": [],
+      "queryParams": [
+        {
+          "name": "top",
+          "required": false,
+          "description": "Number of items to return in this page (default 10). Follow `@nextLink` for the next page.",
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "skip",
+          "required": false,
+          "description": "Number of items to bypass before returning the rest (page with top=10, skip=0/10/20...).",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:AppsListResponse",
+          "resourceType": "AppsListResponse"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_get",
+      "summary": "Gets one app.",
+      "description": "Gets the application resource (primaryName, packageFamilyName, packageIdentityName, publisherName, pending/lastPublished submission ids). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-an-app)",
+      "method": "GET",
+      "path": "/applications/{applicationId}",
+      "category": "submission.applications",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:Application",
+          "resourceType": "Application"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_listflights",
+      "summary": "Lists the package flights of an app.",
+      "description": "Lists the package flights of the app (friendlyName, groupIds, rankHigherThan, pending/lastPublished flight submission ids), paged with top/skip. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-flights-for-an-app)",
+      "method": "GET",
+      "path": "/applications/{applicationId}/listflights",
+      "category": "submission.applications.flights",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [
+        {
+          "name": "top",
+          "required": false,
+          "description": "Number of items to return in this page (default 10). Follow `@nextLink` for the next page.",
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "skip",
+          "required": false,
+          "description": "Number of items to bypass before returning the rest (page with top=10, skip=0/10/20...).",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:FlightsListResponse",
+          "resourceType": "FlightsListResponse"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_listinappproducts",
+      "summary": "Lists the add-on ids of an app.",
+      "description": "Lists the Store IDs of the add-ons belonging to the app (value[].inAppProductId), paged with top/skip; fetch details with inappproducts_get. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-add-ons-for-an-app)",
+      "method": "GET",
+      "path": "/applications/{applicationId}/listinappproducts",
+      "category": "submission.inappproducts",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [
+        {
+          "name": "top",
+          "required": false,
+          "description": "Number of items to return in this page (default 10). Follow `@nextLink` for the next page.",
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "skip",
+          "required": false,
+          "description": "Number of items to bypass before returning the rest (page with top=10, skip=0/10/20...).",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:AddOnsListResponse",
+          "resourceType": "AddOnsListResponse"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_submissions_create",
+      "summary": "Creates an app submission (copy of the published one).",
+      "description": "Creates a new in-progress app submission as a copy of the last published submission. The response carries `id`, `fileUploadUrl` (Azure Blob SAS URI for the ZIP with new packages/images/trailers), the current listings/pricing/packages and status PendingCommit. No body. The app needs one completed submission with age ratings first. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/create-an-app-submission)",
+      "method": "POST",
+      "path": "/applications/{applicationId}/submissions",
+      "category": "submission.applications.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:ApplicationSubmission",
+          "resourceType": "ApplicationSubmission"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_submissions_get",
+      "summary": "Gets an app submission.",
+      "description": "Gets the full app submission resource (listings, pricing, applicationPackages with fileStatus, packageDeliveryOptions, status and statusDetails). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-an-app-submission)",
+      "method": "GET",
+      "path": "/applications/{applicationId}/submissions/{submissionId}",
+      "category": "submission.applications.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:ApplicationSubmission",
+          "resourceType": "ApplicationSubmission"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_submissions_update",
+      "summary": "Updates an app submission.",
+      "description": "PUTs the whole app submission resource (send the object returned by create/get with your changes): listings text, applicationPackages (new packages with fileName + fileStatus `PendingUpload`), pricing/visibility/targetPublishMode, packageDeliveryOptions (gradual rollout), notesForCertification. Must be done before commit; the read-only fields (id, status, fileUploadUrl, package versions) are ignored. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/update-an-app-submission)",
+      "method": "PUT",
+      "path": "/applications/{applicationId}/submissions/{submissionId}",
+      "category": "submission.applications.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": true,
+      "bodySchemaRef": "ms:ApplicationSubmission",
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:ApplicationSubmission",
+          "resourceType": "ApplicationSubmission"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_submissions_commit",
+      "summary": "Commits an app submission to the Store.",
+      "description": "Commits the new/updated submission: Microsoft ingests and validates the packages, then certification and publishing run (poll applications_submissions_status until Published or a *Failed state). Needs explicit user go-ahead: a committed submission goes to certification and cannot be edited (delete it to start over). No body. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/commit-an-app-submission)",
+      "method": "POST",
+      "path": "/applications/{applicationId}/submissions/{submissionId}/commit",
+      "category": "submission.applications.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:SubmissionStatus",
+          "resourceType": "SubmissionStatus"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_submissions_delete",
+      "summary": "Deletes a draft app submission.",
+      "description": "Deletes an uncommitted app submission. Dangerous: the draft (listings, package references, rollout settings edited through the API) is lost; create a new submission from the published one instead of editing a deleted one. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/delete-an-app-submission)",
+      "method": "DELETE",
+      "path": "/applications/{applicationId}/submissions/{submissionId}",
+      "category": "submission.applications.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "api": "submission",
+      "dangerous": "deletes the draft submission; its edits cannot be recovered"
+    },
+    {
+      "name": "applications_submissions_status",
+      "summary": "Gets the status of an app submission.",
+      "description": "Gets the current status of an app submission (PendingCommit, CommitStarted, PreProcessing, Certification, Publishing, Published, *Failed ...) with statusDetails.errors/warnings/certificationReports. Poll this after commit; Published is the success state. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-the-status-of-an-app-submission)",
+      "method": "GET",
+      "path": "/applications/{applicationId}/submissions/{submissionId}/status",
+      "category": "submission.applications.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:SubmissionStatus",
+          "resourceType": "SubmissionStatus"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_submissions_pricetiers",
+      "summary": "Gets the price tiers available to an app submission.",
+      "description": "Gets the legacy price tiers and market-specific retail prices available to the developer account (priceId values to use in the submission's pricing.priceId; Free/Tier2-Tier96 or Tier1012-Tier1424 with the advanced pricing model). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-price-tiers-for-an-app-submission)",
+      "method": "GET",
+      "path": "/applications/{applicationId}/submissions/{submissionId}/priceTiers",
+      "category": "submission.applications.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:PriceTiersResponse",
+          "resourceType": "PriceTiersResponse"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "applications_submissions_uploadarchive",
+      "summary": "Uploads the ZIP (packages, images, trailers) to a submission's fileUploadUrl.",
+      "description": "Uploads a ZIP archive to the Azure Blob SAS URI returned as `fileUploadUrl` by applications_submissions_create / flights_submissions_create (also works for add-on listing images). The ZIP must contain the new packages, listing images and trailer files under the exact file names listed in the submission (applicationPackages[].fileName, listings.*.baseListing.images[].fileName, trailers[].fileName); PUT with x-ms-blob-type BlockBlob. Args: `sasUrl` (the fileUploadUrl), `filePath` (absolute path under MSSTORE_UPLOAD_ROOTS) or `contentBase64` (<= 20 MiB). After the upload, PUT the submission with the new entries set to fileStatus `PendingUpload` and commit. Handled by the server, no Store API call. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/create-an-app-submission)",
+      "method": "PUT",
+      "path": "/applications/{applicationId}/submissions/{submissionId}/fileUploadUrl",
+      "category": "submission.applications.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "api": "submission",
+      "upload": {
+        "kind": "sas",
+        "method": "PUT",
+        "mediaTypes": [
+          "application/zip",
+          "application/octet-stream"
+        ],
+        "header": "x-ms-blob-type: BlockBlob",
+        "maxBytes": 20971520
+      }
+    },
+    {
+      "name": "flights_create",
+      "summary": "Creates a package flight.",
+      "description": "Creates a package flight for the app without any submission (body: friendlyName, groupIds (flight group ids), rankHigherThan (friendly name of the flight ranked right below; omit for the highest rank)). Returns flightId. The flight groups must already exist in Partner Center. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/create-a-flight)",
+      "method": "POST",
+      "path": "/applications/{applicationId}/flights",
+      "category": "submission.applications.flights",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": true,
+      "bodySchemaRef": "ms:Flight",
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:Flight",
+          "resourceType": "Flight"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "flights_get",
+      "summary": "Gets a package flight.",
+      "description": "Gets the package flight resource (friendlyName, groupIds, rankHigherThan, pending/lastPublished flight submission). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-a-flight)",
+      "method": "GET",
+      "path": "/applications/{applicationId}/flights/{flightId}",
+      "category": "submission.applications.flights",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "flightId",
+          "required": true,
+          "description": "ID of the package flight (a GUID returned by flights_create / listflights).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:Flight",
+          "resourceType": "Flight"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "flights_update",
+      "summary": "Updates a package flight (name, groups, ranking).",
+      "description": "PUTs the package flight resource (friendlyName, groupIds, rankHigherThan). Every flight of the app must stay ranked: changing rankHigherThan re-ranks the others. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this.",
+      "method": "PUT",
+      "path": "/applications/{applicationId}/flights/{flightId}",
+      "category": "submission.applications.flights",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "flightId",
+          "required": true,
+          "description": "ID of the package flight (a GUID returned by flights_create / listflights).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": true,
+      "bodySchemaRef": "ms:Flight",
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:Flight",
+          "resourceType": "Flight"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "flights_delete",
+      "summary": "Deletes a package flight.",
+      "description": "Deletes the package flight. Dangerous: the flight and its groups assignment are removed (published packages stay available to the flight's customers until the flight is published again without them).",
+      "method": "DELETE",
+      "path": "/applications/{applicationId}/flights/{flightId}",
+      "category": "submission.applications.flights",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "flightId",
+          "required": true,
+          "description": "ID of the package flight (a GUID returned by flights_create / listflights).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "api": "submission",
+      "dangerous": "deletes the package flight"
+    },
+    {
+      "name": "flights_submissions_create",
+      "summary": "Creates a flight submission (copy of the published one).",
+      "description": "Creates a new in-progress package flight submission as a copy of the last published one; the response carries `id`, `fileUploadUrl` (SAS URI for the ZIP with the flight packages) and flightPackages. No body. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/create-a-flight-submission)",
+      "method": "POST",
+      "path": "/applications/{applicationId}/flights/{flightId}/submissions",
+      "category": "submission.applications.flights.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "flightId",
+          "required": true,
+          "description": "ID of the package flight (a GUID returned by flights_create / listflights).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:FlightSubmission",
+          "resourceType": "FlightSubmission"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "flights_submissions_get",
+      "summary": "Gets a flight submission.",
+      "description": "Gets the full flight submission resource (flightPackages with fileStatus, packageDeliveryOptions, status, statusDetails). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-a-flight-submission)",
+      "method": "GET",
+      "path": "/applications/{applicationId}/flights/{flightId}/submissions/{submissionId}",
+      "category": "submission.applications.flights.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "flightId",
+          "required": true,
+          "description": "ID of the package flight (a GUID returned by flights_create / listflights).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:FlightSubmission",
+          "resourceType": "FlightSubmission"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "flights_submissions_update",
+      "summary": "Updates a flight submission.",
+      "description": "PUTs the whole flight submission: flightPackages (new packages with fileName + fileStatus `PendingUpload`), packageDeliveryOptions (gradual rollout). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/update-a-flight-submission)",
+      "method": "PUT",
+      "path": "/applications/{applicationId}/flights/{flightId}/submissions/{submissionId}",
+      "category": "submission.applications.flights.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "flightId",
+          "required": true,
+          "description": "ID of the package flight (a GUID returned by flights_create / listflights).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": true,
+      "bodySchemaRef": "ms:FlightSubmission",
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:FlightSubmission",
+          "resourceType": "FlightSubmission"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "flights_submissions_commit",
+      "summary": "Commits a flight submission.",
+      "description": "Commits the flight submission for ingestion, certification and publishing (poll flights_submissions_status). Needs explicit user go-ahead. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/commit-a-flight-submission)",
+      "method": "POST",
+      "path": "/applications/{applicationId}/flights/{flightId}/submissions/{submissionId}/commit",
+      "category": "submission.applications.flights.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "flightId",
+          "required": true,
+          "description": "ID of the package flight (a GUID returned by flights_create / listflights).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:SubmissionStatus",
+          "resourceType": "SubmissionStatus"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "flights_submissions_status",
+      "summary": "Gets the status of a flight submission.",
+      "description": "Gets the status and statusDetails of a flight submission; poll after commit until Published or a *Failed state. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-the-status-of-a-flight-submission)",
+      "method": "GET",
+      "path": "/applications/{applicationId}/flights/{flightId}/submissions/{submissionId}/status",
+      "category": "submission.applications.flights.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "flightId",
+          "required": true,
+          "description": "ID of the package flight (a GUID returned by flights_create / listflights).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:SubmissionStatus",
+          "resourceType": "SubmissionStatus"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "flights_submissions_delete",
+      "summary": "Deletes a draft flight submission.",
+      "description": "Deletes an uncommitted flight submission. Dangerous: the draft is lost; create a new one from the published flight submission. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/delete-a-flight-submission)",
+      "method": "DELETE",
+      "path": "/applications/{applicationId}/flights/{flightId}/submissions/{submissionId}",
+      "category": "submission.applications.flights.submissions",
+      "pathParams": [
+        {
+          "name": "applicationId",
+          "required": true,
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315; see 'App identity' in Partner Center).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "flightId",
+          "required": true,
+          "description": "ID of the package flight (a GUID returned by flights_create / listflights).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "api": "submission",
+      "dangerous": "deletes the draft flight submission; its edits cannot be recovered"
+    },
+    {
+      "name": "inappproducts_list",
+      "summary": "Lists all add-ons of the account.",
+      "description": "Lists all add-ons (Durable and Consumable) registered to the Partner Center account across apps, paged with top/skip (@nextLink carries the next page). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-all-add-ons)",
+      "method": "GET",
+      "path": "/inappproducts",
+      "category": "submission.inappproducts",
+      "pathParams": [],
+      "queryParams": [
+        {
+          "name": "top",
+          "required": false,
+          "description": "Number of items to return in this page (default 10). Follow `@nextLink` for the next page.",
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "skip",
+          "required": false,
+          "description": "Number of items to bypass before returning the rest (page with top=10, skip=0/10/20...).",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:AddOnsListResponse",
+          "resourceType": "AddOnsListResponse"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "inappproducts_get",
+      "summary": "Gets an add-on.",
+      "description": "Gets the add-on resource (productId, productType, parent application, pending/lastPublished submission refs). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-an-add-on)",
+      "method": "GET",
+      "path": "/inappproducts/{inAppProductId}",
+      "category": "submission.inappproducts",
+      "pathParams": [
+        {
+          "name": "inAppProductId",
+          "required": true,
+          "description": "Store ID of the add-on (e.g. 9NBLGGH4TNMP).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:AddOn",
+          "resourceType": "AddOn"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "inappproducts_create",
+      "summary": "Creates an add-on.",
+      "description": "Creates an add-on (in-app product) for an app: body applicationIds (exactly one Store ID), productId (developer-defined IAP id, <= 3000 chars, immutable after publishing), productType (Durable | Consumable; Store-managed consumables are not supported by the API). Returns the Store id of the new add-on; then create its submission with inappproducts_submissions_create. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/create-an-add-on)",
+      "method": "POST",
+      "path": "/inappproducts",
+      "category": "submission.inappproducts",
+      "pathParams": [],
+      "queryParams": [],
+      "hasBody": true,
+      "bodySchemaRef": "ms:AddOn",
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:AddOn",
+          "resourceType": "AddOn"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "inappproducts_delete",
+      "summary": "Deletes an add-on.",
+      "description": "Deletes the add-on. Dangerous: the add-on (and its unpublished submissions) is removed; published durable add-ons already purchased by customers stay available to them. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/delete-an-add-on)",
+      "method": "DELETE",
+      "path": "/inappproducts/{inAppProductId}",
+      "category": "submission.inappproducts",
+      "pathParams": [
+        {
+          "name": "inAppProductId",
+          "required": true,
+          "description": "Store ID of the add-on (e.g. 9NBLGGH4TNMP).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "api": "submission",
+      "dangerous": "deletes the add-on"
+    },
+    {
+      "name": "inappproducts_submissions_create",
+      "summary": "Creates an add-on submission (copy of the published one).",
+      "description": "Creates a new in-progress add-on submission as a copy of the last published one (pricing, listings, keywords, lifetime ...). No body; no file upload unless new listing images are added. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/create-an-add-on-submission)",
+      "method": "POST",
+      "path": "/inappproducts/{inAppProductId}/submissions",
+      "category": "submission.inappproducts.submissions",
+      "pathParams": [
+        {
+          "name": "inAppProductId",
+          "required": true,
+          "description": "Store ID of the add-on (e.g. 9NBLGGH4TNMP).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:AddOnSubmission",
+          "resourceType": "AddOnSubmission"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "inappproducts_submissions_get",
+      "summary": "Gets an add-on submission.",
+      "description": "Gets the full add-on submission resource (pricing, listings, tag, keywords, lifetime, status, statusDetails). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-an-add-on-submission)",
+      "method": "GET",
+      "path": "/inappproducts/{inAppProductId}/submissions/{submissionId}",
+      "category": "submission.inappproducts.submissions",
+      "pathParams": [
+        {
+          "name": "inAppProductId",
+          "required": true,
+          "description": "Store ID of the add-on (e.g. 9NBLGGH4TNMP).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:AddOnSubmission",
+          "resourceType": "AddOnSubmission"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "inappproducts_submissions_update",
+      "summary": "Updates an add-on submission.",
+      "description": "PUTs the whole add-on submission (send the object returned by create/get with your changes): pricing.priceId, listings.<lang>.baseListing.title/description/logo, visibility, targetPublishMode, keywords, lifetime, tag, notesForCertification. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/update-an-add-on-submission)",
+      "method": "PUT",
+      "path": "/inappproducts/{inAppProductId}/submissions/{submissionId}",
+      "category": "submission.inappproducts.submissions",
+      "pathParams": [
+        {
+          "name": "inAppProductId",
+          "required": true,
+          "description": "Store ID of the add-on (e.g. 9NBLGGH4TNMP).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": true,
+      "bodySchemaRef": "ms:AddOnSubmission",
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:AddOnSubmission",
+          "resourceType": "AddOnSubmission"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "inappproducts_submissions_commit",
+      "summary": "Commits an add-on submission.",
+      "description": "Commits the add-on submission for certification and publishing (poll inappproducts_submissions_status). Needs explicit user go-ahead. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/commit-an-add-on-submission)",
+      "method": "POST",
+      "path": "/inappproducts/{inAppProductId}/submissions/{submissionId}/commit",
+      "category": "submission.inappproducts.submissions",
+      "pathParams": [
+        {
+          "name": "inAppProductId",
+          "required": true,
+          "description": "Store ID of the add-on (e.g. 9NBLGGH4TNMP).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:SubmissionStatus",
+          "resourceType": "SubmissionStatus"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "inappproducts_submissions_status",
+      "summary": "Gets the status of an add-on submission.",
+      "description": "Gets the status and statusDetails of an add-on submission; poll after commit until Published or a *Failed state. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-the-status-of-an-add-on-submission)",
+      "method": "GET",
+      "path": "/inappproducts/{inAppProductId}/submissions/{submissionId}/status",
+      "category": "submission.inappproducts.submissions",
+      "pathParams": [
+        {
+          "name": "inAppProductId",
+          "required": true,
+          "description": "Store ID of the add-on (e.g. 9NBLGGH4TNMP).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "responseSchema": {
+        "kind": "json",
+        "data": {
+          "resourceRef": "ms:SubmissionStatus",
+          "resourceType": "SubmissionStatus"
+        }
+      },
+      "api": "submission"
+    },
+    {
+      "name": "inappproducts_submissions_delete",
+      "summary": "Deletes a draft add-on submission.",
+      "description": "Deletes an uncommitted add-on submission. Dangerous: the draft is lost; create a new one from the published submission. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/delete-an-add-on-submission)",
+      "method": "DELETE",
+      "path": "/inappproducts/{inAppProductId}/submissions/{submissionId}",
+      "category": "submission.inappproducts.submissions",
+      "pathParams": [
+        {
+          "name": "inAppProductId",
+          "required": true,
+          "description": "Store ID of the add-on (e.g. 9NBLGGH4TNMP).",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "submissionId",
+          "required": true,
+          "description": "ID of the submission (the `id` returned by create/get, or pendingApplicationSubmission.id on the app).",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "queryParams": [],
+      "hasBody": false,
+      "api": "submission",
+      "dangerous": "deletes the draft add-on submission; its edits cannot be recovered"
+    }
+  ]
+}

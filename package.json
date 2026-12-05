@@ -50,6 +50,7 @@
     "verify:live": "node scripts/verify-live.mjs",
     "verify:all": "node scripts/verify-live-all.mjs",
     "verify:live:gplay": "node scripts/verify-live-gplay.mjs",
+    "verify:msstore": "python3 scripts/msstore-e2e.py && python3 scripts/msstore-mock-e2e.py",
     "upload:build": "node scripts/upload-build.mjs",
     "lint": "eslint src/ --ext .ts",
     "typecheck": "tsc --noEmit"

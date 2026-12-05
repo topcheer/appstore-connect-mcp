@@ -334,6 +334,31 @@ impl MobileState {
         Ok(check)
     }
 
+    /// Install Microsoft Store (Azure AD) credentials: validated locally,
+    /// verified against the Store API, then handed to the msstore runtime.
+    pub async fn install_microsoft_credentials(
+        &self,
+        creds: crate::msstore::MsCredentials,
+        remember: bool,
+    ) -> Result<crate::msstore::auth::CheckReport, String> {
+        creds.validate()?;
+        let check =
+            crate::msstore::auth::verify_credentials(&creds, &crate::msstore::http::api_base())
+                .await?;
+        if !self.mcp().set_microsoft_credentials(creds.clone()) {
+            return Err("the server is not running the Microsoft Store provider (start it with provider 'microsoft-store')".into());
+        }
+        *self.cred_status.lock().unwrap_or_else(|e| e.into_inner()) = CredentialStatus {
+            present: true,
+            key_id: Some(creds.client_id.clone()),
+            issuer_id: Some("microsoft-store".into()),
+            apps: Some(check.apps.len() as u64),
+            verified_ms: Some(now_ms()),
+            remember,
+        };
+        Ok(check)
+    }
+
     pub fn forget_credentials(&self) {
         self.mcp().clear_credentials();
         *self.cred_status.lock().unwrap_or_else(|e| e.into_inner()) = CredentialStatus::default();

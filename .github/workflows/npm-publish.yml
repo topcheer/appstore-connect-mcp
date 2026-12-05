@@ -96,6 +96,23 @@ jobs:
           fi
           npm publish --access public --provenance=false
 
+      # Microsoft Store wrapper (@ggaiteam/microsoft-store-mcp). Same opt-in rule:
+      # the owner publishes it once by hand, then sets NPM_PUBLISH_MICROSOFT_STORE=1
+      # (plus npm trusted publishing). Its postinstall downloads msstore-mcp-<os>-<arch>.tar.gz
+      # from the GitHub Release of the same tag.
+      - name: Publish Microsoft Store wrapper to npm (opt-in)
+        if: steps.release.outputs.publish == 'true' && vars.NPM_PUBLISH_MICROSOFT_STORE == '1'
+        run: |
+          cd packages/microsoft-store-mcp
+          npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          if npm view "${name}@${version}" --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "${name}@${version} already exists on npm; skipping."
+            exit 0
+          fi
+          npm publish --access public --provenance=false
+
       - name: Create GitHub Release
         if: steps.release.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2

@@ -1,0 +1,53 @@
+{
+  "name": "@ggaiteam/microsoft-store-mcp",
+  "version": "1.4.0",
+  "description": "MCP server for the Microsoft Store submission API (Partner Center: apps, package submissions, gradual rollout, package flights, add-ons) - 32 operations as 4 MCP tools, 6 task recipes, demo mode without credentials.",
+  "license": "MIT",
+  "author": "appstore-connect-mcp contributors",
+  "homepage": "https://github.com/topcheer/appstore-connect-mcp#microsoft-store-server-msstore-mcp",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/topcheer/appstore-connect-mcp.git",
+    "directory": "packages/microsoft-store-mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/topcheer/appstore-connect-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "microsoft-store",
+    "msix",
+    "appx",
+    "partner-center",
+    "windows",
+    "claude",
+    "ai",
+    "llm"
+  ],
+  "type": "module",
+  "bin": {
+    "microsoft-store-mcp": "bin/microsoft-store-mcp.mjs"
+  },
+  "files": [
+    "bin/",
+    "scripts/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "postinstall": "node scripts/postinstall.mjs --download",
+    "install:binary": "node scripts/postinstall.mjs --download"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "cpu": [
+    "arm64",
+    "x86_64"
+  ]
+}

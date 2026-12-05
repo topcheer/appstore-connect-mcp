@@ -1,0 +1,597 @@
+{
+  "$comment": "Microsoft Store (Partner Center submission API) task knowledge for the msstore-mcp binary. Same schema as recipes.json; scripts/build-skills.mjs validates every backticked operation against rust/msstore-tools.json and mirrors this file to rust/msstore-recipes.json + skills/<id>/SKILL.md.",
+  "provider": "microsoft-store",
+  "synonyms": {
+    "submission": [
+      "submission",
+      "submissions",
+      "submit",
+      "commit",
+      "publish",
+      "release"
+    ],
+    "submissions": [
+      "submission",
+      "submissions"
+    ],
+    "submit": [
+      "submission",
+      "submissions",
+      "commit"
+    ],
+    "publish": [
+      "submission",
+      "publish",
+      "targetpublishmode"
+    ],
+    "release": [
+      "submission",
+      "release",
+      "releasenotes"
+    ],
+    "commit": [
+      "commit",
+      "submission"
+    ],
+    "package": [
+      "package",
+      "packages",
+      "appx",
+      "msix",
+      "bundle",
+      "uploadarchive"
+    ],
+    "packages": [
+      "package",
+      "packages"
+    ],
+    "appx": [
+      "package",
+      "packages",
+      "appx"
+    ],
+    "msix": [
+      "package",
+      "packages",
+      "msix"
+    ],
+    "bundle": [
+      "package",
+      "packages",
+      "bundle"
+    ],
+    "build": [
+      "package",
+      "packages",
+      "uploadarchive"
+    ],
+    "upload": [
+      "uploadarchive",
+      "fileuploadurl",
+      "sasurl",
+      "zip",
+      "archive"
+    ],
+    "zip": [
+      "uploadarchive",
+      "zip",
+      "archive"
+    ],
+    "archive": [
+      "uploadarchive",
+      "archive",
+      "zip"
+    ],
+    "flight": [
+      "flight",
+      "flights",
+      "flightpackages"
+    ],
+    "flights": [
+      "flight",
+      "flights"
+    ],
+    "beta": [
+      "flight",
+      "flights"
+    ],
+    "insider": [
+      "flight",
+      "flights"
+    ],
+    "testers": [
+      "flight",
+      "flights",
+      "groupids"
+    ],
+    "canary": [
+      "flight",
+      "flights"
+    ],
+    "ring": [
+      "flight",
+      "flights"
+    ],
+    "addon": [
+      "addon",
+      "inappproduct",
+      "product"
+    ],
+    "addons": [
+      "addon",
+      "inappproduct",
+      "products"
+    ],
+    "add-on": [
+      "addon",
+      "inappproduct",
+      "product"
+    ],
+    "add-ons": [
+      "addon",
+      "inappproduct",
+      "products"
+    ],
+    "iap": [
+      "inappproduct",
+      "product"
+    ],
+    "in-app": [
+      "inappproduct",
+      "product"
+    ],
+    "inappproduct": [
+      "inappproduct",
+      "product"
+    ],
+    "product": [
+      "product",
+      "products",
+      "productid"
+    ],
+    "durable": [
+      "durable",
+      "lifetime",
+      "producttype"
+    ],
+    "consumable": [
+      "consumable",
+      "producttype"
+    ],
+    "price": [
+      "pricing",
+      "priceid",
+      "pricetiers",
+      "tier"
+    ],
+    "pricing": [
+      "pricing",
+      "priceid",
+      "pricetiers"
+    ],
+    "tier": [
+      "pricetiers",
+      "priceid",
+      "tier"
+    ],
+    "tiers": [
+      "pricetiers",
+      "priceid"
+    ],
+    "paid": [
+      "pricing",
+      "priceid",
+      "tier"
+    ],
+    "free": [
+      "free",
+      "priceid",
+      "pricing"
+    ],
+    "listing": [
+      "listing",
+      "listings",
+      "baselisting",
+      "description"
+    ],
+    "listings": [
+      "listing",
+      "listings"
+    ],
+    "description": [
+      "description",
+      "baselisting"
+    ],
+    "screenshots": [
+      "images",
+      "screenshot",
+      "listing"
+    ],
+    "images": [
+      "images",
+      "listing"
+    ],
+    "trailer": [
+      "trailers"
+    ],
+    "localization": [
+      "listings",
+      "baselisting"
+    ],
+    "status": [
+      "status",
+      "statusdetails",
+      "certification"
+    ],
+    "poll": [
+      "status"
+    ],
+    "certification": [
+      "status",
+      "certification",
+      "certificationreports"
+    ],
+    "published": [
+      "status",
+      "published"
+    ],
+    "failed": [
+      "status",
+      "statusdetails",
+      "errors"
+    ],
+    "rollout": [
+      "packagerollout",
+      "rolloutpercentage",
+      "deliveryoptions"
+    ],
+    "gradual": [
+      "packagerollout",
+      "rolloutpercentage"
+    ],
+    "staged": [
+      "packagerollout",
+      "rolloutpercentage"
+    ],
+    "percentage": [
+      "rolloutpercentage",
+      "packagerollout"
+    ],
+    "app": [
+      "application",
+      "applications",
+      "app"
+    ],
+    "apps": [
+      "applications"
+    ],
+    "application": [
+      "application",
+      "applications"
+    ],
+    "delete": [
+      "delete"
+    ],
+    "remove": [
+      "delete"
+    ],
+    "new": [
+      "create"
+    ],
+    "make": [
+      "create"
+    ],
+    "check": [
+      "status",
+      "get"
+    ],
+    "list": [
+      "list"
+    ],
+    "show": [
+      "get",
+      "list"
+    ],
+    "change": [
+      "update"
+    ],
+    "edit": [
+      "update"
+    ],
+    "modify": [
+      "update"
+    ],
+    "set": [
+      "update"
+    ]
+  },
+  "phrases": {
+    "list apps": [
+      "applications_list"
+    ],
+    "create submission": [
+      "applications_submissions_create"
+    ],
+    "app submission": [
+      "applications_submissions_create",
+      "applications_submissions_get"
+    ],
+    "upload package": [
+      "applications_submissions_uploadarchive"
+    ],
+    "upload archive": [
+      "applications_submissions_uploadarchive"
+    ],
+    "submission status": [
+      "applications_submissions_status",
+      "flights_submissions_status",
+      "inappproducts_submissions_status"
+    ],
+    "package flight": [
+      "applications_listflights",
+      "flights_create",
+      "flights_get"
+    ],
+    "beta testers": [
+      "flights_create",
+      "applications_listflights"
+    ],
+    "create flight": [
+      "flights_create"
+    ],
+    "flight submission": [
+      "flights_submissions_create",
+      "flights_submissions_get"
+    ],
+    "create add-on": [
+      "inappproducts_create"
+    ],
+    "create addon": [
+      "inappproducts_create"
+    ],
+    "add-on submission": [
+      "inappproducts_submissions_create",
+      "inappproducts_submissions_get"
+    ],
+    "price tiers": [
+      "applications_submissions_pricetiers"
+    ],
+    "price id": [
+      "applications_submissions_pricetiers"
+    ],
+    "gradual rollout": [
+      "applications_submissions_update"
+    ],
+    "package rollout": [
+      "applications_submissions_update"
+    ],
+    "store listing": [
+      "applications_submissions_update",
+      "applications_submissions_get"
+    ],
+    "delete submission": [
+      "applications_submissions_delete",
+      "flights_submissions_delete",
+      "inappproducts_submissions_delete"
+    ]
+  },
+  "recipes": [
+    {
+      "id": "msstore-submit-app",
+      "title": "Submit a new package of an app to the Microsoft Store",
+      "description": "Use when the user wants to submit, upload, publish or release a new version (appx/msix/bundle) of a Windows app to the Microsoft Store. Chains applications_get -> applications_submissions_create -> applications_submissions_uploadarchive -> applications_submissions_update -> applications_submissions_commit -> applications_submissions_status.",
+      "args": [
+        {
+          "name": "application_id",
+          "description": "Store ID of the app (12 characters, e.g. 9NBLGGH4R315).",
+          "required": true
+        },
+        {
+          "name": "file",
+          "description": "Absolute path of the ZIP with the new packages (or of a single .appx/.msix/.appxbundle), under MSSTORE_UPLOAD_ROOTS.",
+          "required": true
+        },
+        {
+          "name": "package_file",
+          "description": "File name of the package exactly as it appears in the ZIP (e.g. Contoso_1.1.0.0_x64.msixbundle).",
+          "required": true
+        },
+        {
+          "name": "notes",
+          "description": "Optional release notes text for the en-us listing (replaces releaseNotes).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Read the app: `applications_get` with applicationId={{application_id}}. If `pendingApplicationSubmission` is set, a draft already exists - continue from it (its id) or delete it with `applications_submissions_delete` (confirm: true) first. The app must have one completed submission with age ratings; apps cannot be created through this API.",
+        "2. Create the submission: `applications_submissions_create` with applicationId={{application_id}} (no body). The response is a copy of the last published submission with status PendingCommit, a new `id` and a `fileUploadUrl`. Keep both.",
+        "3. Upload the packages: `applications_submissions_uploadarchive` with applicationId={{application_id}}, submissionId=<id>, sasUrl=<fileUploadUrl> and filePath={{file}}. The server PUTs the archive to the SAS URL and returns the file names it found (`files`); {{package_file}} must be among them.",
+        "4. Update the submission: `applications_submissions_update` (PUT) with applicationId={{application_id}}, submissionId=<id> and `_body` = the object from step 2 with `applicationPackages` replaced by `[{ \"fileName\": \"{{package_file}}\", \"fileStatus\": \"PendingUpload\", \"minimumDirectXVersion\": \"None\", \"minimumSystemRam\": \"None\" }]` (keep the other fields; releaseNotes in listings.en-us.baseListing when {{notes}} is given). Read-only fields (id, status, fileUploadUrl, versions) are ignored by the API.",
+        "5. Commit: `applications_submissions_commit` with applicationId={{application_id}}, submissionId=<id>. Ask the user before committing: the submission goes to certification and can no longer be edited.",
+        "6. Poll `applications_submissions_status` (same ids): CommitStarted -> PreProcessing -> Certification -> Publishing -> Published (minutes to days). Stop at Published or at a *Failed state and print `statusDetails.errors`."
+      ],
+      "pitfalls": [
+        "`applications_submissions_create` returns 409 InvalidState while a pending submission exists - one draft per app/flight/add-on.",
+        "Never edit an API-created submission in Partner Center (or the other way round): the submission becomes unmanageable through the API (409) and must be deleted and recreated.",
+        "Commit fails validation with MissingFiles when a package listed with fileStatus PendingUpload is not in the uploaded ZIP; the file names must match exactly (case-sensitive).",
+        "A committed submission cannot be updated or deleted; wait for Published or a Failed state (then create a new one)."
+      ]
+    },
+    {
+      "id": "msstore-update-listing",
+      "title": "Update the store listing, pricing or availability of an app",
+      "description": "Use when the user wants to change an app's store listing (title, description, release notes, keywords, screenshots), price tier, visibility or publish mode without a new package. Chains applications_submissions_create -> applications_submissions_pricetiers -> applications_submissions_update -> applications_submissions_commit.",
+      "args": [
+        {
+          "name": "application_id",
+          "description": "Store ID of the app (12 characters).",
+          "required": true
+        },
+        {
+          "name": "description",
+          "description": "New description text for the en-us baseListing (optional).",
+          "required": false
+        },
+        {
+          "name": "price_id",
+          "description": "Price tier id such as Free, Tier2, Tier3 (optional; look up ids with applications_submissions_pricetiers).",
+          "required": false
+        },
+        {
+          "name": "visibility",
+          "description": "Public | Private | Hidden (optional).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. `applications_get` with applicationId={{application_id}} - a pendingApplicationSubmission means a draft exists: reuse its id or delete it (`applications_submissions_delete`, confirm: true).",
+        "2. `applications_submissions_create` with applicationId={{application_id}} -> the editable copy (`_body` for the update) with its `id`.",
+        "3. Price tiers: `applications_submissions_pricetiers` with applicationId={{application_id}}, submissionId=<id> lists the valid `priceId` values (Free, Tier2..Tier96 or Tier1012..Tier1424 with the advanced model).",
+        "4. `applications_submissions_update` (PUT) with the whole object from step 2: set `pricing.priceId`={{price_id}}, `visibility`={{visibility}}, `listings[\"en-us\"].baseListing.description`={{description}} (only the fields the user asked for; keep applicationPackages untouched so the published packages stay). New screenshots: add them to `listings[\"en-us\"].baseListing.images` with fileStatus PendingUpload and upload them with `applications_submissions_uploadarchive` first.",
+        "5. `applications_submissions_commit`, then poll `applications_submissions_status` until Published."
+      ],
+      "pitfalls": [
+        "Pricing Version 2 products (a 'Review price per market' button in Partner Center) return an unknown tier for pricing through the API; change prices in Partner Center.",
+        "Listing language keys must match the package languages; the baseListing must be complete (title, description, privacyPolicy, supportContact) or commit validation fails.",
+        "Mandatory-update apps and Store-managed consumables answer 409 by design - use Partner Center."
+      ]
+    },
+    {
+      "id": "msstore-gradual-rollout",
+      "title": "Set up or change gradual package rollout",
+      "description": "Use when the user wants to release a package to a percentage of users (gradual rollout, staged rollout) or to halt/complete it. Chains applications_submissions_create -> applications_submissions_update (packageDeliveryOptions.packageRollout) -> applications_submissions_commit -> applications_submissions_status.",
+      "args": [
+        {
+          "name": "application_id",
+          "description": "Store ID of the app (12 characters).",
+          "required": true
+        },
+        {
+          "name": "percentage",
+          "description": "Percentage of users who receive the packages, e.g. 20 (0-100).",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. `applications_submissions_create` with applicationId={{application_id}} -> copy with `id` and `fileUploadUrl` (or reuse the pending draft shown by `applications_get`).",
+        "2. Upload the new packages with `applications_submissions_uploadarchive` (sasUrl=<fileUploadUrl>, filePath=the ZIP) and list them in `applicationPackages` with fileStatus PendingUpload (see msstore-submit-app).",
+        "3. `applications_submissions_update` (PUT) the whole object with `packageDeliveryOptions.packageRollout` = `{ \"isPackageRollout\": true, \"packageRolloutPercentage\": {{percentage}}, \"packageRolloutStatus\": \"PackageRolloutNotStarted\", \"fallbackSubmissionId\": \"0\" }`.",
+        "4. `applications_submissions_commit`; `applications_submissions_status` reports packageRolloutStatus (PackageRolloutInProgress -> PackageRolloutComplete). To change the percentage later, create a new submission with the same packages and a new packageRolloutPercentage; `fallbackSubmissionId` names the submission served to the rest of the users."
+      ],
+      "pitfalls": [
+        "The rollout percentage is a JSON number (20.0, not \"20\").",
+        "Rollout needs the published submission as fallback: an app without a published submission cannot roll out gradually."
+      ]
+    },
+    {
+      "id": "msstore-manage-flight",
+      "title": "Create a package flight and push a build to its testers",
+      "description": "Use when the user wants to distribute a package to a tester group before the public release (package flight, beta ring, insider build). Chains flights_create -> flights_submissions_create -> applications_submissions_uploadarchive -> flights_submissions_update -> flights_submissions_commit -> flights_submissions_status.",
+      "args": [
+        {
+          "name": "application_id",
+          "description": "Store ID of the app (12 characters).",
+          "required": true
+        },
+        {
+          "name": "friendly_name",
+          "description": "Name of the flight shown in Partner Center (e.g. Beta testers).",
+          "required": true
+        },
+        {
+          "name": "group_ids",
+          "description": "IDs of the flight groups (known customer groups) that receive the build, e.g. [\"0\"] or a group id.",
+          "required": true
+        },
+        {
+          "name": "file",
+          "description": "Absolute path of the ZIP with the flight packages, under MSSTORE_UPLOAD_ROOTS.",
+          "required": true
+        },
+        {
+          "name": "package_file",
+          "description": "Package file name inside the ZIP.",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. Existing flights: `applications_listflights` with applicationId={{application_id}}. Reuse a flight's `flightId` when {{friendly_name}} already exists; flight groups are created in Partner Center.",
+        "2. `flights_create` (POST) with applicationId={{application_id}} and `_body` { \"friendlyName\": \"{{friendly_name}}\", \"groupIds\": [{{group_ids}}], \"rankHigherThan\": \"Non-flighted submission\" } -> `flightId`. rankHigherThan names the flight ranked right below (omit for the highest rank).",
+        "3. `flights_submissions_create` with applicationId={{application_id}}, flightId=<flightId> -> copy with `id` and `fileUploadUrl`.",
+        "4. `applications_submissions_uploadarchive` with applicationId={{application_id}}, submissionId=<id>, sasUrl=<fileUploadUrl>, filePath={{file}} (the same archive upload serves flight submissions).",
+        "5. `flights_submissions_update` (PUT) the whole object with `flightPackages` = `[{ \"fileName\": \"{{package_file}}\", \"fileStatus\": \"PendingUpload\", \"minimumDirectXVersion\": \"None\", \"minimumSystemRam\": \"None\" }]`.",
+        "6. `flights_submissions_commit`, then poll `flights_submissions_status` until Published. `flights_update` changes name/groups/ranking; `flights_delete` (confirm: true) removes the flight."
+      ],
+      "pitfalls": [
+        "Every flight must be ranked: when rankHigherThan is given, the named flight moves down; a new flight without it gets the highest rank.",
+        "Flight packages must target the same app identity (package family name) as the app; a package already published in another flight or the non-flighted submission is rejected.",
+        "flights_submissions_create returns 409 InvalidState while a pending flight submission exists."
+      ]
+    },
+    {
+      "id": "msstore-create-addon",
+      "title": "Create an add-on (in-app product) with its first submission",
+      "description": "Use when the user wants to create an in-app product / add-on (durable or consumable) for an app and publish its listing and price. Chains inappproducts_create -> inappproducts_submissions_create -> inappproducts_submissions_update -> inappproducts_submissions_commit -> inappproducts_submissions_status.",
+      "args": [
+        {
+          "name": "application_id",
+          "description": "Store ID of the parent app (12 characters).",
+          "required": true
+        },
+        {
+          "name": "product_id",
+          "description": "Developer-defined product id used in code (e.g. ProUpgrade); immutable once published.",
+          "required": true
+        },
+        {
+          "name": "product_type",
+          "description": "Durable | Consumable (Store-managed consumables are not supported by the API).",
+          "required": true
+        },
+        {
+          "name": "title",
+          "description": "Listing title of the add-on (en-us).",
+          "required": true
+        },
+        {
+          "name": "price_id",
+          "description": "Price tier id (Tier2, Tier3...; Free is not valid for add-ons).",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. `inappproducts_create` (POST) with `_body` { \"applicationIds\": [\"{{application_id}}\"], \"productId\": \"{{product_id}}\", \"productType\": \"{{product_type}}\" } -> the Store `id` of the add-on (inAppProductId).",
+        "2. `inappproducts_submissions_create` with inAppProductId=<id> -> the first submission (template) with `id`.",
+        "3. `inappproducts_submissions_update` (PUT) the whole object: `pricing.priceId`={{price_id}}, `listings[\"en-us\"].baseListing.title`=\"{{title}}\" plus a description, `keywords` (up to 10), `lifetime` (durable only, e.g. Forever), `visibility` Public, `storeLogos`/listing logo with fileStatus PendingUpload after uploading them with `applications_submissions_uploadarchive` (applicationId={{application_id}}, submissionId=<id>, sasUrl=fileUploadUrl).",
+        "4. `inappproducts_submissions_commit`, then poll `inappproducts_submissions_status` until Published. Existing add-ons: `inappproducts_list`, `inappproducts_get`, `applications_listinappproducts`."
+      ],
+      "pitfalls": [
+        "productId is the IAP id the app code uses; it cannot be changed after the add-on is published.",
+        "Store-managed consumable add-ons and mandatory-update apps answer 409 by design - create them in Partner Center.",
+        "Add-on submissions need pricing, a title and a logo (storeLogos) before commit validation passes."
+      ]
+    },
+    {
+      "id": "msstore-submission-status",
+      "title": "Check the status of app, flight and add-on submissions",
+      "description": "Use when the user wants to know whether a submission passed certification, is published, or failed, or which drafts are pending. Chains applications_list -> applications_get -> applications_submissions_status.",
+      "args": [
+        {
+          "name": "application_id",
+          "description": "Store ID of the app (optional; omit to list every app with its pending/last-published submission).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Without an app id: `applications_list` (page with top/skip via `@nextLink`) - each app shows `pendingApplicationSubmission` and `lastPublishedApplicationSubmission`.",
+        "2. With an app id: `applications_get` with applicationId={{application_id}} gives the pending (`id`) and last published submission ids; `applications_listflights` and `applications_listinappproducts` the flights and add-ons.",
+        "3. `applications_submissions_status` with applicationId and submissionId -> `status` (PendingCommit, CommitStarted, PreProcessing, Certification, Publishing, Published, *Failed) and `statusDetails` (errors, warnings, certificationReports). Same for `flights_submissions_status` (flightId) and `inappproducts_submissions_status` (inAppProductId).",
+        "4. For a failed submission print `statusDetails.errors` (code + details); a PreProcessingFailed/CertificationFailed submission is replaced by a new one from the published state (`*_submissions_create`)."
+      ],
+      "pitfalls": [
+        "Polling a submission that was never committed returns 409 InvalidOperation.",
+        "`*_submissions_get` returns the whole editable resource; `*_submissions_status` is the cheap call for polling."
+      ]
+    }
+  ]
+}
