@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "appstore-connect-mcp"
-version = "1.4.0"
+version = "1.5.0"
 dependencies = [
  "aes-gcm",
  "axum",

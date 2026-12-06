@@ -1,6 +1,6 @@
 {
   "name": "@ggaiteam/microsoft-store-mcp",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "MCP server for the Microsoft Store submission API (Partner Center: apps, package submissions, gradual rollout, package flights, add-ons) - 32 operations as 4 MCP tools, 6 task recipes, demo mode without credentials.",
   "license": "MIT",
   "author": "appstore-connect-mcp contributors",

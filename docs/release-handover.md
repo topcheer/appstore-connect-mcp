@@ -268,14 +268,19 @@ dedicated simulators in `.simulator-udid-play` / the iPad created alongside it.
    **Outcome (2026-12-05):** iOS 1.0 READY_FOR_SALE (on the App Store, submission 648cab6b
    COMPLETE); macOS 1.0 still IN_REVIEW (submission aa97f16a).
    **Remaining (ggops):** Track A publish only. `@ggaiteam/google-play-mcp` does not exist on
-   npm yet; its first publish needs an `npm login` on the release machine
-   (`cd packages/google-play-mcp && npm publish --access public`).
+   npm yet (registry 404 on 2026-12-06); its first publish needs an `npm login` on the release
+   machine (`cd packages/google-play-mcp && npm publish --access public`) and must wait for a
+   release whose assets are `latest`. `@ggaiteam/microsoft-store-mcp` was first-published by
+   hand on 2026-12-06 (owner, 1.4.0); it installs only once a release with the
+   `msstore-mcp-*.tar.gz` assets is `latest` (v1.5.0, see "Microsoft Store packaging").
    Build tip: another Xcode build on this Mac holds `/Volumes/new/XCode/.../build.db`
    (Xcode uses a custom build location); add `OBJROOT=/tmp/<dir>/Intermediates.noindex
    SYMROOT=/tmp/<dir>/Products` to `xcodebuild` when that happens (`-derivedDataPath`
    alone does not unlock it). Release owner: ggops.
 
-- Server: v1.3.0 published (npm, tag `v1.3.0`, crates, Docker); CI green on `54f2b6f`.
+- Server: v1.5.0 tagged 2026-12-06 (Microsoft Store server; version pins: root package,
+   both npm wrappers, crate). v1.4.0 published (npm, crates, Docker, 12 release assets);
+   CI green on `30dad6b`.
 - ASC Hub 1.0, **build 2** (iOS 16.0 deployment target): **WAITING_FOR_REVIEW** after the
   Guideline 2.1 rejection of build 1. reviewSubmission `5e181089-...` (the same submission the
   version stayed attached to), version `d375b62a-...`, appInfo `f5e3758a-...`, build
