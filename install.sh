@@ -66,26 +66,35 @@ echo "Checksum OK"
 mkdir -p "$PREFIX"
 tar xzf "$TMP/$ASSET.tar.gz" -C "$TMP"
 mv "$TMP/$BIN" "$PREFIX/$BIN"
-chmod +x "$PREFIX/appstore-connect-mcp"
+chmod +x "$PREFIX/$BIN"
 
 # macOS: ad-hoc re-sign, else Gatekeeper kills the binary with SIGKILL (exit 137)
 if [ "$os_asset" = "darwin" ]; then
-  codesign --force --sign - "$PREFIX/appstore-connect-mcp" 2>/dev/null || true
+  codesign --force --sign - "$PREFIX/$BIN" 2>/dev/null || true
 fi
 
 # --- verify ----------------------------------------------------------
-"$PREFIX/appstore-connect-mcp" --help >/dev/null 2>&1 || true
+"$PREFIX/$BIN" --help >/dev/null 2>&1 || true
+
+# The credentials the installed server expects (same names as its --help / README).
+case "$BIN" in
+  play-mcp)    CREDS='    GOOGLE_PLAY_SERVICE_ACCOUNT_FILE: /path/service-account.json' ;;
+  msstore-mcp) CREDS='    MICROSOFT_STORE_TENANT_ID: <azure ad tenant>
+    MICROSOFT_STORE_CLIENT_ID: <azure ad client id>
+    MICROSOFT_STORE_CLIENT_SECRET: <azure ad client secret>' ;;
+  *)           CREDS='    APP_STORE_CONNECT_ISSUER_ID: <uuid>
+    APP_STORE_CONNECT_KEY_ID: <key id>
+    APP_STORE_CONNECT_P8_FILE: /path/to/AuthKey_<key id>.p8' ;;
+esac
 
 cat <<EOF
 
-Installed: $PREFIX/appstore-connect-mcp
+Installed: $PREFIX/$BIN
 
 Configure your MCP client (stdio):
-  command: $PREFIX/appstore-connect-mcp
+  command: $PREFIX/$BIN
   env:
-    APP_STORE_CONNECT_ISSUER_ID: <uuid>
-    APP_STORE_CONNECT_KEY_ID: <key id>
-    APP_STORE_CONNECT_P8_FILE: /path/to/AuthKey_<key id>.p8
+$CREDS
 
 Make sure $PREFIX is on your PATH:  export PATH="$PREFIX:\$PATH"
 EOF
