@@ -74,6 +74,22 @@ jobs:
         if: steps.release.outputs.publish == 'true'
         run: npm publish --access public --provenance=false
 
+      # The release is created before the wrapper steps on purpose: a wrapper step that
+      # fails (trusted publishing not configured -> 404 on PUT) must not skip it.
+      # release.yml attaches the binaries to the same tag in parallel.
+      - name: Create GitHub Release
+        if: steps.release.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            ### npm
+            ```
+            npm install -g ${{ steps.release.outputs.package_name }}@${{ steps.release.outputs.version }}
+            ```
+
       # Google Play wrapper (@ggaiteam/google-play-mcp). Opt-in via the repository variable
       # NPM_PUBLISH_GOOGLE_PLAY=1, because a NEW scoped package cannot be created through
       # OIDC: the owner first publishes it once by hand (`npm login`, then
@@ -112,16 +128,3 @@ jobs:
             exit 0
           fi
           npm publish --access public --provenance=false
-
-      - name: Create GitHub Release
-        if: steps.release.outputs.publish == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          generate_release_notes: true
-          body: |
-            ### npm
-            ```
-            npm install -g ${{ steps.release.outputs.package_name }}@${{ steps.release.outputs.version }}
-            ```

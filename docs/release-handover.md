@@ -60,11 +60,20 @@ runtime. Once a month (and before any release that touches Google ops):
   `msstore-mcp-<os>-<arch>.tar.gz`, `docker.yml` pushes
   `ghcr.io/topcheer/appstore-connect-mcp-rust:msstore`, `install.sh` takes `BIN=msstore-mcp`,
   and `packages/microsoft-store-mcp` is the npm wrapper (`@ggaiteam/microsoft-store-mcp`).
-- **First publish is manual and owner-only**, same rule as the Google wrapper: wait until a
-  GitHub Release with the `msstore-mcp-*.tar.gz` assets is `latest` (the next tag after
-  v1.4.0; v1.4.0 itself has no such assets), then `npm login` + `cd packages/microsoft-store-mcp
-  && npm publish --access public`, then set `NPM_PUBLISH_MICROSOFT_STORE=1` + npm trusted
-  publishing. Until then the workflow step is skipped.
+- **State after v1.5.0 (2026-12-06):** the owner first-published
+  `@ggaiteam/microsoft-store-mcp` by hand (npm user `topcheer`: `0.0.0-stage` to reserve the
+  name, then `1.4.0` from `30dad6b`). With `NPM_PUBLISH_MICROSOFT_STORE=1` set, the tag run's
+  wrapper step failed with `404 Not Found - PUT .../@ggaiteam%2fmicrosoft-store-mcp` - that is
+  npm's answer when **trusted publishing is not configured** for the package (the root package
+  published fine; the variable has been removed again). The wrapper stays at 1.4.0 and works as
+  soon as the `latest` release carries the `msstore-mcp-*.tar.gz` assets (postinstall resolves
+  `releases/latest`, not its own version).
+- **Owner, to automate the wrapper from the next tag on:** npmjs.com > package > Settings >
+  Trusted Publisher > GitHub Actions: `topcheer` / `appstore-connect-mcp` / `npm-publish.yml`;
+  then `gh variable set NPM_PUBLISH_MICROSOFT_STORE --body 1`. To publish 1.5.0 without a new
+  tag: `gh run rerun 47643643625 --failed` (root is skipped as already published).
+  `@ggaiteam/google-play-mcp` is still not on npm (registry 404): first publish by hand, same
+  two steps.
 - `npm pack --dry-run` caught a latent gap in BOTH wrappers: `scripts/` was missing from
   `files`, so `postinstall.mjs` was not shipped and `npm install` would fail. Fixed in
   `packages/google-play-mcp/package.json` too - publish that one only after this change is on
