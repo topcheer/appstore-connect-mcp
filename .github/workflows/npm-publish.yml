@@ -4,6 +4,7 @@
 # Usage:
 #   git tag v1.0.1
 #   git push origin v1.0.1
+#   gh workflow run npm-publish.yml -f version=1.5.0   # wrappers only (existing release)
 #
 # Version is extracted from the tag. GitHub Release is auto-created.
 # Uses OIDC trusted publishing — no NPM_TOKEN needed.
@@ -13,6 +14,12 @@ name: npm
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Existing release version to (re-)publish the npm wrappers for, e.g. 1.5.0. Default: package.json version. The root package is published on tag push only."
+        required: false
+        type: string
 
 concurrency:
   group: publish-npm-${{ github.ref }}
@@ -35,10 +42,23 @@ jobs:
 
       - name: Sync version from tag
         id: version
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
         run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          VERSION="${TAG#v}"
-          echo "Tag: $TAG  Version: $VERSION"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            # Manual run: wrappers only, for a version that already has a GitHub Release.
+            VERSION="${VERSION_INPUT#v}"
+            [ -n "$VERSION" ] || VERSION="$(node -p "require('./package.json').version")"
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+            VERSION="${TAG#v}"
+            echo "Tag: $TAG"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){2}([+-][0-9A-Za-z.+-]+)?$ ]]; then
+            echo "::error::invalid version '${VERSION}'"
+            exit 1
+          fi
+          echo "Version: $VERSION"
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
@@ -49,7 +69,11 @@ jobs:
           package_name="$(node -p "require('./package.json').name")"
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
           echo "package_name=${package_name}" >> "${GITHUB_OUTPUT}"
-          if npm view "${package_name}@${version}" --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+          if [ "$GITHUB_EVENT_NAME" != "push" ]; then
+            # Manual runs never (re-)publish the root package: wrappers only.
+            echo "publish=false" >> "${GITHUB_OUTPUT}"
+            echo "manual run: root package publish skipped (wrappers only)"
+          elif npm view "${package_name}@${version}" --registry=https://registry.npmjs.org >/dev/null 2>&1; then
             echo "publish=false" >> "${GITHUB_OUTPUT}"
             echo "${package_name}@${version} already exists on npm; skipping publish."
           else
@@ -90,17 +114,38 @@ jobs:
             npm install -g ${{ steps.release.outputs.package_name }}@${{ steps.release.outputs.version }}
             ```
 
+      # A wrapper ships no binary: its postinstall downloads <bin>-<os>-<arch>.tar.gz from the
+      # GitHub Release of the wrapper version. On a tag push release.yml is still uploading the
+      # binaries in parallel, so this guard runs on manual (workflow_dispatch) runs only, where
+      # the release must already be complete.
+      - name: Verify GitHub Release has the wrapper binaries
+        if: github.event_name == 'workflow_dispatch' && (vars.NPM_PUBLISH_GOOGLE_PLAY == '1' || vars.NPM_PUBLISH_MICROSOFT_STORE == '1')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          assets="$(gh release view "v${version}" --json assets --jq '.assets[].name')"
+          for bin in play-mcp msstore-mcp; do
+            for platform in darwin-arm64 darwin-x86_64 linux-x86_64; do
+              if ! grep -qx "${bin}-${platform}.tar.gz" <<< "$assets"; then
+                echo "::error::release v${version} has no ${bin}-${platform}.tar.gz - run release.yml for the tag first"
+                exit 1
+              fi
+            done
+          done
+          echo "release v${version} carries the play-mcp and msstore-mcp binaries"
+
       # Google Play wrapper (@ggaiteam/google-play-mcp). Opt-in via the repository variable
-      # NPM_PUBLISH_GOOGLE_PLAY=1, because a NEW scoped package cannot be created through
-      # OIDC: the owner first publishes it once by hand (`npm login`, then
-      # `cd packages/google-play-mcp && npm publish --access public`) and configures npm
-      # trusted publishing for this repo + workflow. Until then the variable stays unset and
-      # this step is skipped (an ungated step would fail every release with ENEEDAUTH).
+      # NPM_PUBLISH_GOOGLE_PLAY=1. npm trusted publishing (GitHub Actions: topcheer /
+      # appstore-connect-mcp / npm-publish.yml) must be configured on the npm package, otherwise
+      # npm answers the OIDC publish with `404 Not Found - PUT ...`. The step checks its own
+      # version and does not depend on the root package's publish gate, so a manual
+      # `workflow_dispatch` run with version=X.Y.Z backfills a wrapper whose tag run failed.
       # Its binary is not in the tarball: postinstall downloads play-mcp-<os>-<arch>.tar.gz
       # from the GitHub Release that release.yml attaches to the same tag, so never publish
       # the wrapper before that release exists (latest release without the asset → 404).
       - name: Publish Google Play wrapper to npm (opt-in)
-        if: steps.release.outputs.publish == 'true' && vars.NPM_PUBLISH_GOOGLE_PLAY == '1'
+        if: vars.NPM_PUBLISH_GOOGLE_PLAY == '1'
         run: |
           cd packages/google-play-mcp
           npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
@@ -112,12 +157,11 @@ jobs:
           fi
           npm publish --access public --provenance=false
 
-      # Microsoft Store wrapper (@ggaiteam/microsoft-store-mcp). Same opt-in rule:
-      # the owner publishes it once by hand, then sets NPM_PUBLISH_MICROSOFT_STORE=1
-      # (plus npm trusted publishing). Its postinstall downloads msstore-mcp-<os>-<arch>.tar.gz
-      # from the GitHub Release of the same tag.
+      # Microsoft Store wrapper (@ggaiteam/microsoft-store-mcp). Same opt-in rule and same
+      # npm trusted publishing requirement (variable NPM_PUBLISH_MICROSOFT_STORE=1). Its postinstall
+      # downloads msstore-mcp-<os>-<arch>.tar.gz from the GitHub Release of the same version.
       - name: Publish Microsoft Store wrapper to npm (opt-in)
-        if: steps.release.outputs.publish == 'true' && vars.NPM_PUBLISH_MICROSOFT_STORE == '1'
+        if: vars.NPM_PUBLISH_MICROSOFT_STORE == '1'
         run: |
           cd packages/microsoft-store-mcp
           npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
