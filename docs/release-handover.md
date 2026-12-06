@@ -38,15 +38,13 @@ runtime. Once a month (and before any release that touches Google ops):
 
 - `release.yml` now attaches `play-mcp-<os>-<arch>.tar.gz` next to the Apple binary;
   `install.sh` takes `BIN=play-mcp`; `packages/google-play-mcp` is the npm wrapper
-  (`@ggaiteam/google-play-mcp`, postinstall downloads + verifies the asset). **First publish is
-  manual and owner-only:** the package does not exist on npm (registry 404) and a new scoped
-  package cannot be created via OIDC, so `npm login` + `cd packages/google-play-mcp && npm
-  publish --access public` - agents hit ENEEDAUTH. Do it only AFTER the `vX.Y.Z` GitHub Release
-  exists with the `play-mcp-*.tar.gz` assets: postinstall resolves the *latest* release, so an
-  early publish makes every install fail with `download failed: HTTP 404`. Afterwards configure
-  npm trusted publishing for this repo/workflow and set the repository variable
-  `NPM_PUBLISH_GOOGLE_PLAY=1`: `npm-publish.yml` then syncs the wrapper's version from the tag
-  and publishes it (skipped while the variable is unset).
+  (`@ggaiteam/google-play-mcp`, postinstall downloads + verifies the asset). **Done
+  (2026-12-06):** the owner first-published `1.5.0` by hand (13:23Z, from main with the `files`
+  fix), configured npm trusted publishing (`topcheer` / `appstore-connect-mcp` /
+  `npm-publish.yml`) and the repository variable `NPM_PUBLISH_GOOGLE_PLAY=1` is set, so every
+  tag publishes the wrapper automatically. Never publish a wrapper before its `vX.Y.Z` GitHub
+  Release carries the `play-mcp-*.tar.gz` assets: postinstall resolves the *latest* release, so
+  an early publish makes every install fail with `download failed: HTTP 404`.
 - `rust/Dockerfile` copies `gplay-tools.json` / `gplay-recipes.json` (embedded via
   `include_str!` - forgetting them breaks the image build) and takes `--build-arg BIN=play-mcp`
   for the Google image. The runtime stage installs `ca-certificates`: reqwest's rustls platform
@@ -62,22 +60,24 @@ runtime. Once a month (and before any release that touches Google ops):
   and `packages/microsoft-store-mcp` is the npm wrapper (`@ggaiteam/microsoft-store-mcp`).
 - **State after v1.5.0 (2026-12-06):** the owner first-published
   `@ggaiteam/microsoft-store-mcp` by hand (npm user `topcheer`: `0.0.0-stage` to reserve the
-  name, then `1.4.0` from `30dad6b`). With `NPM_PUBLISH_MICROSOFT_STORE=1` set, the tag run's
-  wrapper step failed with `404 Not Found - PUT .../@ggaiteam%2fmicrosoft-store-mcp` - that is
-  npm's answer when **trusted publishing is not configured** for the package (the root package
-  published fine; the variable has been removed again). The wrapper stays at 1.4.0 and works as
-  soon as the `latest` release carries the `msstore-mcp-*.tar.gz` assets (postinstall resolves
-  `releases/latest`, not its own version).
-- **Owner, to automate the wrapper from the next tag on:** npmjs.com > package > Settings >
-  Trusted Publisher > GitHub Actions: `topcheer` / `appstore-connect-mcp` / `npm-publish.yml`;
-  then `gh variable set NPM_PUBLISH_MICROSOFT_STORE --body 1`. To publish 1.5.0 without a new
-  tag: `gh run rerun 47643643625 --failed` (root is skipped as already published).
-  `@ggaiteam/google-play-mcp` is still not on npm (registry 404): first publish by hand, same
-  two steps.
+  name, then `1.4.0` from `30dad6b`). The v1.5.0 tag run's wrapper step failed with
+  `404 Not Found - PUT .../@ggaiteam%2fmicrosoft-store-mcp` - npm's answer when **trusted
+  publishing is not configured** for the package (the root package published fine). Resolved the
+  same day: trusted publishers configured for both wrappers, both repository variables
+  (`NPM_PUBLISH_MICROSOFT_STORE`, `NPM_PUBLISH_GOOGLE_PLAY`) set to `1`, and wrapper `1.5.0`
+  backfilled by a manual run (`gh workflow run npm-publish.yml -f version=1.5.0`, run
+  47655395876). The red tag run was re-run green (its gated steps skip: already published).
+- **Wrapper publish mechanics (`npm-publish.yml`):** each wrapper step checks only its own
+  version, not the root package's publish decision, so a failed wrapper can be retried without
+  a new tag: `gh workflow run npm-publish.yml -f version=X.Y.Z` publishes the opt-in wrappers
+  for an existing release (manual runs never touch the root package, and they first verify the
+  GitHub Release carries `play-mcp-*.tar.gz` / `msstore-mcp-*.tar.gz` for all 3 platforms).
+  npm needs a few minutes after `npm publish` before a new tarball downloads (seen: ~7 min for
+  the msstore 1.5.0 tarball) - `npm view` updates first, installs 404 until then.
 - `npm pack --dry-run` caught a latent gap in BOTH wrappers: `scripts/` was missing from
   `files`, so `postinstall.mjs` was not shipped and `npm install` would fail. Fixed in
-  `packages/google-play-mcp/package.json` too - publish that one only after this change is on
-  the tag you publish from.
+  `packages/google-play-mcp/package.json` too; both wrappers on npm (1.5.0) were published
+  from main with the fix and ship `scripts/postinstall.mjs`.
 - Rehearsals (no credentials, no network): `npm run verify:msstore` runs
   `scripts/msstore-e2e.py` (demo mode over stdio) and `scripts/msstore-mock-e2e.py` (live
   transport against a local mock of Azure AD, the Store API and the blob upload).
@@ -276,12 +276,11 @@ dedicated simulators in `.simulator-udid-play` / the iPad created alongside it.
    reuses an open empty submission before creating a new one.
    **Outcome (2026-12-05):** iOS 1.0 READY_FOR_SALE (on the App Store, submission 648cab6b
    COMPLETE); macOS 1.0 still IN_REVIEW (submission aa97f16a).
-   **Remaining (ggops):** Track A publish only. `@ggaiteam/google-play-mcp` does not exist on
-   npm yet (registry 404 on 2026-12-06); its first publish needs an `npm login` on the release
-   machine (`cd packages/google-play-mcp && npm publish --access public`) and must wait for a
-   release whose assets are `latest`. `@ggaiteam/microsoft-store-mcp` was first-published by
-   hand on 2026-12-06 (owner, 1.4.0); it installs only once a release with the
-   `msstore-mcp-*.tar.gz` assets is `latest` (v1.5.0, see "Microsoft Store packaging").
+   **Remaining (ggops):** Track A publish is complete. Both wrappers are on npm at 1.5.0
+   (`@ggaiteam/google-play-mcp` first-published by hand on 2026-12-06,
+   `@ggaiteam/microsoft-store-mcp` backfilled by CI the same day; both install from a clean
+   cache against the v1.5.0 release) and publish automatically from every tag now that trusted
+   publishing and the `NPM_PUBLISH_*` variables are in place (see "Microsoft Store packaging").
    Build tip: another Xcode build on this Mac holds `/Volumes/new/XCode/.../build.db`
    (Xcode uses a custom build location); add `OBJROOT=/tmp/<dir>/Intermediates.noindex
    SYMROOT=/tmp/<dir>/Products` to `xcodebuild` when that happens (`-derivedDataPath`
