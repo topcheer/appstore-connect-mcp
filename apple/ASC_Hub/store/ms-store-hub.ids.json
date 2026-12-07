@@ -1,7 +1,7 @@
 {
   "_comment": "MS Store Hub (gg.ai.msstorehub): one universal record with an iOS and a macOS appStoreVersion. Fill `app`, `version` (iOS) and `appInfo` once the owner created the record in App Store Connect; `macVersion` is the MAC_OS appStoreVersion id. Defaults below are the iOS version; for the Mac listing run the same commands with ASC_VERSION=<macVersion> ASC_PLATFORM=MAC_OS.",
-  "app": "",
-  "version": "",
-  "appInfo": "",
-  "macVersion": ""
+  "app": "6844009904",
+  "version": "43a89b04-9a82-407f-98f6-16c44ccbac19",
+  "appInfo": "c99b3c43-c92a-4359-92e7-04f8888de74b",
+  "macVersion": "b695dfcd-9c88-4983-aeca-a837c876dd8a"
 }

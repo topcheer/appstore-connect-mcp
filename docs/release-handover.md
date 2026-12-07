@@ -285,13 +285,20 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    private key is on the build Mac; the signed Mac Debug build launches.
 2. **Owner (web UI)** - the API has no create-app endpoint (Apple's `apps`
    collection: "Don't use this API to create new apps"): New Apps → **iOS + macOS** (one universal app), name
-   `MS Store Hub`, primary language en-US, SKU `MSStoreHub`, bundle
+   `MS Store Hub`, primary language en-US, SKU `mstorehub` (the SKU actually
+   used - it is only a label), bundle
    `gg.ai.msstorehub` (must be UNIVERSAL: the Mac app ships under the same id).
    Paste the copy from `apple/ASC_Hub/store/ms-store-hub.md` where the form asks
    (category, age rating, price, "does not contain third-party content", copyright
    `2026 ggcode`). Write the ids into `apple/ASC_Hub/store/ms-store-hub.ids.json`
    (`app`, `version` = the iOS appStoreVersion, `appInfo`, `macVersion` = the
    MAC_OS appStoreVersion).
+
+   Done 2026-12-07: app `6844009904`, iOS version
+   `43a89b04-9a82-407f-98f6-16c44ccbac19`, appInfo
+   `c99b3c43-c92a-4359-92e7-04f8888de74b`, Mac version
+   `b695dfcd-9c88-4983-aeca-a837c876dd8a` - `ms-store-hub.ids.json` is filled. The
+   script does not read `macVersion` itself, hence the explicit `ASC_VERSION` below.
 3. **Build + upload**:
    ```bash
    rust/build-macos.sh --force --ms                  # Prebuilt/msstore-mcp must be current
@@ -348,11 +355,15 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   upload + metadata + screenshots (`screenshots-ms/`) + submit. Handed to ggops
   over LAN chat at 17:27 the same day (D3 + D5; the owner creates the D4 record);
   ggops reports the profile, build and submission ids back. ggops' 40-minute poll
-  for the record timed out at 18:21 and the record was still missing at 19:29, so
-  nothing is archived, uploaded or submitted; DM ggops the app id as soon as the
-  owner has created it. ggops meanwhile produces the screenshots and pre-builds
-  both archives (neither needs the record); the static archive pre-flight is in
-  the task list's verification log.
+  for the record timed out at 18:21 and the record was still missing at 19:29.
+  **D4 done (19:40):** the owner created the record in the web UI - app
+  `6844009904` "MS Store Hub" (SKU `mstorehub`), version 1.0 for iOS and for
+  macOS, age rating and App Privacy done; `ms-store-hub.ids.json` is filled and
+  ggops has the ids. **Remaining:** D5 archive + upload + metadata + screenshots
+  (`screenshots-ms/`) + submit (ggops), with one gate before review: `main` must
+  be pushed - `origin/main` (f0bdde4) lacks `d9fc4a3`, which carries the Microsoft
+  section of the privacy policy the listing links to. ggops will not run `--ms
+  text` or submit until then.
   Copy decision (2026-12-07): the sentence "only unsealed while a paired client
   has a session" was wrong - `AppModel.bootstrap()` restores saved credentials at
   launch and `stop_server` does not clear them, so they stay installed in the

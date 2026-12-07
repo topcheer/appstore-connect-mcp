@@ -51,12 +51,17 @@ settings screen states that the app is not affiliated with Microsoft.
 
 ## Owner steps the API cannot do
 
+Done 2026-12-07: the record exists and `ms-store-hub.ids.json` is filled.
+
 Create the App Store records in the web UI first: New Apps → **iOS + macOS** (one
 universal app; one purchase), name `MS Store Hub`, primary language en-US, SKU
-`MSStoreHub`, bundle `gg.ai.msstorehub` (UNIVERSAL). Paste the copy from
+`mstorehub` (the SKU actually used; it is only a label), bundle
+`gg.ai.msstorehub` (UNIVERSAL). Paste the copy from
 `listing-ms.json` where the form asks. Then write the ids into
 `ms-store-hub.ids.json` (`app`, `version` = iOS appStoreVersion, `appInfo`,
-`macVersion`) and run the steps with `--ms` exactly as in the MS Store Hub
+`macVersion` - the metadata script does not read this one: pass
+`ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion>` for the Mac listing) and run the
+steps with `--ms` exactly as in the MS Store Hub
 runbook (`docs/release-handover.md`, Track D).
 
 Copy note: unlike Google's service-account key (which only signs a JWT on the

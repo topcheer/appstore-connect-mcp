@@ -67,20 +67,24 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   whose private key is on the build Mac. Not owner-blocked after all: the
   `APP_STORE_CONNECT_*` variables are not exported in the agent shell, but the key
   config is on the build Mac (Track B prerequisites of the runbook).
-- [ ] D4. **Owner (web UI) - the one open blocker.** The App Store record (iOS +
-  macOS, SKU `MSStoreHub`) can only be created in the web UI: Apple's `apps` API
-  collection has no create endpoint ("Don't use this API to create new apps"), and
-  the form only lists registered bundle ids, so D3 had to come first (the owner's
-  first attempt found none). Still missing at 19:29 (ggops polled for 40 minutes
-  and timed out); ids go into `store/ms-store-hub.ids.json`.
-- [ ] D5. **Blocked on D4.** Archive + upload both platforms, metadata, screenshots,
-  submit (R-ASC-1..3). Owner of this step: ggops. Meanwhile (no record needed):
-  ggops was asked to produce `screenshots-ms/` and pre-build both archives;
-  validate, upload and metadata wait for D4.
-  Two gates before review (found on 2026-12-07 evening): the owner sets App Privacy
-  → "Data Not Collected" on the new record (UI only), and `main` is pushed so the
-  privacy policy URL (`blob/main/docs/privacy-policy.md`) serves the Microsoft
-  section - `origin/main` does not have it until `d9fc4a3` is pushed.
+- [x] D4. App Store record, created by the owner in the web UI on 2026-12-07 (seen
+  through the API at 19:40): app `6844009904` "MS Store Hub", SKU `mstorehub`
+  (lowercase, as typed), version 1.0 for IOS (`43a89b04-9a82-407f-98f6-16c44ccbac19`)
+  and MAC_OS (`b695dfcd-9c88-4983-aeca-a837c876dd8a`), appInfo
+  `c99b3c43-c92a-4359-92e7-04f8888de74b` with the age rating set; the owner also
+  published App Privacy. The API could not have done it: Apple's `apps` collection
+  has no create endpoint ("Don't use this API to create new apps"), and the form
+  only lists registered bundle ids, so D3 had to come first (the owner's first
+  attempt found none). Ids are in `store/ms-store-hub.ids.json`; the metadata
+  script does not read `macVersion` itself, so the Mac listing needs
+  `ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion>`.
+- [ ] D5. **In progress (ggops), unblocked by D4.** Archive + upload both platforms,
+  metadata, screenshots, submit (R-ASC-1..3). ggops has the ids and is producing
+  `screenshots-ms/` and the archives. One gate before review: `main` must be
+  pushed so the privacy policy URL (`blob/main/docs/privacy-policy.md`) serves
+  the Microsoft section - `origin/main` (f0bdde4) does not have it until
+  `d9fc4a3` is pushed (the owner's decision). ggops holds `--ms text` and submit
+  until then.
 ## Not in this release
 
 - Credential relay over pairing (the Mac bridge sending the Azure AD triple): the
@@ -148,4 +152,6 @@ ggops (release owner, 18:30): profiles confirmed through the API, the signed
 40-minute poll for the app record timed out without one, so nothing is archived,
 uploaded or submitted and `ms-store-hub.ids.json` is still the empty template.
 It was asked to produce `screenshots-ms/` and pre-build both archives meanwhile;
-the app id goes to it over LAN chat as soon as the record exists.
+the app id goes to it over LAN chat as soon as the record exists. The owner
+created the record at 19:40; the ids were sent and ggops confirmed that it holds
+`--ms text` and submit until `main` is pushed.
