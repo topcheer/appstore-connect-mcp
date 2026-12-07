@@ -1074,7 +1074,12 @@ mod tests {
                 .is_some_and(|c| c.starts_with("submission."))),
             "{found}"
         );
-        assert!(found.to_string().contains("applications_submissions_create"), "{found}");
+        assert!(
+            found
+                .to_string()
+                .contains("applications_submissions_create"),
+            "{found}"
+        );
         assert_eq!(found["total"], json!(32), "{found}");
         let stats = take(asc_catalog_stats());
         assert_eq!(stats["operations"], json!(32), "{stats}");
@@ -1083,17 +1088,16 @@ mod tests {
         // Without credentials the list is refused; demo mode answers from the fixtures.
         let refused = take(asc_list_apps());
         assert_eq!(refused["ok"], json!(false), "{refused}");
-        let demo = take(asc_set_demo(to_c(
-            json!({ "enabled": true }).to_string(),
-        )));
+        let demo = take(asc_set_demo(to_c(json!({ "enabled": true }).to_string())));
         assert_eq!(demo["ok"], json!(true), "{demo}");
         let apps = take(asc_list_apps());
         assert_eq!(apps["provider"], json!("microsoft-store"), "{apps}");
         let list = apps["apps"].as_array().expect("apps");
         assert!(!list.is_empty(), "{apps}");
         assert!(
-            list.iter().all(|a| a["id"].as_str().is_some_and(|s| !s.is_empty())
-                && a["name"].as_str().is_some_and(|s| !s.is_empty())),
+            list.iter()
+                .all(|a| a["id"].as_str().is_some_and(|s| !s.is_empty())
+                    && a["name"].as_str().is_some_and(|s| !s.is_empty())),
             "{apps}"
         );
 
@@ -1107,9 +1111,7 @@ mod tests {
             "{missing}"
         );
 
-        let _ = take(asc_set_demo(to_c(
-            json!({ "enabled": false }).to_string(),
-        )));
+        let _ = take(asc_set_demo(to_c(json!({ "enabled": false }).to_string())));
         // Back to App Store Connect for the other tests.
         let back = take(asc_server_start(to_c(
             json!({ "port": 0, "provider": "appstore-connect", "deviceName": "Test", "deviceId": "dev-test", "pairingMode": "ask" }).to_string(),

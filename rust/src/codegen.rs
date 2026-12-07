@@ -285,36 +285,56 @@ impl RestFamily {
 
     fn token_hint(self) -> &'static str {
         match self {
-            RestFamily::Google => "# GPLAY_TOKEN: an OAuth2 access token from your service-account key (./gplay-token.sh or the Swift/TypeScript helper).",
-            RestFamily::Microsoft => "# MSSTORE_TOKEN: an Azure AD access token for the Store submission API (./msstore-token.sh or the Swift/TypeScript helper).",
+            RestFamily::Google => {
+                "# GPLAY_TOKEN: an OAuth2 access token from your service-account key (./gplay-token.sh or the Swift/TypeScript helper)."
+            }
+            RestFamily::Microsoft => {
+                "# MSSTORE_TOKEN: an Azure AD access token for the Store submission API (./msstore-token.sh or the Swift/TypeScript helper)."
+            }
         }
     }
 
     fn swift_body_note(self) -> &'static str {
         match self {
-            RestFamily::Google => "// `json` is the Google API body: (json as? [String: Any])?[\"tracks\"] as? [[String: Any]] …",
-            RestFamily::Microsoft => "// `json` is the Store API body: (json as? [String: Any])?[\"applicationPackages\"] as? [[String: Any]] …",
+            RestFamily::Google => {
+                "// `json` is the Google API body: (json as? [String: Any])?[\"tracks\"] as? [[String: Any]] …"
+            }
+            RestFamily::Microsoft => {
+                "// `json` is the Store API body: (json as? [String: Any])?[\"applicationPackages\"] as? [[String: Any]] …"
+            }
         }
     }
 
     fn swift_note(self) -> &'static str {
         match self {
-            RestFamily::Google => "RS256 service-account token; `edits_*` calls need an open edit (edits.insert -> ... -> edits.commit).",
-            RestFamily::Microsoft => "Azure AD client-credential token; a submission is created -> updated -> committed, then polled with applications_submissions_status.",
+            RestFamily::Google => {
+                "RS256 service-account token; `edits_*` calls need an open edit (edits.insert -> ... -> edits.commit)."
+            }
+            RestFamily::Microsoft => {
+                "Azure AD client-credential token; a submission is created -> updated -> committed, then polled with applications_submissions_status."
+            }
         }
     }
 
     fn ts_note(self) -> &'static str {
         match self {
-            RestFamily::Google => "google-auth-library mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit.",
-            RestFamily::Microsoft => "MSSTORE mints the token from MICROSOFT_STORE_TENANT_ID / CLIENT_ID / CLIENT_SECRET; a submission is created -> updated -> committed.",
+            RestFamily::Google => {
+                "google-auth-library mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit."
+            }
+            RestFamily::Microsoft => {
+                "MSSTORE mints the token from MICROSOFT_STORE_TENANT_ID / CLIENT_ID / CLIENT_SECRET; a submission is created -> updated -> committed."
+            }
         }
     }
 
     fn py_note(self) -> &'static str {
         match self {
-            RestFamily::Google => "google-auth mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit.",
-            RestFamily::Microsoft => "msstore mints the token from MICROSOFT_STORE_TENANT_ID / CLIENT_ID / CLIENT_SECRET; a submission is created -> updated -> committed.",
+            RestFamily::Google => {
+                "google-auth mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit."
+            }
+            RestFamily::Microsoft => {
+                "msstore mints the token from MICROSOFT_STORE_TENANT_ID / CLIENT_ID / CLIENT_SECRET; a submission is created -> updated -> committed."
+            }
         }
     }
 }
@@ -543,10 +563,7 @@ fn operation_sas_upload(lang: Lang, tool: &ToolDef) -> String {
                 out,
                 "const fileUploadUrl = \"<fileUploadUrl>\"; // submission.fileUploadUrl"
             );
-            let _ = writeln!(
-                out,
-                "const {{ readFileSync }} = await import(\"node:fs\");"
-            );
+            let _ = writeln!(out, "const {{ readFileSync }} = await import(\"node:fs\");");
             let _ = writeln!(
                 out,
                 "const {{ status, json }} = await MSSTORE.upload(fileUploadUrl, readFileSync(\"submission.zip\"));"
@@ -1033,14 +1050,28 @@ pub fn recipe(lang: Lang, r: &Recipe, data: &ToolsData, opts: &CodegenOptions) -
 /// credentials).
 pub fn helper_for_provider(lang: Lang, provider: &str) -> (&'static str, String) {
     match (lang, provider) {
-        (Lang::Swift, crate::provider::GOOGLE_PLAY) => ("GoogleJWT.swift", GOOGLE_SWIFT_HELPER.to_string()),
-        (Lang::TypeScript, crate::provider::GOOGLE_PLAY) => ("gplay.ts", GOOGLE_TS_HELPER.to_string()),
-        (Lang::Curl, crate::provider::GOOGLE_PLAY) => ("gplay-token.sh", GOOGLE_CURL_HELPER.to_string()),
+        (Lang::Swift, crate::provider::GOOGLE_PLAY) => {
+            ("GoogleJWT.swift", GOOGLE_SWIFT_HELPER.to_string())
+        }
+        (Lang::TypeScript, crate::provider::GOOGLE_PLAY) => {
+            ("gplay.ts", GOOGLE_TS_HELPER.to_string())
+        }
+        (Lang::Curl, crate::provider::GOOGLE_PLAY) => {
+            ("gplay-token.sh", GOOGLE_CURL_HELPER.to_string())
+        }
         (Lang::Python, crate::provider::GOOGLE_PLAY) => ("gplay.py", GOOGLE_PY_HELPER.to_string()),
-        (Lang::Swift, crate::provider::MICROSOFT_STORE) => ("MSStoreAuth.swift", MICROSOFT_SWIFT_HELPER.to_string()),
-        (Lang::TypeScript, crate::provider::MICROSOFT_STORE) => ("msstore.ts", MICROSOFT_TS_HELPER.to_string()),
-        (Lang::Curl, crate::provider::MICROSOFT_STORE) => ("msstore-token.sh", MICROSOFT_CURL_HELPER.to_string()),
-        (Lang::Python, crate::provider::MICROSOFT_STORE) => ("msstore.py", MICROSOFT_PY_HELPER.to_string()),
+        (Lang::Swift, crate::provider::MICROSOFT_STORE) => {
+            ("MSStoreAuth.swift", MICROSOFT_SWIFT_HELPER.to_string())
+        }
+        (Lang::TypeScript, crate::provider::MICROSOFT_STORE) => {
+            ("msstore.ts", MICROSOFT_TS_HELPER.to_string())
+        }
+        (Lang::Curl, crate::provider::MICROSOFT_STORE) => {
+            ("msstore-token.sh", MICROSOFT_CURL_HELPER.to_string())
+        }
+        (Lang::Python, crate::provider::MICROSOFT_STORE) => {
+            ("msstore.py", MICROSOFT_PY_HELPER.to_string())
+        }
         (Lang::Swift, _) => ("ASCClient.swift", SWIFT_HELPER.to_string()),
         (Lang::TypeScript, _) => ("asc.ts", TS_HELPER.to_string()),
         (Lang::Curl, _) => ("asc-jwt.sh", CURL_HELPER.to_string()),
@@ -1646,7 +1677,11 @@ mod tests {
     fn microsoft_snippets_use_the_store_host_and_bearer_helpers() {
         let d = crate::data::msstore_tools();
         let k = crate::knowledge::load_msstore_knowledge();
-        let list = d.tools.iter().find(|t| t.name == "applications_list").unwrap();
+        let list = d
+            .tools
+            .iter()
+            .find(|t| t.name == "applications_list")
+            .unwrap();
         let update = d
             .tools
             .iter()
@@ -1695,9 +1730,19 @@ mod tests {
             for lang in [Lang::Swift, Lang::TypeScript, Lang::Curl, Lang::Python] {
                 let code = operation(lang, t, &d, &gopts());
                 for foreign in ["GPLAY", "gplay", "apple.com", "ASC.shared"] {
-                    assert!(!code.contains(foreign), "{} {}:\n{code}", t.name, lang.file_ext());
+                    assert!(
+                        !code.contains(foreign),
+                        "{} {}:\n{code}",
+                        t.name,
+                        lang.file_ext()
+                    );
                 }
-                assert!(code.contains(base), "{} {}:\n{code}", t.name, lang.file_ext());
+                assert!(
+                    code.contains(base),
+                    "{} {}:\n{code}",
+                    t.name,
+                    lang.file_ext()
+                );
             }
         }
 
@@ -1718,7 +1763,11 @@ mod tests {
             };
             let out = generate(lang, &d, &opts, Target::Operation(update));
             assert_eq!(out.helper_name.as_deref(), Some(name));
-            assert!(out.helper.as_deref().is_some_and(|h| h.contains("manage.devcenter.microsoft.com")));
+            assert!(
+                out.helper
+                    .as_deref()
+                    .is_some_and(|h| h.contains("manage.devcenter.microsoft.com"))
+            );
             let out = generate(lang, &d, &opts, Target::Recipe(msrecipe));
             assert_eq!(out.helper_name.as_deref(), Some(name), "{}", msrecipe.id);
             assert!(out.code.contains(call), "{}:\n{}", msrecipe.id, out.code);
@@ -1803,7 +1852,10 @@ mod tests {
                 src.push_str("}\n");
             }
             src.push_str("\n}\ndemo();\nasync function recipeDemo() {\n");
-            src.push_str(&indent(&recipe(Lang::TypeScript, msrecipe, &d, &gopts()), 1));
+            src.push_str(&indent(
+                &recipe(Lang::TypeScript, msrecipe, &d, &gopts()),
+                1,
+            ));
             src.push_str("}\nrecipeDemo();\n");
             std::fs::write(dir.join("main.ts"), src).unwrap();
             let out = std::process::Command::new(&tsc)

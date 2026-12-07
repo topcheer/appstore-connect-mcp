@@ -179,11 +179,21 @@ struct MicrosoftCredentialsFile {
     client_secret: String,
 }
 
-fn read_microsoft_credentials_file(path: &std::path::Path) -> Result<crate::msstore::MsCredentials, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("cannot read Microsoft Store credentials file {}: {e}", path.display()))?;
-    let file: MicrosoftCredentialsFile = serde_json::from_str(&text)
-        .map_err(|e| format!("invalid Microsoft Store credentials file {}: {e}", path.display()))?;
+fn read_microsoft_credentials_file(
+    path: &std::path::Path,
+) -> Result<crate::msstore::MsCredentials, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        format!(
+            "cannot read Microsoft Store credentials file {}: {e}",
+            path.display()
+        )
+    })?;
+    let file: MicrosoftCredentialsFile = serde_json::from_str(&text).map_err(|e| {
+        format!(
+            "invalid Microsoft Store credentials file {}: {e}",
+            path.display()
+        )
+    })?;
     Ok(crate::msstore::MsCredentials {
         tenant_id: file.tenant_id.trim().to_string(),
         client_id: file.client_id.trim().to_string(),
