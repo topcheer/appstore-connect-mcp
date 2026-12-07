@@ -360,10 +360,11 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   `6844009904` "MS Store Hub" (SKU `mstorehub`), version 1.0 for iOS and for
   macOS, age rating and App Privacy done; `ms-store-hub.ids.json` is filled and
   ggops has the ids. **Remaining:** D5 archive + upload + metadata + screenshots
-  (`screenshots-ms/`) + submit (ggops), with one gate before review: `main` must
-  be pushed - `origin/main` (f0bdde4) lacks `d9fc4a3`, which carries the Microsoft
-  section of the privacy policy the listing links to. ggops will not run `--ms
-  text` or submit until then.
+  (`screenshots-ms/`) + submit (ggops). One gate stood before review: `main` had
+  to be pushed - `origin/main` (f0bdde4) lacked `d9fc4a3`, which carries the
+  Microsoft section of the privacy policy the listing links to. Cleared the same
+  evening on the owner's request: `f0bdde4..70d6001` pushed, the live policy
+  returns HTTP 200 with the Microsoft section, ggops continues with the text push.
   Copy decision (2026-12-07): the sentence "only unsealed while a paired client
   has a session" was wrong - `AppModel.bootstrap()` restores saved credentials at
   launch and `stop_server` does not clear them, so they stay installed in the

@@ -80,11 +80,11 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   `ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion>`.
 - [ ] D5. **In progress (ggops), unblocked by D4.** Archive + upload both platforms,
   metadata, screenshots, submit (R-ASC-1..3). ggops has the ids and is producing
-  `screenshots-ms/` and the archives. One gate before review: `main` must be
-  pushed so the privacy policy URL (`blob/main/docs/privacy-policy.md`) serves
-  the Microsoft section - `origin/main` (f0bdde4) does not have it until
-  `d9fc4a3` is pushed (the owner's decision). ggops holds `--ms text` and submit
-  until then.
+  `screenshots-ms/` and the archives. The last gate before review is cleared: on
+  the owner's request `main` was pushed at 19:5x (`f0bdde4..70d6001`), and the
+  privacy policy URL (`blob/main/docs/privacy-policy.md`) returns HTTP 200 with
+  the Microsoft section (5 mentions), so `--ms text` and submit are no longer
+  held. ggops reports the build and submission ids back.
 ## Not in this release
 
 - Credential relay over pairing (the Mac bridge sending the Azure AD triple): the
@@ -154,4 +154,6 @@ uploaded or submitted and `ms-store-hub.ids.json` is still the empty template.
 It was asked to produce `screenshots-ms/` and pre-build both archives meanwhile;
 the app id goes to it over LAN chat as soon as the record exists. The owner
 created the record at 19:40; the ids were sent and ggops confirmed that it holds
-`--ms text` and submit until `main` is pushed.
+`--ms text` and submit until `main` is pushed. The owner then asked for the push
+(`f0bdde4..70d6001`); the live policy was verified (HTTP 200, Microsoft section
+present) and ggops was told to continue.
