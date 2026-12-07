@@ -77,7 +77,10 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   submit (R-ASC-1..3). Owner of this step: ggops. Meanwhile (no record needed):
   ggops was asked to produce `screenshots-ms/` and pre-build both archives;
   validate, upload and metadata wait for D4.
-
+  Two gates before review (found on 2026-12-07 evening): the owner sets App Privacy
+  → "Data Not Collected" on the new record (UI only), and `main` is pushed so the
+  privacy policy URL (`blob/main/docs/privacy-policy.md`) serves the Microsoft
+  section - `origin/main` does not have it until `d9fc4a3` is pushed.
 ## Not in this release
 
 - Credential relay over pairing (the Mac bridge sending the Azure AD triple): the

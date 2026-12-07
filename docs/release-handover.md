@@ -314,9 +314,16 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    ```
 5. `node aschub-metadata.mjs --ms audit` → must show both builds VALID and attached,
    price, shot counts, review contact. Then `--ms submit` **after the owner confirmed
-   the UI-only items** (agreements, pricing availability, age rating done in 2).
-   `submit` is idempotent per version and sets `contentRightsDeclaration` when missing.
+   the UI-only items**: agreements, pricing availability, age rating (done in 2) and
+   **App Privacy → "Data Not Collected"** on the new record (not exposed by the
+   API - see the Track B owner-only list). `submit` is idempotent per version and
+   sets `contentRightsDeclaration` when missing.
 
+   Before the `--ms text` push and before review: `main` must be **pushed**. The
+   privacy policy URL the script writes is `blob/main/docs/privacy-policy.md`, and
+   until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
+   so App Review would have read the old policy. Same for traceability: the builds
+   come from `d9fc4a3` and later.
 ## Current state (2026-12-04)
 
 - MS Store Hub (Track D), 2026-12-07: **code complete, verified locally, not yet
