@@ -247,9 +247,10 @@ async function review() {
   });
   console.log("review detail written (notes", NOTES.length, "chars)");
 
-  // Attach the processed build.
+  // Attach the processed build of THIS platform (a universal app has an iOS and a macOS
+  // build with the same marketing version; without the platform filter the newest one won).
   const buildVersion = process.env.ASC_BUILD_VERSION ?? "1.0.0";
-  const builds = await api("GET", `/v1/builds?filter[app]=${APP}&filter[preReleaseVersion.version]=${buildVersion}&sort=-uploadedDate&limit=1`);
+  const builds = await api("GET", `/v1/builds?filter[app]=${APP}&filter[preReleaseVersion.version]=${buildVersion}&filter[preReleaseVersion.platform]=${PLATFORM}&sort=-uploadedDate&limit=1`);
   const build = builds.data[0];
   await api("PATCH", `/v1/appStoreVersions/${VERSION}`, { data: { type: "appStoreVersions", id: VERSION, relationships: { build: { data: { type: "builds", id: build.id } } } } });
   console.log("build attached:", build.id, build.attributes.version, build.attributes.processingState);
