@@ -396,9 +396,8 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   com.apple.security.app-sandbox entitlement"). It is now sealed with
   `app-sandbox` + `inherit` - the first satisfies validation, the second lets the
   sandboxed app start it. MS Store Hub 1.0.0 (2) archived that way passes
-  `altool --validate-app` with no errors (nothing uploaded at that point; ggops
-  uploads, attaches it in place of build 1 and submits). Any other hub's Mac
-  build needs the same pair, so rebuild from `355cff8` or later.
+  `altool --validate-app` with no errors (nothing uploaded at that point). Any
+  other hub's Mac build needs the same pair, so rebuild from `355cff8` or later.
   **CI:** `origin/main` is red at `34137a7` (`rust-ci` Tests: on Linux
   `URLSession` is in `FoundationNetworking`) until the fix commits are pushed;
   `846eb93` carries the import and was verified in a Linux container.
@@ -411,6 +410,14 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   leaves review, or a replacement build before approval. Details in
   `specs/msstore-hub/tasks.md` ("In-app key verification", "Transporter
   validation").
+  **Submitted (2026-12-07):** iOS 1.0.0 (1), reviewSubmission `9180ba51-…`, and
+  macOS 1.0.0 (2), build `6b2ae396-…` on version `b695dfcd-…`, reviewSubmission
+  `79f94f64-…` - both WAITING_FOR_REVIEW, AFTER_APPROVAL; exactly two submissions
+  on the app, read back through the API. ggops uploaded the validated pkg (the
+  first `altool --upload-app` hit -1001 on its list-apps call; the retry went
+  through the LAN proxy). Build 1 (`c8fc53b7-…`) stays uploaded, unattached.
+  **Remaining for the owner:** push `main` (CI red at `34137a7` until then), and
+  the Play Console Hub macOS decision above.
 
 - Play Console Hub (Track C): code complete and verified — `ASC_HubMac` tests 29/29,
   `PlayConsoleHubMac` + both iOS Simulator targets build, embedded `play-mcp` signed

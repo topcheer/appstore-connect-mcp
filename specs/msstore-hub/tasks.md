@@ -78,23 +78,23 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   attempt found none). Ids are in `store/ms-store-hub.ids.json`; the metadata
   script does not read `macVersion` itself, so the Mac listing needs
   `ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion>`.
-- [ ] D5. **In progress (ggops), unblocked by D4.** Archive + upload both platforms,
-  metadata, screenshots, submit (R-ASC-1..3). ggops has the ids and is producing
-  `screenshots-ms/` and the archives. The last gate before review is cleared: on
+- [x] D5. **Done (ggops, 2026-12-07 22:38).** Archive + upload both platforms,
+  metadata, screenshots, submit (R-ASC-1..3). ggops had the ids and produced
+  `screenshots-ms/` and the archives. The last gate before review was cleared: on
   the owner's request `main` was pushed at 19:5x (`f0bdde4..70d6001`), and the
   privacy policy URL (`blob/main/docs/privacy-policy.md`) returns HTTP 200 with
-  the Microsoft section (5 mentions), so `--ms text` and submit are no longer
-  held. ggops reports the build and submission ids back.
-  **State at 22:35:** iOS 1.0.0 (1) submitted (reviewSubmission `9180ba51-…`,
-  WAITING_FOR_REVIEW - ggops, 20:45). The macOS build 1 (`c8fc53b7-…`) is uploaded
-  but deliberately **not submitted**: its in-app key check was broken (see "In-app
-  key verification" in the verification log). The fixes are on `main`
-  (`846eb93`, `355cff8`) and `Prebuilt/msstore-mcp` carries them. Build 2
-  (1.0.0 (2)) is archived and **validated by Transporter** ("VERIFY SUCCEEDED
-  with no errors"; nothing uploaded yet): ggops uploads
-  `build/export-macos/MSStoreHub-1.0.0-2.pkg`, attaches it to the macOS version
-  in place of build 1 and submits. `origin/main` CI is red at `34137a7` (see the
-  end of the verification log) until the fix commits are pushed.
+  the Microsoft section (5 mentions).
+  **Submitted:** iOS 1.0.0 (1), build `b3a72649-…`, reviewSubmission
+  `9180ba51-7b81-46e3-9191-b42335bf2d55`, WAITING_FOR_REVIEW since 20:37.
+  macOS 1.0.0 (2), build `6b2ae396-d176-4cc8-84ef-b1cdd12aaf3a` (VALID),
+  attached to version `b695dfcd-…` in place of build 1, reviewSubmission
+  `79f94f64-b635-44f2-a0b1-4d3bb985687d`, WAITING_FOR_REVIEW since 22:38; the
+  app has exactly these two submissions. Build 1 (`c8fc53b7-…`) stays uploaded
+  and unattached: its in-app key check was broken (see "In-app key
+  verification"); build 2 carries the fixes (`846eb93`, `355cff8`) and passed
+  `altool --validate-app` before the upload. Both states were read back through
+  the API after ggops' report, not only taken from it. Still open: push `main` -
+  `origin/main` CI is red at `34137a7` until the fix commits are pushed.
 ## Not in this release
 
 - Credential relay over pairing (the Mac bridge sending the Azure AD triple): the
