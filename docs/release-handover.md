@@ -373,6 +373,31 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   opened only by the app's server; paired clients never receive the key).
   Also noted, not fixed: `MCP_DEMO=1 play-mcp --check` still calls Google (the
   Microsoft check answers from fixtures since this change).
+  **Mac in-app key check - fixed (2026-12-07 22:00).** "Verify" in the native
+  Mac app answered "Unexpected reply from the key check. ()" with a good Azure
+  AD key (the same helper and key pass from a terminal), which is why the first
+  macOS upload was never submitted. Two defects in code shared by all three Mac
+  hubs: (1) a sandboxed app cannot start a helper that carries its own App
+  Sandbox profile - the child inherits the app's sandbox, the second profile is
+  refused and the helper dies on `SIGTRAP` before `main`; (2) `--check` printed
+  its report but only exited when the check failed - on success it minted a
+  second token and served stdio until stdin closed, and the app waits for that
+  exit. Fixes: `scripts/embed-helper.sh` also seals an `inherit` copy
+  (`Contents/Resources/<helper>.check`) that the app launches for its own calls
+  (clients keep the sandboxed original); `cli::run` exits right after the
+  report; `CredentialStore.runHelper` hands the helper a closed stdin, gives up
+  after 120 s and reports how a silent helper ended instead of "()". Verified
+  from inside the sandboxed MS Store Hub app with the real key: `ok`, 5 apps,
+  5.3 s; `MSStoreHubMacTests` 3/3, `ASC_HubMac` tests 39/39, `cargo test --lib`
+  144/144. All three `Prebuilt/*-mcp` helpers are rebuilt.
+  **Carried over to the other hubs:** every Mac hub build made before this
+  point has both defects, including Play Console Hub macOS 1.0 (submitted
+  2026-12-04, `aa97f16a`) - a new customer entering a Google key in the native
+  Mac app most likely cannot verify it (same spawn path; reproduced with
+  `asc-mcp` and `msstore-mcp`, not individually with `play-mcp`). The client-side
+  helpers are unaffected. Needs an owner decision: a 1.0.1 Mac build after 1.0
+  leaves review, or a replacement build before approval. Details in
+  `specs/msstore-hub/tasks.md` ("In-app key verification").
 
 - Play Console Hub (Track C): code complete and verified — `ASC_HubMac` tests 29/29,
   `PlayConsoleHubMac` + both iOS Simulator targets build, embedded `play-mcp` signed

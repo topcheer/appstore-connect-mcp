@@ -618,9 +618,13 @@ pub async fn run(provider: Provider) {
             "{}",
             serde_json::to_string_pretty(&report).unwrap_or_default()
         );
-        if !ok {
-            std::process::exit(1);
-        }
+        // The report is the whole job: stop right here. Falling through would
+        // validate and mint a token a second time, then start the stdio server,
+        // which only ends once stdin closes. The hub app waits for this exit to
+        // read the report, so a stdin that never reaches EOF (an inherited
+        // terminal) left the key check spinning forever after a successful check.
+        let _ = std::io::Write::flush(&mut std::io::stdout());
+        std::process::exit(if ok { 0 } else { 1 });
     }
 
     // Validate, then prove the key works by minting a token (skipped in demo mode).

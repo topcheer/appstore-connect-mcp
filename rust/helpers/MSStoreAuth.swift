@@ -1,4 +1,8 @@
 import Foundation
+// Linux keeps the URL loading system in its own module; Apple platforms do not have it.
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Minimal Microsoft Store submission API client.
 ///

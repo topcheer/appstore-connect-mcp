@@ -85,6 +85,12 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   privacy policy URL (`blob/main/docs/privacy-policy.md`) returns HTTP 200 with
   the Microsoft section (5 mentions), so `--ms text` and submit are no longer
   held. ggops reports the build and submission ids back.
+  **State at 22:00:** iOS 1.0.0 (1) submitted (reviewSubmission `9180ba51-…`,
+  WAITING_FOR_REVIEW - ggops, 20:45). The macOS build 1 (`c8fc53b7-…`) is uploaded
+  but deliberately **not submitted**: its in-app key check was broken (see "In-app
+  key verification" in the verification log). The fix is on `main` and
+  `Prebuilt/msstore-mcp` carries it, so macOS needs one more archive as
+  **build 2** (1.0.0 (2)) before ggops attaches and submits it.
 ## Not in this release
 
 - Credential relay over pairing (the Mac bridge sending the Azure AD triple): the
@@ -137,8 +143,9 @@ Mac) on msstore-mcp" (71 files). Not pushed. After the copy change above the iOS
 app was rebuilt once more (`./run-sim.sh --ms`: BUILD SUCCEEDED); no HubKit or
 Rust source changed in that pass, so the 37/37 and 144/144 results stand.
 
-Not verified here: an archive of either platform (D5) and a live Azure AD
-verification against the real Store API.
+Not verified here: an archive of either platform (D5). The live Azure AD
+verification against the real Store API was run afterwards - from inside the
+sandboxed Mac app (last section).
 
 D3 had first been recorded as owner-blocked on the assumption that the
 `APP_STORE_CONNECT_*` variables were unavailable. They are not exported in the
@@ -158,3 +165,54 @@ created the record at 19:40; the ids were sent and ggops confirmed that it holds
 `--ms text` and submit until `main` is pushed. The owner then asked for the push
 (`f0bdde4..70d6001`); the live policy was verified (HTTP 200, Microsoft section
 present) and ggops was told to continue.
+
+## In-app key verification on the Mac app (2026-12-07, 20:00-22:00)
+
+The owner entered the real Azure AD key in the Mac app and "Verify" answered
+"Unexpected reply from the key check. ()" - while the same helper, launched
+from a terminal with the same key, answered `ok` and listed the five apps.
+The credentials were never the problem. Two defects, both in code shared by
+the three Mac hubs:
+
+- **The app could not start the helper.** A sandboxed app's child inherits the
+  app's sandbox; the helper's own `app-sandbox` entitlement makes libsecinit
+  apply a second profile, the kernel refuses it (`Could not set sandbox profile
+  data: Operation not permitted`) and the process dies on `SIGTRAP` before
+  `main` - nothing reaches stdout, so the app showed an empty reply.
+  `scripts/embed-helper.sh` now also seals an `inherit` copy,
+  `Contents/Resources/<helper>.check`, for the app's own calls; clients keep
+  the sandboxed original. `Helper.inApp` picks the copy when it is present.
+- **`--check` did not exit after a successful check.** It printed the report
+  and, when `ok`, fell through to the normal start: validated and minted a
+  second token, then served stdio until stdin closed. The app reads the report
+  only when the process ends, so with an stdin that never reaches EOF the key
+  check spun forever (460 s in the first hosted run, until the helper was
+  killed; a terminal hands over an stdin that is at EOF at once, which is why
+  the CLI always looked fine). `cli::run` now flushes and exits right after
+  the report (0 or 1). `CredentialStore.runHelper` also hands the helper
+  `/dev/null` as stdin and gives up after 120 s (`helperTimedOut`), and a
+  helper that prints nothing is reported with its exit status and stderr
+  instead of "()".
+
+| Check | Result |
+|---|---|
+| `msstore-mcp --check` (rebuilt) from a terminal, stdin held open by a writer that never closes | exits by itself ~10 s after printing the report (523 bytes, `ok`, 5 apps); before: never |
+| `msstore-mcp --check` with a fake key | `ok: false` with the AADSTS reason, exit 1, 2 s |
+| `cargo test --lib`; `rustfmt --check` after the `cli.rs` change | 144 passed, 0 failed; clean |
+| `xcodebuild test -scheme MSStoreHubMac` (`TestsMacMS/MSHelperSpawnTests.swift`), 21:42 | 4 passed, 0 failed: the app launches `msstore-mcp.check` in its sandbox; `runHelper` returns after 1.0 s from a helper that never exits and at once from one reading a closed stdin; and the real key check through `MicrosoftCredentialStore.check`, inside the app's own container with the saved key, answered `ok`, 5 apps, 5.3 s |
+| Same on the final tree, after deleting the temporary real-key test and regenerating the project | 3 passed, 0 failed (21:51); 2 helpers in the bundle; 0 helper crash reports since 21:40 |
+| `xcodebuild test -scheme ASC_HubMac` after the shared `runHelper` change, with the rebuilt `asc-mcp` | 39 passed, 0 failed (37 existing + `TestsMac/HelperSpawnTests.swift`) |
+| Signed Debug bundle | `codesign --verify --deep --strict` OK; `Resources/msstore-mcp` = app-sandbox + network.client, `Resources/msstore-mcp.check` = `com.apple.security.inherit` |
+
+The real-key row was a temporary hosted test (it reads the saved secret); it
+is deleted and not committed. The "Verify" button itself was not driven by UI
+automation on purpose: the hosted test runs the app's own
+`MicrosoftCredentialStore.check` in the real app process, sandbox and
+container, and the button only calls that function. The result was written by
+the app's own code (`saveInfo`), so the app opens with the key shown as
+verified.
+
+All three helpers were rebuilt (`rust/build-macos.sh --force --ms`, `--force`,
+`--force --play`), so no `Prebuilt/*-mcp` predates `cli.rs`. Builds made
+before this point carry both defects - including Play Console Hub macOS 1.0,
+in review since 2026-12-04 (see `docs/release-handover.md`).

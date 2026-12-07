@@ -66,6 +66,21 @@ codesign --force --sign "$IDENT" --identifier "$HELPER_IDENTIFIER" \
 codesign -d --verbose=4 "$APP/Contents/Resources/$HELPER_NAME" 2>&1 | grep -q 'Info.plist entries' \
   || echo "warning: $HELPER_NAME signature has no bound Info.plist (rebuild with rust/build-macos.sh --force)"
 
+# In-app copy for the calls the app itself makes (--check, --status). A sandboxed app
+# cannot launch a helper that carries its own App Sandbox profile: the child inherits
+# the app's sandbox and libsecinit's second profile is refused ("Could not set sandbox
+# profile data: Operation not permitted"), so the helper dies before main. This copy
+# only inherits the app's sandbox; clients keep the sandboxed original above.
+CHECK="$APP/Contents/Resources/$HELPER_NAME.check"
+CHECK_ENT=$(mktemp -t asc-ent).entitlements
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n  <key>com.apple.security.inherit</key><true/>\n</dict></plist>\n' > "$CHECK_ENT"
+cp -f "$PREBUILT" "$CHECK"
+chmod 755 "$CHECK"
+echo "== codesign $HELPER_NAME.check ($IDENT, inherits the app's sandbox)"
+codesign --force --sign "$IDENT" --identifier "$HELPER_IDENTIFIER" \
+  --entitlements "$CHECK_ENT" --timestamp=none "$CHECK"
+rm -f "$CHECK_ENT"
+
 # Debug builds of Xcode 27 carry a `*.debug.dylib` (and __preview.dylib) next to
 # the executor; the bundle can only be sealed when every Mach-O in MacOS is signed.
 for dylib in "$APP"/Contents/MacOS/*.dylib; do

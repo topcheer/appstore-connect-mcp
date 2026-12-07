@@ -11,6 +11,17 @@ enum Helper {
     static var url: URL { url(.appStoreConnect) }
     static var exists: Bool { Detector.isExecutable(url.path) }
     static func exists(_ server: McpServer) -> Bool { Detector.isExecutable(url(server).path) }
+
+    /// What the app itself launches. A sandboxed app cannot start a helper that carries
+    /// its own App Sandbox profile: the child inherits the app's sandbox and the second
+    /// profile is refused, so the helper dies before `main`. `scripts/embed-helper.sh`
+    /// also seals an `inherit` copy (`<helper>.check`) for in-app calls (`--check`,
+    /// `--status`); clients keep the sandboxed original. Falls back to the original
+    /// when the copy is absent.
+    static func inApp(_ helper: URL) -> URL {
+        let copy = helper.appendingPathExtension("check")
+        return Detector.isExecutable(copy.path) ? copy : helper
+    }
 }
 
 /// What the user entered. `p8` is PEM or raw .p8 content.
@@ -30,10 +41,22 @@ struct KeyInfo: Codable, Equatable {
 enum CredentialStoreError: LocalizedError {
     case helperMissing
     case badOutput(String)
+    /// The helper terminated before printing anything (launch failure, crash, or an
+    /// error that only went to stderr). `status` is how it ended, `detail` its stderr.
+    case helperDidNotAnswer(name: String, status: String, detail: String)
+    /// The helper was still running `seconds` after launch and was killed: the key
+    /// check is a few network round trips, nothing that should take minutes.
+    case helperTimedOut(name: String, seconds: Int)
     var errorDescription: String? {
         switch self {
         case .helperMissing: return "The bundled MCP server is missing from the app bundle."
         case .badOutput(let s): return "Unexpected reply from the key check. (\(s))"
+        case .helperDidNotAnswer(let name, let status, let detail):
+            let firstLine = detail.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            let hint = firstLine.isEmpty ? "" : " \(firstLine.prefix(300))"
+            return "The bundled \(name) did not answer (ended with \(status)).\(hint)"
+        case .helperTimedOut(let name, let seconds):
+            return "The bundled \(name) did not answer within \(seconds) s. Check the network connection and try again."
         }
     }
 }
@@ -102,27 +125,80 @@ enum CredentialStore {
         throw CredentialStoreError.badOutput(message)
     }
 
+    /// Runs a bundled helper and returns its stdout. The app always launches the
+    /// `inherit` copy (`Helper.inApp`): see there for why the sandboxed original
+    /// cannot be started from inside the sandbox.
+    ///
+    /// stdin is `/dev/null` and the call gives up after `timeout` seconds: the
+    /// helper's stdio server only ends once its stdin closes, so an inherited
+    /// stdin that never reaches EOF (the app's own terminal) kept the key check
+    /// spinning forever.
     static func runHelper(arguments: [String], env: [String: String],
-                          executable: URL = Helper.url) async throws -> String {
+                          executable: URL = Helper.url,
+                          timeout: TimeInterval = 120) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()
-            process.executableURL = executable
+            process.executableURL = Helper.inApp(executable)
             process.arguments = arguments
             var environment = ProcessInfo.processInfo.environment
             for (k, v) in env { environment[k] = v }
             process.environment = environment
             let stdout = Pipe()
+            let stderr = Pipe()
+            process.standardInput = FileHandle.nullDevice
             process.standardOutput = stdout
-            process.standardError = Pipe()
-            process.terminationHandler = { _ in
-                let data = stdout.fileHandleForReading.readDataToEndOfFile()
-                continuation.resume(returning: String(decoding: data, as: UTF8.self))
+            process.standardError = stderr
+            let finish = ResumeOnce()
+            process.terminationHandler = { process in
+                let out = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                let err = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                finish.run {
+                    // The helper answers on stdout. Nothing there means it never got that far:
+                    // report how it ended and what it said on stderr instead of an empty reply.
+                    guard !out.isEmpty else {
+                        let status = process.terminationReason == .exit
+                            ? "exit status \(process.terminationStatus)"
+                            : "signal \(process.terminationStatus)"
+                        continuation.resume(throwing: CredentialStoreError.helperDidNotAnswer(
+                            name: process.executableURL?.lastPathComponent ?? "helper",
+                            status: status,
+                            detail: err.trimmingCharacters(in: .whitespacesAndNewlines)))
+                        return
+                    }
+                    continuation.resume(returning: out)
+                }
+            }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
+                // The process ending and the deadline are the same finish, whichever is first.
+                guard process.isRunning else { return }
+                finish.run {
+                    continuation.resume(throwing: CredentialStoreError.helperTimedOut(
+                        name: process.executableURL?.lastPathComponent ?? "helper",
+                        seconds: Int(timeout)))
+                    // Never pid 0: `kill(0, …)` would signal the caller's whole process group.
+                    let pid = process.processIdentifier
+                    if pid > 0 { kill(pid, SIGKILL) }
+                }
             }
             do {
                 try process.run()
             } catch {
-                continuation.resume(throwing: error)
+                finish.run { continuation.resume(throwing: error) }
             }
         }
+    }
+}
+
+/// Runs its body on the first call only, whatever thread the calls come from.
+private final class ResumeOnce: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+
+    func run(_ body: () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !done else { return }
+        done = true
+        body()
     }
 }

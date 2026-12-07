@@ -305,13 +305,39 @@ targets:
         GENERATE_INFOPLIST_FILE: "YES"
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/ASC Hub.app/Contents/MacOS/ASC Hub
         BUNDLE_LOADER: $(TEST_HOST)
+  # Hosted by the sandboxed MS Store Hub: launching the in-app helper copy can only
+  # be exercised from inside the real host (TestsMacMS/MSHelperSpawnTests.swift).
+  MSStoreHubMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: TestsMacMS
+    dependencies:
+      - target: MSStoreHubMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: gg.ai.msstorehub.mactests
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        OTHER_LDFLAGS: ""
+        # Same team identity as the host app (see ASC_HubMacTests).
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: EGZFS7M525
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/MS Store Hub.app/Contents/MacOS/MS Store Hub
+        BUNDLE_LOADER: $(TEST_HOST)
 schemes:
   MSStoreHubMac:
     build:
       targets:
         MSStoreHubMac: all
+        MSStoreHubMacTests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - MSStoreHubMacTests
   MSStoreHub:
     build:
       targets:
