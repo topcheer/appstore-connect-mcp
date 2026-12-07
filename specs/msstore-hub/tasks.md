@@ -251,6 +251,13 @@ ggops's rejected inherit-only package is kept at
 in-process in Swift, with no extra Mach-O - was scoped (about a hundred lines:
 token, one listing call) but not needed.
 
+The copy can only be started by the app. Launched from a shell (an unsandboxed
+parent) it dies on `SIGTRAP` in `_libsecinit_appsandbox`, because `inherit`
+has no sandbox to join - a crash report at 22:33 shows exactly that, from a
+copy of the archived app under `/private/tmp` with `bash` as the parent. That is
+expected and is not a regression; functional CLI checks belong to the original
+sandboxed helper, which carries the same binary.
+
 Not fixed, noted: the embed script prints "warning: <helper> signature has no
 bound Info.plist" during the archive although the same log shows
 `Info.plist entries=6`. `grep -q` closes the pipe early, `codesign` gets SIGPIPE
