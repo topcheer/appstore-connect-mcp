@@ -111,6 +111,11 @@ but never receive the key. The live ASC Hub and Play Console Hub listings keep
 the old wording until their next `text` push (noted under Tracks B and C in
 `docs/release-handover.md`).
 
+Commit: `d9fc4a3` on `main` - "feat(asc-hub): MS Store Hub — third hub app (iOS +
+Mac) on msstore-mcp" (71 files). Not pushed. After the copy change above the iOS
+app was rebuilt once more (`./run-sim.sh --ms`: BUILD SUCCEEDED); no HubKit or
+Rust source changed in that pass, so the 37/37 and 144/144 results stand.
+
 Not verified here (needs the owner's App Store Connect credentials): a signed
 Mac build with the `gg.ai.msstorehub Mac Development` profile, an archive of
 either platform, and a live Azure AD verification against the real Store API.
