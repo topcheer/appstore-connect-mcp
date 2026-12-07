@@ -67,16 +67,22 @@ codesign -d --verbose=4 "$APP/Contents/Resources/$HELPER_NAME" 2>&1 | grep -q 'I
   || echo "warning: $HELPER_NAME signature has no bound Info.plist (rebuild with rust/build-macos.sh --force)"
 
 # In-app copy for the calls the app itself makes (--check, --status). A sandboxed app
-# cannot launch a helper that carries its own App Sandbox profile: the child inherits
-# the app's sandbox and libsecinit's second profile is refused ("Could not set sandbox
-# profile data: Operation not permitted"), so the helper dies before main. This copy
-# only inherits the app's sandbox; clients keep the sandboxed original above.
+# cannot launch the original: the child inherits the app's sandbox and libsecinit
+# refuses to apply a second, full profile ("Could not set sandbox profile data:
+# Operation not permitted"), so the helper dies before main. The copy therefore also
+# carries `com.apple.security.inherit`, which lets it run in the app's sandbox.
+# It must keep `app-sandbox` as well: App Store validation rejects any executable in
+# the bundle without it ("App sandbox not enabled. The following executables must
+# include the com.apple.security.app-sandbox entitlement"). An inherit-only copy
+# archives and runs fine and fails only at `altool --validate-app`. This is the pair
+# Xcode gives an XPC service that inherits its host's sandbox. Clients keep the
+# sandboxed original above.
 CHECK="$APP/Contents/Resources/$HELPER_NAME.check"
 CHECK_ENT=$(mktemp -t asc-ent).entitlements
-printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n  <key>com.apple.security.inherit</key><true/>\n</dict></plist>\n' > "$CHECK_ENT"
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n  <key>com.apple.security.app-sandbox</key><true/>\n  <key>com.apple.security.inherit</key><true/>\n</dict></plist>\n' > "$CHECK_ENT"
 cp -f "$PREBUILT" "$CHECK"
 chmod 755 "$CHECK"
-echo "== codesign $HELPER_NAME.check ($IDENT, inherits the app's sandbox)"
+echo "== codesign $HELPER_NAME.check ($IDENT, app-sandbox + inherit)"
 codesign --force --sign "$IDENT" --identifier "$HELPER_IDENTIFIER" \
   --entitlements "$CHECK_ENT" --timestamp=none "$CHECK"
 rm -f "$CHECK_ENT"

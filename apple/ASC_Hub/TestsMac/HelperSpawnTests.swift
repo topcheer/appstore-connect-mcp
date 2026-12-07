@@ -53,5 +53,21 @@ final class HelperSpawnTests: XCTestCase {
                        "the helper must run inside the app's sandbox, not die on a signal")
         XCTAssertEqual(process.terminationStatus, 0)
         XCTAssertFalse(out.isEmpty, "--help is printed on stdout")
+        try assertInAppEntitlements(of: inApp)
+    }
+
+    /// App Store validation wants `app-sandbox` on every executable, and only the
+    /// `inherit` pair lets the sandboxed app start it: the copy needs both.
+    private func assertInAppEntitlements(of helper: URL) throws {
+        let codesign = Process()
+        codesign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        codesign.arguments = ["-d", "--entitlements", "-", helper.path]
+        let output = Pipe()
+        codesign.standardOutput = output
+        codesign.standardError = output
+        try codesign.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        XCTAssertTrue(text.contains("com.apple.security.app-sandbox"), text)
+        XCTAssertTrue(text.contains("com.apple.security.inherit"), text)
     }
 }

@@ -2,8 +2,8 @@ import XCTest
 @testable import MSStoreHub_Mac
 
 /// Runs inside the sandboxed MS Store Hub app. The key check launches the bundled
-/// helper through the `inherit` copy (scripts/embed-helper.sh): the sandboxed
-/// original cannot be started from inside the app's own sandbox.
+/// helper through the copy sealed with `app-sandbox` + `inherit` (scripts/embed-helper.sh):
+/// the sandboxed original cannot be started from inside the app's own sandbox.
 final class MSHelperSpawnTests: XCTestCase {
     func testSandboxedHostCanLaunchTheInAppHelper() throws {
         let inApp = Helper.inApp(Helper.url(.microsoftStore))
@@ -27,6 +27,23 @@ final class MSHelperSpawnTests: XCTestCase {
                        "the helper must run inside the app's sandbox, not die on a signal")
         XCTAssertEqual(process.terminationStatus, 0)
         XCTAssertFalse(out.isEmpty, "--help is printed on stdout")
+        try assertInAppEntitlements(of: inApp)
+    }
+
+    /// App Store validation wants `app-sandbox` on every executable, and only the
+    /// `inherit` pair lets the sandboxed app start it: the copy needs both. An
+    /// inherit-only copy archives and runs fine and fails only at Transporter.
+    private func assertInAppEntitlements(of helper: URL) throws {
+        let codesign = Process()
+        codesign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        codesign.arguments = ["-d", "--entitlements", "-", helper.path]
+        let output = Pipe()
+        codesign.standardOutput = output
+        codesign.standardError = output
+        try codesign.run()
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        XCTAssertTrue(text.contains("com.apple.security.app-sandbox"), text)
+        XCTAssertTrue(text.contains("com.apple.security.inherit"), text)
     }
 
     /// `runHelper` has to come back even when the helper never exits on its own.

@@ -15,9 +15,9 @@ enum Helper {
     /// What the app itself launches. A sandboxed app cannot start a helper that carries
     /// its own App Sandbox profile: the child inherits the app's sandbox and the second
     /// profile is refused, so the helper dies before `main`. `scripts/embed-helper.sh`
-    /// also seals an `inherit` copy (`<helper>.check`) for in-app calls (`--check`,
-    /// `--status`); clients keep the sandboxed original. Falls back to the original
-    /// when the copy is absent.
+    /// also seals a copy signed with `app-sandbox` + `inherit` (`<helper>.check`) for
+    /// in-app calls (`--check`, `--status`); clients keep the sandboxed original. Falls
+    /// back to the original when the copy is absent.
     static func inApp(_ helper: URL) -> URL {
         let copy = helper.appendingPathExtension("check")
         return Detector.isExecutable(copy.path) ? copy : helper
