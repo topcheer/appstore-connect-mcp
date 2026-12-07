@@ -1,7 +1,8 @@
 {
-  "_comment": "Play Console Hub (gg.ai.playconsolehub), app 6843005182 -one universal record with an iOS and a macOS appStoreVersion. Defaults below are the iOS version; for the Mac listing run the same commands with ASC_VERSION=b96d1249-4ef8-4466-8f00-dab7ec1ccc1e ASC_PLATFORM=MAC_OS.",
+  "_comment": "Play Console Hub (gg.ai.playconsolehub), app 6843005182 - one universal record with an iOS and a macOS appStoreVersion, and one appInfo per platform. Defaults below are the iOS ones. For the Mac listing run the same commands with ASC_VERSION=<macVersion> ASC_APP_INFO=<macAppInfo> ASC_PLATFORM=MAC_OS. macOS 1.0.1 is the in-app key check fix; macOS 1.0 (live) is b96d1249-4ef8-4466-8f00-dab7ec1ccc1e. Read the ids back from the API before relying on them: the appInfo here was once a stale id that no longer resolved.",
   "app": "6843005182",
   "version": "55db71e4-a232-4409-bbd7-5c4f12b2f65d",
-  "appInfo": "f50a044f-f5f6-492c-9ab5-e7c58b5a9898",
-  "macVersion": "b96d1249-4ef8-4466-8f00-dab7ec1ccc1e"
+  "appInfo": "74d356f1-374f-49c8-881c-e4be58e10802",
+  "macVersion": "9b6ac2d2-bb1e-4b3f-8cc2-7e2894e48c95",
+  "macAppInfo": "e2f0ee55-9b0a-4a12-bbc7-e0f84e9b1b78"
 }

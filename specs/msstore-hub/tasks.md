@@ -306,11 +306,43 @@ the current embed script:
 | `play-mcp.check` - from a build with `355cff8` | app-sandbox + inherit | exit 0, `--help` printed (640 bytes) |
 
 So a Google key entered in the native Mac Play Console Hub 1.0 cannot be
-verified. The client-side `play-mcp` is unaffected. The fix is a 1.0.1 Mac
-build from `355cff8` or later: a new App Store version, a marketing-version
-bump, archive + validate with `scripts/archive-macos.sh archive --play`, then
-upload, attach, submit. Not started - it is a release decision, asked of the
-owner together with the push.
+verified. The client-side `play-mcp` is unaffected.
+
+**Shipped as macOS 1.0.1 (2026-12-07 23:28, on the owner's go).** Version
+`9b6ac2d2-…` (MAC_OS, AFTER_APPROVAL), build `119cac9a-…` (1.0.1 (2), VALID),
+reviewSubmission `e087a17c-…` - WAITING_FOR_REVIEW, read back through the API.
+macOS 1.0 stays READY_FOR_SALE until 1.0.1 is approved; iOS 1.0 is untouched.
+`PlayConsoleHubMac` now carries its own `MARKETING_VERSION` (1.0.1) and
+`CURRENT_PROJECT_VERSION` (2) in `project.yml`; the iOS target is unchanged.
+
+What the release run taught, in order:
+
+- macOS `CFBundleVersion` must be higher than the last *uploaded* build of the
+  app, whatever the marketing version: Transporter rejected 1.0.1 (1) for tying
+  1.0 (1). The App had only ever uploaded builds `1`, so 1.0.1 went out as (2).
+- `scripts/archive-macos.sh` validates and uploads directly. From this network
+  the `buildUploads` calls time out (`kCFErrorDomainCFNetwork -1001`) more
+  often than not; through the LAN HTTP proxy ggops had used (a `HTTPS_PROXY`
+  CONNECT tunnel, so the upload itself stays TLS to Apple; the address is left
+  out of this public repo) validation passed on the first try and the upload
+  on the first retry.
+- With the proxy, `altool --upload-app` timed out on its `list-apps` lookup;
+  `--apple-id 6843005182` skips that lookup.
+- The script exits on a failed validation before uploading (`pipefail`) but
+  keeps no raw altool output: the reason is only in
+  `~/Library/Logs/ContentDelivery/com.apple.itunes.altool/`. altool also failed
+  twice within seconds with `The file "Defaults.properties" couldn't be
+  opened`; a retry went through.
+- `store/play-console-hub.ids.json` held an `appInfo` id that no longer resolves
+  (404), which is why `audit --play` printed `APPINFO: undefined` - on a
+  submission that was otherwise ready. The app has one appInfo per platform;
+  the file now carries the iOS one (`appInfo`) and the macOS one
+  (`macAppInfo`). Checked the macOS appInfo by hand before trusting the
+  all-clear: FOUR_PLUS, DEVELOPER_TOOLS + PRODUCTIVITY, privacy URL and
+  subtitle present.
+- A version created through the API inherits the previous version's
+  localization and screenshot set (4 APP_DESKTOP shots, COMPLETE), but not
+  `whatsNew`; that was written by hand, one sentence about the fix.
 
 Also confirmed on the tree that would be pushed, locally: the `ci` job's steps
 (`npm run typecheck`, `build:skills` with `skills/` and `rust/recipes.json` in
