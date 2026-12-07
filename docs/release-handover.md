@@ -402,22 +402,23 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   `URLSession` is in `FoundationNetworking`) until the fix commits are pushed;
   `846eb93` carries the import and was verified in a Linux container.
   **Carried over to the other hubs:** every Mac hub build made before this
-  point has both defects, including Play Console Hub macOS 1.0 (submitted
-  2026-12-04, `aa97f16a`) - a new customer entering a Google key in the native
-  Mac app most likely cannot verify it (same spawn path; reproduced with
-  `asc-mcp` and `msstore-mcp`, not individually with `play-mcp`). The client-side
-  helpers are unaffected. Needs an owner decision: a 1.0.1 Mac build after 1.0
-  leaves review, or a replacement build before approval. Details in
-  `specs/msstore-hub/tasks.md` ("In-app key verification", "Transporter
-  validation").
+  point has both defects, including Play Console Hub macOS 1.0 - which is
+  **live** (version `b96d1249-…` READY_FOR_SALE, submission `aa97f16a`
+  COMPLETE; read through the API on 2026-12-07 22:40). A new customer entering
+  a Google key in the native Mac app cannot verify it: reproduced with
+  `play-mcp` too (see the Play Console Hub track below). The client-side
+  helpers are unaffected. A 1.0.1 Mac build from `355cff8` or later fixes it;
+  asked the owner. Details in `specs/msstore-hub/tasks.md` ("In-app key
+  verification", "Transporter validation", "Play Console Hub").
   **Submitted (2026-12-07):** iOS 1.0.0 (1), reviewSubmission `9180ba51-…`, and
   macOS 1.0.0 (2), build `6b2ae396-…` on version `b695dfcd-…`, reviewSubmission
   `79f94f64-…` - both WAITING_FOR_REVIEW, AFTER_APPROVAL; exactly two submissions
   on the app, read back through the API. ggops uploaded the validated pkg (the
   first `altool --upload-app` hit -1001 on its list-apps call; the retry went
   through the LAN proxy). Build 1 (`c8fc53b7-…`) stays uploaded, unattached.
-  **Remaining for the owner:** push `main` (CI red at `34137a7` until then), and
-  the Play Console Hub macOS decision above.
+  **Remaining for the owner:** push `main` (CI red at `34137a7` until then; all
+  of the `ci` and `rust-ci` steps pass locally on the tree that would be
+  pushed), and the Play Console Hub macOS 1.0.1 decision.
 
 - Play Console Hub (Track C): code complete and verified — `ASC_HubMac` tests 29/29,
   `PlayConsoleHubMac` + both iOS Simulator targets build, embedded `play-mcp` signed
@@ -445,6 +446,13 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    reuses an open empty submission before creating a new one.
    **Outcome (2026-12-05):** iOS 1.0 READY_FOR_SALE (on the App Store, submission 648cab6b
    COMPLETE); macOS 1.0 still IN_REVIEW (submission aa97f16a).
+   **2026-12-07 22:40:** macOS 1.0 is READY_FOR_SALE too - and it carries the
+   in-app key check defect: started by the sandboxed app, its `play-mcp` dies on
+   `SIGTRAP` before `main` (reproduced from a sandboxed host with the bundle's
+   own helper: signal 5, 0 bytes on stdout), so a Google key entered in the Mac
+   app cannot be verified. `play-mcp.check` from a build with `355cff8` starts
+   and answers (exit 0). The fix is a 1.0.1 Mac build (needs a new App Store
+   version and a version bump); owner decision pending.
    **Remaining (ggops):** Track A publish is complete. Both wrappers are on npm at 1.5.0
    (`@ggaiteam/google-play-mcp` first-published by hand on 2026-12-06,
    `@ggaiteam/microsoft-store-mcp` backfilled by CI the same day; both install from a clean

@@ -220,7 +220,8 @@ verified.
 All three helpers were rebuilt (`rust/build-macos.sh --force --ms`, `--force`,
 `--force --play`), so no `Prebuilt/*-mcp` predates `cli.rs`. Builds made
 before this point carry both defects - including Play Console Hub macOS 1.0,
-in review since 2026-12-04 (see `docs/release-handover.md`).
+which is live (see "Play Console Hub" at the end and
+`docs/release-handover.md`).
 
 ## Transporter validation of the in-app copy (2026-12-07, 21:50-22:35)
 
@@ -289,3 +290,28 @@ showed a `cannot find 'body' in scope` error that looked like a second
 generator bug. It was not: the current generator already special-cases the
 SAS upload step, and the real file type-checks clean. Checked before touching
 the generator.
+
+## Play Console Hub: the same defect, reproduced (2026-12-07, 22:42)
+
+Play Console Hub macOS 1.0 (version `b96d1249-…`, build `10691947-…`) is
+live - READY_FOR_SALE, submission `aa97f16a` COMPLETE (API, 22:40) - and it
+was built with the helper structure this page replaced. Reproduced from a real
+sandboxed app (a temporary probe in the `MSStoreHubMacTests` host, since
+removed and not committed), after building the Play Console Hub Debug app with
+the current embed script:
+
+| Helper in `Play Console Hub.app/Contents/Resources` | Entitlements | Started by the sandboxed app |
+|---|---|---|
+| `play-mcp` - what 1.0 ships, and what clients launch | app-sandbox + network.client | **dies on signal 5 (`SIGTRAP`), 0 bytes on stdout** |
+| `play-mcp.check` - from a build with `355cff8` | app-sandbox + inherit | exit 0, `--help` printed (640 bytes) |
+
+So a Google key entered in the native Mac Play Console Hub 1.0 cannot be
+verified. The client-side `play-mcp` is unaffected. The fix is a 1.0.1 Mac
+build from `355cff8` or later: a new App Store version, a marketing-version
+bump, archive + validate with `scripts/archive-macos.sh archive --play`, then
+upload, attach, submit. Not started - it is a release decision, asked of the
+owner together with the push.
+
+Also confirmed on the tree that would be pushed, locally: the `ci` job's steps
+(`npm run typecheck`, `build:skills` with `skills/` and `rust/recipes.json` in
+sync, `build`, `node --test test/` - 22 passed, 0 failed).
