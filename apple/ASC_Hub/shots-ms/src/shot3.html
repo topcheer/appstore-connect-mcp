@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+.copy { position: absolute; left: 160px; top: 200px; width: 2000px; }
+.term {
+  position: absolute; left: 160px; top: 700px; width: 2000px;
+  border-radius: 18px; overflow: hidden;
+  background: #0c0e13; border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: 0 50px 100px rgba(0,0,0,0.55);
+}
+.term .bar { height: 64px; background: #161920; display: flex; align-items: center; padding: 0 26px; gap: 14px; }
+.term .bar i { width: 20px; height: 20px; border-radius: 50%; display: inline-block; }
+.term img { width: 100%; display: block; }
+.grid { position: absolute; left: 160px; top: 1090px; width: 2000px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px 40px; }
+.cell { font-size: 30px; font-weight: 500; color: #e6e9f4; }
+.cell b { color: #8b9bff; font-weight: 600; margin-right: 12px; }
+</style></head><body>
+<div class="copy">
+  <div class="eyebrow">Microsoft Store submission API</div>
+  <h1>One server.&nbsp;<span class="dim">32 operations.</span></h1>
+  <p class="sub">Four MCP tools &mdash; search, schema, call, categories &mdash; expose the whole Microsoft Store submission API to any agent, with exact request bodies and response fields at ask time.</p>
+</div>
+<div class="term">
+  <div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
+  <img src="terminal.png" alt="">
+</div>
+<div class="grid">
+  <div class="cell"><b>Apps</b>Listings &amp; identity</div>
+  <div class="cell"><b>Submissions</b>Create, update &amp; commit</div>
+  <div class="cell"><b>Packages</b>Uploads &amp; rollout</div>
+  <div class="cell"><b>Flights</b>Tester groups</div>
+  <div class="cell"><b>Add-ons</b>In-app products</div>
+  <div class="cell"><b>Listings</b>Descriptions &amp; keywords</div>
+  <div class="cell"><b>Rollout</b>Gradual rollout</div>
+  <div class="cell"><b>Reports</b>Sales &amp; metrics</div>
+</div>
+</body></html>

@@ -1,0 +1,72 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 372px; height: 785px; background: transparent; }
+body { font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+.win {
+  width: 372px; height: 785px; border-radius: 12px; overflow: hidden;
+  background: linear-gradient(180deg, #24252b 0%, #1b1c22 100%);
+  border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: 0 30px 70px rgba(0,0,0,0.55);
+  color: #e9e9ef; display: flex; flex-direction: column;
+}
+.head { padding: 16px 16px 12px; display: flex; align-items: flex-start; }
+.head .titles { flex: 1; }
+.head h1 { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; color: #f2f2f7; margin-bottom: 3px; }
+.head p { font-size: 11.5px; color: #9898a4; }
+.setup { font-size: 12px; font-weight: 600; color: #f0a03c; padding-top: 1px; }
+.divider { height: 1px; background: rgba(255,255,255,0.10); margin: 0 14px; }
+.sec { padding: 10px 16px 6px; display: flex; align-items: baseline; }
+.sec h2 { flex: 1; font-size: 10.5px; font-weight: 650; letter-spacing: 0.07em; color: #8b8b96; text-transform: uppercase; }
+.sec a { font-size: 11px; color: #7f8cff; text-decoration: none; }
+.empty { padding: 0 16px 12px; font-size: 11.5px; line-height: 1.45; color: #8b8b96; }
+.tools { padding: 0 10px 8px; }
+.tool { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 6px; }
+.badge {
+  width: 23px; height: 23px; border-radius: 6px; background: #3a3b45; color: #c9c9d4;
+  font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+}
+.tool .name { flex: 1; font-size: 12.5px; color: #e6e6ee; }
+.tool .state { font-size: 10.5px; color: #77777f; margin-right: 8px; }
+.toggle { width: 30px; height: 18px; border-radius: 9px; background: #4a4a55; position: relative; }
+.toggle i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.35); }
+.cred { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
+.cred .key { font-size: 15px; }
+.cred .text { flex: 1; }
+.cred .text b { display: block; font-size: 12.5px; font-weight: 600; color: #e6e6ee; margin-bottom: 2px; }
+.cred .text span { font-size: 10.5px; color: #8b8b96; }
+.add { font-size: 11px; color: #d8d8e0; background: #3a3b45; border-radius: 6px; padding: 4px 9px; }
+.spacer { flex: 1; }
+.foot { display: flex; align-items: center; padding: 10px 16px 12px; }
+.box { width: 12px; height: 12px; border-radius: 3px; border: 1px solid #6a6a74; margin-right: 7px; }
+.foot .label { flex: 1; font-size: 11px; color: #a8a8b2; }
+.foot a { font-size: 11px; color: #7f8cff; text-decoration: none; }
+</style></head><body>
+<div class="win">
+  <div class="head">
+    <div class="titles"><h1>MS Store Hub</h1><p>Add your Microsoft Store app credentials</p></div>
+    <div class="setup">Set up</div>
+  </div>
+  <div class="divider"></div>
+  <div class="sec"><h2>Recent activity</h2><a>Show all</a></div>
+  <div class="empty">No calls yet — ask any connected agent to list your apps.</div>
+  <div class="divider"></div>
+  <div class="sec"><h2>AI tools</h2><a>Show all</a></div>
+  <div class="tools">
+    <div class="tool"><div class="badge">CL</div><div class="name">Claude Code</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">CD</div><div class="name">Claude Desktop</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Cx</div><div class="name">Codex CLI</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Cu</div><div class="name">Cursor</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">VS</div><div class="name">VS Code · Copilot</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Ki</div><div class="name">Kiro</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Ge</div><div class="name">Gemini CLI</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">OC</div><div class="name">OpenCode</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Co</div><div class="name">GitHub Copilot CLI</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">gg</div><div class="name">ggcode</div><div class="state">Not registered</div><div class="toggle"><i></i></div></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="divider"></div>
+  <div class="cred"><div class="key">🔑</div><div class="text"><b>Microsoft Store app credentials</b><span>Needed for real calls · Demo Mode works without it</span></div><div class="add">Add…</div></div>
+  <div class="divider"></div>
+  <div class="foot"><div class="box"></div><div class="label">Start at login</div><a>Quit</a></div>
+</div>
+</body></html>

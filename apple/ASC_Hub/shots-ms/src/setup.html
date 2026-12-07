@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 560px; height: 620px; background: transparent; }
+body { font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+.win {
+  width: 560px; height: 620px; border-radius: 12px; overflow: hidden;
+  background: linear-gradient(180deg, #23242a 0%, #1b1c22 100%);
+  border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: 0 30px 70px rgba(0,0,0,0.55); color: #e9e9ef;
+}
+.bar { height: 30px; display: flex; align-items: center; padding: 0 12px; gap: 8px; background: rgba(255,255,255,0.03); border-bottom: 1px solid rgba(255,255,255,0.06); }
+.bar i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.bar .title { flex: 1; text-align: center; font-size: 12px; color: #a8a8b2; margin-left: -52px; }
+.content { padding: 18px 20px 16px; }
+.hero { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.appicon { width: 42px; height: 42px; border-radius: 10px; background: linear-gradient(140deg,#6c7ff2,#3d4fe0); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #fff; }
+.hero h1 { font-size: 17px; font-weight: 700; color: #f2f2f7; margin-bottom: 3px; }
+.hero p { font-size: 11.5px; color: #9898a4; }
+.sec { font-size: 10.5px; font-weight: 650; letter-spacing: 0.07em; color: #8b8b96; text-transform: uppercase; margin-bottom: 8px; }
+.tool { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 6px; }
+.badge { width: 24px; height: 24px; border-radius: 6px; background: #3a3b45; color: #c9c9d4; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.tool .name { flex: 1; font-size: 12.5px; color: #e6e6ee; }
+.toggle { width: 30px; height: 18px; border-radius: 9px; background: #30d158; position: relative; }
+.toggle i { position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.35); }
+.caption { margin-top: 12px; font-size: 11px; line-height: 1.45; color: #8b8b96; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.buttons { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.later { font-size: 12px; color: #7f8cff; }
+.turnon { font-size: 12px; font-weight: 600; color: #fff; background: #6c7ff2; border-radius: 7px; padding: 7px 12px; }
+</style></head><body>
+<div class="win">
+  <div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><div class="title">MS Store Hub</div></div>
+  <div class="content">
+    <div class="hero"><div class="appicon">MS</div><div><h1>MS Store Hub</h1><p>Microsoft Store, inside every AI agent on this Mac.</p></div></div>
+    <div class="sec">AI tools</div>
+    <div class="tool"><div class="badge">CL</div><div class="name">Claude Code</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">CD</div><div class="name">Claude Desktop</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Cx</div><div class="name">Codex CLI</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Cu</div><div class="name">Cursor</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">VS</div><div class="name">VS Code · Copilot</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Ki</div><div class="name">Kiro</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Ge</div><div class="name">Gemini CLI</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">OC</div><div class="name">OpenCode</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">Co</div><div class="name">GitHub Copilot CLI</div><div class="toggle"><i></i></div></div>
+    <div class="tool"><div class="badge">gg</div><div class="name">ggcode</div><div class="toggle"><i></i></div></div>
+    <div class="caption">MS Store Hub adds one entry to each tool's MCP config and keeps a backup of every file it t…</div>
+    <div class="buttons"><div class="later">I'll add the key later</div><div class="turnon">Turn on in 10 tools</div></div>
+  </div>
+</div>
+</body></html>
