@@ -67,12 +67,16 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   whose private key is on the build Mac. Not owner-blocked after all: the
   `APP_STORE_CONNECT_*` variables are not exported in the agent shell, but the key
   config is on the build Mac (Track B prerequisites of the runbook).
-- [ ] D4. **Owner (web UI), in progress.** The App Store record (iOS + macOS, SKU
-  `MSStoreHub`) can only be created in the web UI, and its form only lists
-  registered bundle ids, so D3 has to come first (the owner's first attempt found
-  none); ids go into `store/ms-store-hub.ids.json`.
+- [ ] D4. **Owner (web UI) - the one open blocker.** The App Store record (iOS +
+  macOS, SKU `MSStoreHub`) can only be created in the web UI: Apple's `apps` API
+  collection has no create endpoint ("Don't use this API to create new apps"), and
+  the form only lists registered bundle ids, so D3 had to come first (the owner's
+  first attempt found none). Still missing at 19:29 (ggops polled for 40 minutes
+  and timed out); ids go into `store/ms-store-hub.ids.json`.
 - [ ] D5. **Blocked on D4.** Archive + upload both platforms, metadata, screenshots,
-  submit (R-ASC-1..3). Owner of this step: ggops.
+  submit (R-ASC-1..3). Owner of this step: ggops. Meanwhile (no record needed):
+  ggops was asked to produce `screenshots-ms/` and pre-build both archives;
+  validate, upload and metadata wait for D4.
 
 ## Not in this release
 
@@ -94,6 +98,7 @@ xcframework and the three macOS helpers (`./rust/build-ios.sh`,
 | `xcodebuild test -scheme ASC_HubMac` (Mac hub + HubKit, incl. `MicrosoftStoreTests`) | 37 passed, 0 failed (29 existing + 8 new) |
 | `MSStoreHubMac` target build (Xcode signing off, helper signed by the embed script with the local development identity) | builds; `Contents/Resources/msstore-mcp` signed `gg.ai.msstorehub`, sandbox + network.client, bound Info.plist, `codesign --verify --deep --strict` OK |
 | `xcodebuild -scheme MSStoreHubMac -configuration Debug build` with the real `gg.ai.msstorehub Mac Development` profile (added once D3 existed) | BUILD SUCCEEDED; `MS Store Hub.app` is `gg.ai.msstorehub` / `EGZFS7M525`, app-sandbox + network.client, the embedded profile carries this Mac, `codesign --verify --deep --strict` OK, the helper verifies, the app launches and quits cleanly |
+| Static pre-flight of the `--ms` archive scripts (no archive run here: D5 belongs to ggops and Transporter needs the app record) | both scripts name the registered scheme, bundle id and profiles (`gg.ai.msstorehub AppStore` / `gg.ai.msstorehub Mac AppStore`, both installed where Xcode looks); after name normalisation the `MSStoreHub` and `MSStoreHubMac` targets equal the released `PlayConsoleHub` siblings (only the local-network usage text differs); installer identity valid; `Prebuilt/msstore-mcp` and the iOS xcframework are newer than every Rust source |
 | `./run-sim.sh --ms` (iOS, Debug, simulator `MSHub-Test`) | builds, installs, launches (`gg.ai.msstorehub`) |
 | Simulator walk-through in demo mode | onboarding copy, "Try the demo" → server running, Today lists the six Store recipes with the "Contoso sample app" picker, Settings shows the "Microsoft Store app credentials" section, the Azure AD sheet renders its prerequisites and fields |
 
@@ -134,3 +139,10 @@ without the owner. That wrong label cost a round trip: the owner opened the New
 App form before any bundle id existed and had nothing to pick (the form only
 lists registered ids). The runbook now puts the profiles step before the record,
 and the signed Mac Debug build in the table above was verified afterwards.
+
+ggops (release owner, 18:30): profiles confirmed through the API, the signed
+`MSStoreHubMac` build succeeds, `Prebuilt/msstore-mcp` rebuilt (universal). Its
+40-minute poll for the app record timed out without one, so nothing is archived,
+uploaded or submitted and `ms-store-hub.ids.json` is still the empty template.
+It was asked to produce `screenshots-ms/` and pre-build both archives meanwhile;
+the app id goes to it over LAN chat as soon as the record exists.

@@ -283,7 +283,8 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    machine. Done 2026-12-07: bundle id `43G93KUX6X`; profiles `2BP3T26765` (dev),
    `Y4LXFY259K` (iOS), `9HDAU9LMK2` (Mac), all carrying a certificate whose
    private key is on the build Mac; the signed Mac Debug build launches.
-2. **Owner (web UI)**: New Apps → **iOS + macOS** (one universal app), name
+2. **Owner (web UI)** - the API has no create-app endpoint (Apple's `apps`
+   collection: "Don't use this API to create new apps"): New Apps → **iOS + macOS** (one universal app), name
    `MS Store Hub`, primary language en-US, SKU `MSStoreHub`, bundle
    `gg.ai.msstorehub` (must be UNIVERSAL: the Mac app ships under the same id).
    Paste the copy from `apple/ASC_Hub/store/ms-store-hub.md` where the form asks
@@ -339,7 +340,12 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   id was registered, the owner creates the record in the web UI. D5 archive +
   upload + metadata + screenshots (`screenshots-ms/`) + submit. Handed to ggops
   over LAN chat at 17:27 the same day (D3 + D5; the owner creates the D4 record);
-  ggops reports the profile, build and submission ids back.
+  ggops reports the profile, build and submission ids back. ggops' 40-minute poll
+  for the record timed out at 18:21 and the record was still missing at 19:29, so
+  nothing is archived, uploaded or submitted; DM ggops the app id as soon as the
+  owner has created it. ggops meanwhile produces the screenshots and pre-builds
+  both archives (neither needs the record); the static archive pre-flight is in
+  the task list's verification log.
   Copy decision (2026-12-07): the sentence "only unsealed while a paired client
   has a session" was wrong - `AppModel.bootstrap()` restores saved credentials at
   launch and `stop_server` does not clear them, so they stay installed in the
