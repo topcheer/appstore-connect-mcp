@@ -93,8 +93,14 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   and unattached: its in-app key check was broken (see "In-app key
   verification"); build 2 carries the fixes (`846eb93`, `355cff8`) and passed
   `altool --validate-app` before the upload. Both states were read back through
-  the API after ggops' report, not only taken from it. Still open: push `main` -
-  `origin/main` CI is red at `34137a7` until the fix commits are pushed.
+  the API after ggops' report, not only taken from it. `main` was pushed on the
+  owner's go the same night (`origin/main` at `9bc978e`, CI green).
+  **iOS approved and on sale (read 2026-12-08 05:26, after ggops' report):**
+  submission `9180ba51-…` COMPLETE, its item APPROVED, version `43a89b04-…`
+  READY_FOR_SALE on build `b3a72649-…` (1, VALID), AFTER_APPROVAL - so iOS 1.0
+  is live. At the same read the macOS submission `79f94f64-…` and version
+  `b695dfcd-…` were still WAITING_FOR_REVIEW.
+
 ## Not in this release
 
 - Credential relay over pairing (the Mac bridge sending the Azure AD triple): the

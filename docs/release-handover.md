@@ -416,6 +416,10 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   on the app, read back through the API. ggops uploaded the validated pkg (the
   first `altool --upload-app` hit -1001 on its list-apps call; the retry went
   through the LAN proxy). Build 1 (`c8fc53b7-…`) stays uploaded, unattached.
+  **Approved (2026-12-08):** iOS 1.0.0 (1) is on the App Store - submission
+  `9180ba51-…` COMPLETE, item APPROVED, version `43a89b04-…` READY_FOR_SALE
+  (read through the API at 05:26, after ggops' report). macOS 1.0.0 (2) was
+  still WAITING_FOR_REVIEW at the same read.
   **Remaining for the owner:** rotate the Microsoft test keys that were pasted
   in chat, and OK the deletion of the credential backup at
   `~/Library/Application Support/ms-hub-container-reset-20261207/`.
@@ -453,7 +457,8 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    and answers (exit 0).
    **Submitted (2026-12-07 23:28, on the owner's go):** macOS 1.0.1, version
    `9b6ac2d2-…`, build `119cac9a-…` (1.0.1 (2), VALID), reviewSubmission
-   `e087a17c-…` - WAITING_FOR_REVIEW, AFTER_APPROVAL; read back through the API.
+   `e087a17c-…` - WAITING_FOR_REVIEW, AFTER_APPROVAL; read back through the API;
+   IN_REVIEW by 2026-12-08 05:26.
    macOS 1.0 stays READY_FOR_SALE until it is approved; iOS 1.0 untouched.
    `main` was pushed on the owner's go (`34137a7..7aa1ddc`, CI run 47849874235
    green). The release lessons - CFBundleVersion, proxy, `--apple-id`, the stale
