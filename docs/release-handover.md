@@ -382,14 +382,26 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   refused and the helper dies on `SIGTRAP` before `main`; (2) `--check` printed
   its report but only exited when the check failed - on success it minted a
   second token and served stdio until stdin closed, and the app waits for that
-  exit. Fixes: `scripts/embed-helper.sh` also seals an `inherit` copy
-  (`Contents/Resources/<helper>.check`) that the app launches for its own calls
-  (clients keep the sandboxed original); `cli::run` exits right after the
+  exit. Fixes (`846eb93`, `355cff8`): `scripts/embed-helper.sh` also seals a
+  copy (`Contents/Resources/<helper>.check`) that the app launches for its own
+  calls (clients keep the sandboxed original); `cli::run` exits right after the
   report; `CredentialStore.runHelper` hands the helper a closed stdin, gives up
   after 120 s and reports how a silent helper ended instead of "()". Verified
   from inside the sandboxed MS Store Hub app with the real key: `ok`, 5 apps,
-  5.3 s; `MSStoreHubMacTests` 3/3, `ASC_HubMac` tests 39/39, `cargo test --lib`
+  5.7 s; `MSStoreHubMacTests` 3/3, `ASC_HubMac` tests 39/39, `cargo test --lib`
   144/144. All three `Prebuilt/*-mcp` helpers are rebuilt.
+  **The copy needs two entitlements.** It was first sealed with `inherit` only:
+  it archives and runs fine, and Transporter then rejects the package ("App
+  sandbox not enabled. The following executables must include the
+  com.apple.security.app-sandbox entitlement"). It is now sealed with
+  `app-sandbox` + `inherit` - the first satisfies validation, the second lets the
+  sandboxed app start it. MS Store Hub 1.0.0 (2) archived that way passes
+  `altool --validate-app` with no errors (nothing uploaded at that point; ggops
+  uploads, attaches it in place of build 1 and submits). Any other hub's Mac
+  build needs the same pair, so rebuild from `355cff8` or later.
+  **CI:** `origin/main` is red at `34137a7` (`rust-ci` Tests: on Linux
+  `URLSession` is in `FoundationNetworking`) until the fix commits are pushed;
+  `846eb93` carries the import and was verified in a Linux container.
   **Carried over to the other hubs:** every Mac hub build made before this
   point has both defects, including Play Console Hub macOS 1.0 (submitted
   2026-12-04, `aa97f16a`) - a new customer entering a Google key in the native
@@ -397,7 +409,8 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   `asc-mcp` and `msstore-mcp`, not individually with `play-mcp`). The client-side
   helpers are unaffected. Needs an owner decision: a 1.0.1 Mac build after 1.0
   leaves review, or a replacement build before approval. Details in
-  `specs/msstore-hub/tasks.md` ("In-app key verification").
+  `specs/msstore-hub/tasks.md` ("In-app key verification", "Transporter
+  validation").
 
 - Play Console Hub (Track C): code complete and verified — `ASC_HubMac` tests 29/29,
   `PlayConsoleHubMac` + both iOS Simulator targets build, embedded `play-mcp` signed

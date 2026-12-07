@@ -85,12 +85,16 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   privacy policy URL (`blob/main/docs/privacy-policy.md`) returns HTTP 200 with
   the Microsoft section (5 mentions), so `--ms text` and submit are no longer
   held. ggops reports the build and submission ids back.
-  **State at 22:00:** iOS 1.0.0 (1) submitted (reviewSubmission `9180ba51-…`,
+  **State at 22:35:** iOS 1.0.0 (1) submitted (reviewSubmission `9180ba51-…`,
   WAITING_FOR_REVIEW - ggops, 20:45). The macOS build 1 (`c8fc53b7-…`) is uploaded
   but deliberately **not submitted**: its in-app key check was broken (see "In-app
-  key verification" in the verification log). The fix is on `main` and
-  `Prebuilt/msstore-mcp` carries it, so macOS needs one more archive as
-  **build 2** (1.0.0 (2)) before ggops attaches and submits it.
+  key verification" in the verification log). The fixes are on `main`
+  (`846eb93`, `355cff8`) and `Prebuilt/msstore-mcp` carries them. Build 2
+  (1.0.0 (2)) is archived and **validated by Transporter** ("VERIFY SUCCEEDED
+  with no errors"; nothing uploaded yet): ggops uploads
+  `build/export-macos/MSStoreHub-1.0.0-2.pkg`, attaches it to the macOS version
+  in place of build 1 and submits. `origin/main` CI is red at `34137a7` (see the
+  end of the verification log) until the fix commits are pushed.
 ## Not in this release
 
 - Credential relay over pairing (the Mac bridge sending the Azure AD triple): the
@@ -179,9 +183,10 @@ the three Mac hubs:
   apply a second profile, the kernel refuses it (`Could not set sandbox profile
   data: Operation not permitted`) and the process dies on `SIGTRAP` before
   `main` - nothing reaches stdout, so the app showed an empty reply.
-  `scripts/embed-helper.sh` now also seals an `inherit` copy,
+  `scripts/embed-helper.sh` now also seals a copy,
   `Contents/Resources/<helper>.check`, for the app's own calls; clients keep
   the sandboxed original. `Helper.inApp` picks the copy when it is present.
+  (Its entitlements changed once more - see "Transporter validation" below.)
 - **`--check` did not exit after a successful check.** It printed the report
   and, when `ok`, fell through to the normal start: validated and minted a
   second token, then served stdio until stdin closed. The app reads the report
@@ -202,7 +207,7 @@ the three Mac hubs:
 | `xcodebuild test -scheme MSStoreHubMac` (`TestsMacMS/MSHelperSpawnTests.swift`), 21:42 | 4 passed, 0 failed: the app launches `msstore-mcp.check` in its sandbox; `runHelper` returns after 1.0 s from a helper that never exits and at once from one reading a closed stdin; and the real key check through `MicrosoftCredentialStore.check`, inside the app's own container with the saved key, answered `ok`, 5 apps, 5.3 s |
 | Same on the final tree, after deleting the temporary real-key test and regenerating the project | 3 passed, 0 failed (21:51); 2 helpers in the bundle; 0 helper crash reports since 21:40 |
 | `xcodebuild test -scheme ASC_HubMac` after the shared `runHelper` change, with the rebuilt `asc-mcp` | 39 passed, 0 failed (37 existing + `TestsMac/HelperSpawnTests.swift`) |
-| Signed Debug bundle | `codesign --verify --deep --strict` OK; `Resources/msstore-mcp` = app-sandbox + network.client, `Resources/msstore-mcp.check` = `com.apple.security.inherit` |
+| Signed Debug bundle | `codesign --verify --deep --strict` OK; `Resources/msstore-mcp` = app-sandbox + network.client, `Resources/msstore-mcp.check` = `com.apple.security.inherit` (inherit-only at the time; see the next section) |
 
 The real-key row was a temporary hosted test (it reads the saved secret); it
 is deleted and not committed. The "Verify" button itself was not driven by UI
@@ -216,3 +221,64 @@ All three helpers were rebuilt (`rust/build-macos.sh --force --ms`, `--force`,
 `--force --play`), so no `Prebuilt/*-mcp` predates `cli.rs`. Builds made
 before this point carry both defects - including Play Console Hub macOS 1.0,
 in review since 2026-12-04 (see `docs/release-handover.md`).
+
+## Transporter validation of the in-app copy (2026-12-07, 21:50-22:35)
+
+ggops archived the inherit-only copy as 1.0.0 (2) at 21:58. Every bundle check
+passed - both helpers present, seal OK, `msstore-mcp.check` = `inherit` only,
+and the copy ran the demo check and exited by itself - and Transporter then
+rejected the package: **"App sandbox not enabled. The following executables must
+include the com.apple.security.app-sandbox entitlement"**, naming
+`msstore-mcp.check`. Nothing was uploaded and build number 2 stayed free.
+
+So validation wants `app-sandbox` on every executable, and the runtime wants
+`inherit`. `embed-helper.sh` now seals the copy with **both**, the pair Xcode
+gives an XPC service that inherits its host's sandbox (`355cff8`). With both,
+the sandboxed app starts the copy: the full profile is not applied in a child
+that already inherited the app's sandbox - it is the plain `app-sandbox`
+profile without `inherit` that dies on `SIGTRAP`.
+
+| Check | Result |
+|---|---|
+| `xcodebuild test -scheme MSStoreHubMac`, copy = app-sandbox + inherit (22:08, temporary real-key test included) | 4 passed, 0 failed; real key check `ok`, 5 apps, 5.7 s; no helper crash report |
+| Same on the final tree, and `xcodebuild test -scheme ASC_HubMac` (22:28) | `MSStoreHubMacTests` 3 passed, `ASC_HubMac` tests 39 passed; both spawn tests now assert the copy carries both entitlements, so a bundle that would fail validation is caught by a test |
+| Debug bundles | `msstore-mcp.check` = app-sandbox + inherit in both; `codesign --verify --deep --strict` OK in both |
+| `BUILD_NUMBER=2 scripts/archive-macos.sh archive --ms` (archive + pkg + validate, **no upload**) | ARCHIVE SUCCEEDED; archived app seal OK; `msstore-mcp` = app-sandbox + network.client, `msstore-mcp.check` = app-sandbox + inherit; `altool --validate-app`: **VERIFY SUCCEEDED with no errors** |
+
+The validated package is `apple/ASC_Hub/build/export-macos/MSStoreHub-1.0.0-2.pkg`;
+ggops's rejected inherit-only package is kept at
+`/tmp/asc/msstore-build2-inherit-only/`. A fallback - doing the Microsoft check
+in-process in Swift, with no extra Mach-O - was scoped (about a hundred lines:
+token, one listing call) but not needed.
+
+Not fixed, noted: the embed script prints "warning: <helper> signature has no
+bound Info.plist" during the archive although the same log shows
+`Info.plist entries=6`. `grep -q` closes the pipe early, `codesign` gets SIGPIPE
+and `pipefail` turns that into the warning. Cosmetic; do not rebuild a helper
+because of it.
+
+## CI on `origin/main` (2026-12-07, 22:00)
+
+`rust-ci` is red at `34137a7`, step Tests:
+`codegen::tests::microsoft_helpers_and_snippets_compile_when_toolchains_exist`
+fails on Ubuntu - `URLSession`, `URLRequest` and `HTTPURLResponse` live in
+`FoundationNetworking` on Linux, and `rust/helpers/MSStoreAuth.swift` did not
+import it (on macOS they are in `Foundation`, which is why the job's steps
+looked clean when re-run on the build Mac). Fixed in `846eb93`: the helper
+imports the module behind `#if canImport(FoundationNetworking)`.
+
+Reproduced in a Linux container (`swift:6.0-jammy`, Swift 6.0.3) with the exact
+`Main.swift` the test type-checks (captured through a `swiftc` wrapper on
+`PATH`, since the test deletes its temp dir): without the import block 34
+errors, starting with `URLSession is unavailable: This type has moved to the
+FoundationNetworking module`; with it 0 errors. The job's own steps on the fix
+commit, run locally: `cargo fmt --check`, `cargo clippy -- -D warnings` and
+`cargo test` (144 passed) all exit 0. The `ci` job (typecheck, skills, build,
+`node --test`) was green on `34137a7` and is not touched by these commits, so
+pushing them should turn the run green.
+
+A first comparison against a stale `Main.swift` from an earlier local run
+showed a `cannot find 'body' in scope` error that looked like a second
+generator bug. It was not: the current generator already special-cases the
+SAS upload step, and the real file type-checks clean. Checked before touching
+the generator.
