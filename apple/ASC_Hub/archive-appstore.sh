@@ -7,23 +7,27 @@
 # API, see docs/mobile-app-design.md §11). Manual signing keeps this deterministic.
 #
 # Usage: ./archive-appstore.sh [--play] [version] [build]
-#   → build/ASC_Hub.ipa, or build/PlayConsoleHub.ipa with --play
+#   → build/ASC_Hub.ipa, or build/PlayConsoleHub.ipa with --play,
+#     or build/MSStoreHub.ipa with --ms
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
 
-PLAY=""
+PLAY=""; MS=""
 positional=()
 for arg in "$@"; do
   case "$arg" in
     --play) PLAY=1 ;;
+    --ms) MS=1 ;;
     *) positional+=("$arg") ;;
   esac
 done
 VERSION="${positional[0]:-1.0.0}"
 BUILD="${positional[1]:-1}"
 TEAM="EGZFS7M525"
-if [[ -n "$PLAY" ]]; then
+if [[ -n "$MS" ]]; then
+  SCHEME=MSStoreHub; BUNDLE=gg.ai.msstorehub; PROFILE="gg.ai.msstorehub AppStore"; NAME=MSStoreHub
+elif [[ -n "$PLAY" ]]; then
   SCHEME=PlayConsoleHub; BUNDLE=gg.ai.playconsolehub; PROFILE="gg.ai.playconsolehub AppStore"; NAME=PlayConsoleHub
 else
   SCHEME=ASC_Hub; BUNDLE=gg.ai.aschub; PROFILE="gg.ai.aschub AppStore"; NAME=ASC_Hub

@@ -1,0 +1,116 @@
+# MS Store Hub - task list
+
+Source of truth for the third hub app (iOS + Mac, bundle `gg.ai.msstorehub`):
+the same SwiftUI sources as ASC Hub / Play Console Hub. iOS switches on the
+`HubStore` Info.plist key (`microsoft-store`), Mac on its per-target entry point
+(`SourcesMS`: `HubModel(server: .microsoftStore)`); both embed `msstore-mcp`.
+Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
+`specs/google-play-hub/design.md`) restated for the Microsoft Store.
+
+## Phase A - Core (what the app needs from the Rust side)
+
+- [x] A1. `msstore-mcp` reads the Azure AD triple from `MICROSOFT_STORE_CREDENTIALS_FILE`
+  or the hub container (`~/Library/Application Support/MS Store Hub/azure-ad.json`, or
+  the sandboxed container of `gg.ai.msstorehub`), so the client configs the Mac app
+  writes never carry the client secret; the activity log lands in the same container
+  (R-SEC-2, R-MAC-1). Verify: `cargo test` (cli unit tests) + signed Mac build calls
+  `--check` through the file.
+- [x] A1b. `MCP_DEMO=1 msstore-mcp --check` answers from the fixture world (`via:
+  "demo"`), no network (R-DEMO-1). Verify: `microsoft_check_in_demo_mode_answers_from_
+  the_fixtures` (cli.rs) and the helper embedded in the built Mac bundle.
+- [x] A2. `asc_list_apps` lists the account's apps for the Microsoft provider in live and
+  demo mode (`applications_list`, id / primaryName / packageFamilyName) (R-IOS-2).
+  Verify: `microsoft_provider_serves_its_catalog_and_apps` (ffi.rs).
+- [x] A3. Code generation for the 32 Store operations and the 6 recipes: absolute URLs,
+  Azure AD client-credential helpers (`MSStoreAuth.swift`, `msstore.ts`,
+  `msstore-token.sh`, `msstore.py`), and the archive upload as a PUT of the ZIP to
+  the SAS URL. Verify: `microsoft_snippets_use_the_store_host_and_bearer_helpers`,
+  `microsoft_helpers_and_snippets_compile_when_toolchains_exist` (codegen.rs:
+  `swiftc -typecheck`, `tsc --strict`, `py_compile`).
+- [x] A4. `rust/build-macos.sh --ms` builds the universal `Prebuilt/msstore-mcp` with its
+  embedded `Config/msstore-mcp-Info.plist`; `embed-helper.sh` knows the helper.
+
+## Phase B - HubKit (Mac menu-bar app)
+
+- [x] B1. `McpServer.microsoftStore`: entry `microsoft-store`, helper `msstore-mcp`,
+  copy per store; `ConfigEditor` writes/unregisters/inspects the third entry in every
+  client format (R-MAC-1). Verify: `MicrosoftStoreTests` (JSON, TOML, YAML, snippets,
+  helper recognition).
+- [x] B2. `MicrosoftCredentialStore` + `MicrosoftOnboarding`: Azure AD triple validated
+  locally (GUID tenant and client ids), verified through `msstore-mcp --check`, kept as
+  a 0600 file in the app container; key editor form, popover and setup copy (R-MAC-2).
+  Verify: `MicrosoftStoreTests` (validation, check report, default app).
+- [x] B3. `MSStoreHubMac` target (`gg.ai.msstorehub`, LSUIElement, `Config/MSStoreHub.entitlements`,
+  `ResourcesMS` with its own icon and privacy manifest, `HELPER_NAME=msstore-mcp`).
+  Verify: `xcodebuild` builds the target and the signed bundle holds the helper.
+
+## Phase C - iOS app
+
+- [x] C1. `Store.microsoftStore` + `MicrosoftOnboarding` + `MicrosoftKeySheet`: onboarding
+  (prerequisites -> tenant / client / secret -> verify -> apps), restore from the
+  Keychain, Settings rows, Today card, pairing help and code panel per store (R-IOS-1,
+  R-IOS-2, R-IOS-3). Verify: simulator run in demo mode; `MicrosoftOnboarding` checks.
+- [x] C2. `MSStoreHub` target (`gg.ai.msstorehub`, `ResourcesMSIOS`, `HubStore =
+  microsoft-store`, local-network usage text, privacy manifest).
+
+## Phase D - Release (runbook: `docs/release-handover.md`, Track D)
+
+- [x] D1. Scripts take `--ms`: `profiles.mjs`, `archive-appstore.sh`,
+  `scripts/archive-macos.sh`, `run-sim.sh`; store copy `store/listing-ms.json`,
+  `store/ms-store-hub.md`, `store/ms-store-hub.ids.json`; `aschub-metadata.mjs --ms`.
+- [x] D2. Privacy policy (`docs/privacy-policy.md`) and README updated.
+- [ ] D3. **Owner-blocked.** Bundle id + profiles (`node scripts/profiles.mjs dev|ios|store --ms`):
+  needs the `APP_STORE_CONNECT_ISSUER_ID` / `_KEY_ID` / `_P8_FILE` env vars, which are
+  not set on the build Mac's agent shell.
+- [ ] D4. **Owner-blocked.** The App Store record (iOS + macOS, SKU `MSStoreHub`) can
+  only be created in the web UI; ids go into `store/ms-store-hub.ids.json`.
+- [ ] D5. **Blocked on D3 + D4.** Archive + upload both platforms, metadata,
+  screenshots, submit (R-ASC-1..3).
+
+## Not in this release
+
+- Credential relay over pairing (the Mac bridge sending the Azure AD triple): the
+  credentials are entered in the app; `mobile.rs` has no Microsoft handoff yet.
+- A production-status line in the Mac popover (`msstore-mcp --status`): not implemented.
+- A next-steps engine for the Store: Today lists the recipes instead.
+
+## Verification log (2026-12-07)
+
+Everything below ran against the final source, after one rebuild of the iOS
+xcframework and the three macOS helpers (`./rust/build-ios.sh`,
+`rust/build-macos.sh --force --ms|--play|<none>`).
+
+| Check | Result |
+|---|---|
+| `cargo test --lib` (full Rust suite, incl. the Microsoft codegen + snippet compile tests) | 144 passed, 0 failed |
+| `MCP_DEMO=1 msstore-mcp --check` (binary embedded in the built Mac bundle) | `ok: true`, `via: "demo"`, the two Contoso apps, no network |
+| `xcodebuild test -scheme ASC_HubMac` (Mac hub + HubKit, incl. `MicrosoftStoreTests`) | 37 passed, 0 failed (29 existing + 8 new) |
+| `MSStoreHubMac` target build (Xcode signing off, helper signed by the embed script with the local development identity) | builds; `Contents/Resources/msstore-mcp` signed `gg.ai.msstorehub`, sandbox + network.client, bound Info.plist, `codesign --verify --deep --strict` OK |
+| `./run-sim.sh --ms` (iOS, Debug, simulator `MSHub-Test`) | builds, installs, launches (`gg.ai.msstorehub`) |
+| Simulator walk-through in demo mode | onboarding copy, "Try the demo" → server running, Today lists the six Store recipes with the "Contoso sample app" picker, Settings shows the "Microsoft Store app credentials" section, the Azure AD sheet renders its prerequisites and fields |
+
+Bugs the verification caught and fixed: `AppModel` implicit `self` in a closure
+(iOS build error); `HubModel.saveAppCredentials` ignored the tuple returned by
+the check and the `KeyEditor` caption modifier sat on a bare `switch` (Mac
+compile errors); tenant/client IDs pasted in braces kept the braces (would break
+the token URL) - fixed in both `MicrosoftOnboarding` copies; `--check` in demo
+mode called the live Store API; the listing and the sheet footer claimed the
+secret "never leaves the device", which is false for an Azure AD client secret.
+
+Copy decision ("only unsealed while a paired client has a session"): re-verified
+against the code before changing it. `AppModel.bootstrap()` restores saved
+credentials at launch through `install` → `Rust.setCredentials`, which installs
+them into the core whether or not the server is running or a client is paired;
+`stopServer` only shuts the listener down and nothing clears credentials except
+"Forget". The sentence was therefore wrong for all three hubs and is replaced,
+with what the code does, in the shared Today card (`TodayView.swift`) and in the
+repo copies of the three listings (`listing.json`, `listing-play.json`,
+`listing-ms.json`) and `store/metadata.md`: sealed on the device, opened only by
+the app's on-device server to answer requests; paired clients can call operations
+but never receive the key. The live ASC Hub and Play Console Hub listings keep
+the old wording until their next `text` push (noted under Tracks B and C in
+`docs/release-handover.md`).
+
+Not verified here (needs the owner's App Store Connect credentials): a signed
+Mac build with the `gg.ai.msstorehub Mac Development` profile, an archive of
+either platform, and a live Azure AD verification against the real Store API.

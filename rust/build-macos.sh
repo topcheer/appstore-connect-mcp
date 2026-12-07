@@ -17,12 +17,14 @@ CARGO="${CARGO:-$(rustup which cargo)}"
 RUSTC="${RUSTC:-$(rustup which rustc)}"
 export RUSTC
 
-# --play: build the Google Play helper (play-mcp) with its own embedded
-# Info.plist, so the Play Console Hub container is derived from it.
+# --play / --ms: build the Google Play helper (play-mcp) or the Microsoft Store helper
+# (msstore-mcp) with its own embedded Info.plist, so each hub app's container is
+# derived from it.
 BIN="appstore-connect-mcp"
 OUT_NAME="asc-mcp"
 for arg in "$@"; do
   if [[ "$arg" == "--play" ]]; then BIN="play-mcp"; OUT_NAME="play-mcp"; fi
+  if [[ "$arg" == "--ms" ]]; then BIN="msstore-mcp"; OUT_NAME="msstore-mcp"; fi
 done
 OUT_DIR="$ROOT/apple/ASC_Hub/Prebuilt"
 OUT="$OUT_DIR/$OUT_NAME"

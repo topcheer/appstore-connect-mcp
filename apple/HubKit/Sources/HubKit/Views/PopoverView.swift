@@ -123,7 +123,7 @@ struct PopoverView: View {
                 .foregroundStyle(model.keyInfo == nil ? Color.orange : Color.secondary)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.server == .googlePlay ? "Google Play service account" : "App Store Connect key").font(.subheadline)
+                Text(model.server.credentialsLabel).font(.subheadline)
                 if model.server == .googlePlay, let status = model.productionStatus {
                     Text(status.line)
                         .font(.caption).foregroundStyle(status.inProgress ? Color.orange : Color.secondary)

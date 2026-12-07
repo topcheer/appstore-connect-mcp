@@ -9,6 +9,7 @@ operational checklist and the list of things that can only be done by the accoun
 | A. MCP server | npm `@ggaiteam/appstore-connect-mcp`, crates, Docker/ghcr | `git tag vX.Y.Z && git push origin vX.Y.Z` | `npm-publish.yml`, `crates-publish.yml`, `docker.yml`, `release.yml` (OIDC, no tokens) |
 | B. ASC Hub iOS app | App Store app **6840640117** (SKU `ASCHub`, bundle `gg.ai.aschub`, team `EGZFS7M525`) | manual, this runbook | `apple/ASC_Hub/archive-appstore.sh` + `apple/ASC_Hub/store/aschub-metadata.mjs` |
 | C. Play Console Hub (iOS + Mac) | bundle `gg.ai.playconsolehub` (UNIVERSAL, team `EGZFS7M525`); app records: owner creates them (see Track C) | manual, this runbook with `--play` | same scripts, `--play` everywhere |
+| D. MS Store Hub (iOS + Mac) | bundle `gg.ai.msstorehub` (UNIVERSAL, team `EGZFS7M525`); app record: owner creates it (see Track D) | manual, this runbook with `--ms` | same scripts, `--ms` everywhere |
 
 ## Track A: MCP server release
 
@@ -182,6 +183,11 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
   then AirDrop the `.mov` to the Mac and `attach` it.
 - Apple's API occasionally returns an undici `ConnectTimeoutError`; verify state, then retry.
 
+Note (2026-12-07): `store/listing.json` and `store/metadata.md` no longer say the
+key is "only unsealed while a paired client has a session" (the code does not do
+that, see the Track D status). The live ASC Hub listing keeps the old wording until
+its next `text` push.
+
 ## Track C: Play Console Hub release (iOS + Mac)
 
 Same codebase, same runbook as Track B; every script takes `--play`. The owner
@@ -248,7 +254,77 @@ Note on the ASC Hub screenshots set in `play-console-hub.md`: filenames follow t
 `screenshots-play/` directory produced by `xcrun simctl io <udid> screenshot` on the
 dedicated simulators in `.simulator-udid-play` / the iPad created alongside it.
 
+Note (2026-12-07): `store/listing-play.json` no longer says the key is "only
+unsealed while a paired client has a session" (the code does not do that). The
+live Play Console Hub listing keeps the old wording until the next `--play text`
+push.
+
+## Track D: MS Store Hub release (iOS + Mac)
+
+Third sibling, built from the same sources: the `HubStore` Info.plist key
+(`microsoft-store`) switches the screens and the embedded helper is `msstore-mcp`
+(Microsoft Store submission API). Same runbook as Track C; every script takes `--ms`.
+Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
+
+1. **Owner (web UI)**: New Apps → **iOS + macOS** (one universal app), name
+   `MS Store Hub`, primary language en-US, SKU `MSStoreHub`, bundle
+   `gg.ai.msstorehub` (must be UNIVERSAL: the Mac app ships under the same id).
+   Paste the copy from `apple/ASC_Hub/store/ms-store-hub.md` where the form asks
+   (category, age rating, price, "does not contain third-party content", copyright
+   `2026 ggcode`). Write the ids into `apple/ASC_Hub/store/ms-store-hub.ids.json`
+   (`app`, `version` = the iOS appStoreVersion, `appInfo`, `macVersion` = the
+   MAC_OS appStoreVersion).
+2. **Profiles**: `node scripts/profiles.mjs dev --ms` (registers the bundle id
+   when missing and creates `gg.ai.msstorehub Mac Development`), then
+   `node scripts/profiles.mjs ios --ms` and `node scripts/profiles.mjs store --ms`
+   (`gg.ai.msstorehub AppStore` and `gg.ai.msstorehub Mac AppStore`).
+3. **Build + upload**:
+   ```bash
+   rust/build-macos.sh --force --ms                  # Prebuilt/msstore-mcp must be current
+   apple/ASC_Hub/archive-appstore.sh --ms 1.0.0 1   # → build/MSStoreHub.ipa
+   apple/ASC_Hub/scripts/archive-macos.sh --ms      # pkg → validate → upload
+   ```
+   Upload the IPA with `skills/upload-build` or Transporter, wait for
+   `processingState=VALID` on both builds before touching the versions.
+4. **Metadata** (from `apple/ASC_Hub/store/`): `node aschub-metadata.mjs --ms text`
+   (once per version; add `ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion>` for the Mac
+   one), `--ms category`, `--ms review` (notes come from `ms-store-hub.md`; needs
+   `ASC_REVIEW_*` and a processed build), then screenshots per platform. The iOS
+   shots come from `./run-sim.sh --ms` on the simulator in `.simulator-udid-ms`
+   (`xcrun simctl io <udid> screenshot`), the Mac ones from `shots-mac/src/*.html`
+   rendered with headless Chrome at 2560x1600 as in Track C:
+   ```bash
+   node aschub-metadata.mjs --ms shots en-US APP_IPHONE_67 ../screenshots-ms/0[1-4]-*-69.png
+   node aschub-metadata.mjs --ms shots en-US APP_IPAD_PRO_3GEN_129 ../screenshots-ms/0[5-7]-*-ipad13.png
+   ASC_PLATFORM=MAC_OS ASC_VERSION=<macVersion from ids.json> node aschub-metadata.mjs --ms shots en-US APP_DESKTOP ../screenshots-ms/0[8-9]-mac-*.png ../screenshots-ms/1[01]-mac-*.png
+   ```
+5. `node aschub-metadata.mjs --ms audit` → must show both builds VALID and attached,
+   price, shot counts, review contact. Then `--ms submit` **after the owner confirmed
+   the UI-only items** (agreements, pricing availability, age rating done in 1).
+   `submit` is idempotent per version and sets `contentRightsDeclaration` when missing.
+
 ## Current state (2026-12-04)
+
+- MS Store Hub (Track D), 2026-12-07: **code complete, verified locally, not yet
+  uploaded.** Rust `cargo test --lib` 144/144; `ASC_HubMac` tests 37/37 (8 new
+  `MicrosoftStoreTests`); `MSStoreHubMac` builds with `msstore-mcp` embedded and
+  signed `gg.ai.msstorehub` (sandbox + network.client); iOS `MSStoreHub` builds,
+  installs and runs in demo mode on its simulator (Today lists the six Store
+  recipes, Settings and the Azure AD sheet render). Artifacts rebuilt from the
+  final source (`Prebuilt/msstore-mcp`, `play-mcp`, `asc-mcp`, iOS xcframework).
+  Store copy ready in `apple/ASC_Hub/store/` (`listing-ms.json` 2819 chars,
+  keywords 95/100; `ms-store-hub.md`). **Remaining (owner / ggops):** D3 profiles
+  (the ASC API env vars are not set on the build Mac's agent shell, so
+  `profiles.mjs` was not run), D4 the App Store record + `ms-store-hub.ids.json`,
+  D5 archive + upload + metadata + screenshots (`screenshots-ms/`) + submit.
+  Copy decision (2026-12-07): the sentence "only unsealed while a paired client
+  has a session" was wrong - `AppModel.bootstrap()` restores saved credentials at
+  launch and `stop_server` does not clear them, so they stay installed in the
+  core whatever the pairing state. Replaced in the shared Today card and in the
+  repo copies of all three listings with what the code does (sealed on device,
+  opened only by the app's server; paired clients never receive the key).
+  Also noted, not fixed: `MCP_DEMO=1 play-mcp --check` still calls Google (the
+  Microsoft check answers from fixtures since this change).
 
 - Play Console Hub (Track C): code complete and verified — `ASC_HubMac` tests 29/29,
   `PlayConsoleHubMac` + both iOS Simulator targets build, embedded `play-mcp` signed

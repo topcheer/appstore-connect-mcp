@@ -15,7 +15,7 @@ struct SetupView: View {
                     .font(.system(size: 34)).foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.displayName).font(.title2.bold())
-                    Text(model.server == .googlePlay ? "Google Play, inside every AI agent on this Mac." : "App Store Connect, inside every AI agent on this Mac.")
+                    Text(subtitle)
                         .font(.callout).foregroundStyle(Color.secondary)
                 }
             }
@@ -28,6 +28,14 @@ struct SetupView: View {
         .onAppear {
             selected = Set(model.detected.map(\.id))
             model.refresh()
+        }
+    }
+
+    private var subtitle: String {
+        switch model.server {
+        case .googlePlay: return "Google Play, inside every AI agent on this Mac."
+        case .microsoftStore: return "Microsoft Store, inside every AI agent on this Mac."
+        case .appStoreConnect: return "App Store Connect, inside every AI agent on this Mac."
         }
     }
 

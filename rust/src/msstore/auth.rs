@@ -309,21 +309,57 @@ pub async fn verify_credentials(
         return Err(err.tool_text("applications_list"));
     }
     let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-    report.apps = json["value"]
+    report.apps = app_summaries(&json);
+    report.ok = true;
+    Ok(report)
+}
+
+/// `id` / `primaryName` of every app in an `applications` page.
+fn app_summaries(page: &Value) -> Vec<Value> {
+    page["value"]
         .as_array()
         .map(|a| {
             a.iter()
                 .map(|v| serde_json::json!({ "id": v["id"], "primaryName": v["primaryName"] }))
                 .collect()
         })
-        .unwrap_or_default();
-    report.ok = true;
-    Ok(report)
+        .unwrap_or_default()
+}
+
+/// `MCP_DEMO=1 --check`: the successful report built from a page of the fixture
+/// world, so a rehearsal never calls the Store (R-DEMO-1). `via` says `demo`.
+pub fn demo_report(page: &Value) -> CheckReport {
+    CheckReport {
+        ok: true,
+        error: None,
+        via: Some("demo".into()),
+        tenant_id: None,
+        apps: app_summaries(page),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn demo_report_lists_the_apps_of_a_fixture_page() {
+        let page = serde_json::json!({ "value": [
+            { "id": "9NBLGGH4R315", "primaryName": "Contoso App", "packageFamilyName": "x" },
+            { "id": "9ABC", "primaryName": "Second" }
+        ] });
+        let r = demo_report(&page);
+        assert!(r.ok && r.via.as_deref() == Some("demo"));
+        assert_eq!(r.apps.len(), 2);
+        assert_eq!(r.apps[0]["id"], "9NBLGGH4R315");
+        assert_eq!(r.apps[0]["primaryName"], "Contoso App");
+        assert_eq!(
+            r.apps[0].as_object().map(|o| o.len()),
+            Some(2),
+            "only the summary fields"
+        );
+        assert!(demo_report(&serde_json::json!({})).apps.is_empty());
+    }
 
     #[test]
     fn validate_names_the_missing_parts() {

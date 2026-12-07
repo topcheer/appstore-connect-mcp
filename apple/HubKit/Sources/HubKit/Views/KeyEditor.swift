@@ -12,9 +12,12 @@ struct KeyEditorForm: View {
     @State private var dropTargeted = false
 
     var body: some View {
-        if model.server == .googlePlay {
+        switch model.server {
+        case .googlePlay:
             GoogleKeyEditorBody(model: model, compact: compact)
-        } else {
+        case .microsoftStore:
+            MicrosoftKeyEditorBody(model: model)
+        case .appStoreConnect:
             appleBody
         }
     }
@@ -42,10 +45,17 @@ struct KeyEditorForm: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(model.busy || keyId.isEmpty || issuer.isEmpty || p8.isEmpty)
             }
-            Text(model.server == .googlePlay
-                 ? "The service-account key stays on this Mac (app container, readable only by your account). Play Console Hub only sends it to googleapis.com."
-                 : "The key stays on this Mac (app container, readable only by your account). ASC Hub only sends it to api.appstoreconnect.apple.com.")
-                .font(.caption2).foregroundStyle(Color.secondary)
+            Group {
+                switch model.server {
+                case .googlePlay:
+                    Text("The service-account key stays on this Mac (app container, readable only by your account). Play Console Hub only sends it to googleapis.com.")
+                case .microsoftStore:
+                    Text("The app credentials stay on this Mac (app container, readable only by your account). MS Store Hub only sends the secret to login.microsoftonline.com.")
+                case .appStoreConnect:
+                    Text("The key stays on this Mac (app container, readable only by your account). ASC Hub only sends it to api.appstoreconnect.apple.com.")
+                }
+            }
+            .font(.caption2).foregroundStyle(Color.secondary)
         }
     }
 
@@ -104,11 +114,11 @@ enum KeyEditorWindow {
     static func show(_ model: HubModel) {
         if let window { window.makeKeyAndOrderFront(nil); return }
         let host = NSHostingView(rootView: VStack(alignment: .leading, spacing: 6) {
-            Text(model.server == .googlePlay ? "Google Play service account" : "App Store Connect key").font(.headline)
+            Text(model.server.credentialsLabel).font(.headline)
             KeyEditorForm(model: model)
         }.padding(20).frame(width: 460))
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        w.title = model.server == .googlePlay ? "Play Console Hub" : "ASC Hub"
+        w.title = model.server.hubName
         w.contentView = host
         w.isReleasedWhenClosed = false
         w.center()
@@ -173,5 +183,58 @@ struct GoogleKeyEditorBody: View {
         fileName = url.lastPathComponent
         json = text
         validateLocally()
+    }
+}
+
+/// MS Store Hub: type the Azure AD triple (tenant, client, secret); it is
+/// validated locally, then verified through the helper (same onboarding as iOS).
+struct MicrosoftKeyEditorBody: View {
+    @ObservedObject var model: HubModel
+    @State private var tenantId = ""
+    @State private var clientId = ""
+    @State private var clientSecret = ""
+    @State private var summary: MicrosoftKeySummary?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Directory (tenant) ID", text: $tenantId)
+                .font(.system(.caption, design: .monospaced))
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+            TextField("Application (client) ID", text: $clientId)
+                .font(.system(.caption, design: .monospaced))
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+            SecureField("Client secret value", text: $clientSecret)
+                .font(.system(.caption, design: .monospaced))
+                .textFieldStyle(.roundedBorder)
+            Text("Microsoft Entra admin center > App registrations > your app > Certificates & secrets. Then Partner Center > Account settings > User management > Add Azure AD application.")
+                .font(.caption2).foregroundStyle(Color.secondary)
+            if let summary {
+                Text("\(summary.tenantId) · \(summary.clientId)")
+                    .font(.caption).foregroundStyle(Color.secondary).lineLimit(2)
+                    .textSelection(.enabled)
+            }
+            if let error = model.keyError {
+                Text(error).font(.caption).foregroundStyle(Color.red).lineLimit(4)
+            }
+            HStack {
+                if model.keyInfo != nil {
+                    Button("Remove key") { model.removeKey() }.buttonStyle(.link)
+                }
+                Spacer()
+                Button("Verify") {
+                    Task { await model.saveAppCredentials(tenantId: tenantId, clientId: clientId, clientSecret: clientSecret) }
+                }
+                .disabled(summary == nil || model.busy)
+            }
+        }
+        .onChange(of: tenantId) { _ in validateLocally() }
+        .onChange(of: clientId) { _ in validateLocally() }
+        .onChange(of: clientSecret) { _ in validateLocally() }
+    }
+
+    private func validateLocally() {
+        summary = try? MicrosoftOnboarding.validate(tenantId: tenantId, clientId: clientId, clientSecret: clientSecret)
     }
 }

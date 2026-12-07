@@ -15,7 +15,7 @@ Description (App Store, ~4000 char limit):
 
 Turn your iPhone into a secure App Store Connect server for the AI agents on your Mac — ggcode, Claude Desktop, Cursor, VS Code, or anything that speaks MCP.
 
-Your .p8 key never leaves the phone. It is sealed with a key that lives in the Secure Enclave and is only unsealed while a paired client has a session. Every request is signed on the device; the key itself is never transmitted.
+Your .p8 key never leaves the phone. It is sealed with a key that lives in the Secure Enclave and is opened only by the app's on-device server to answer requests; paired clients can call operations but never receive the key itself. Every request is signed on the device; the key itself is never transmitted.
 
 PAIR IN ONE LINE
 Run the bridge on your Mac. It finds the phone over Bonjour, does an encrypted handshake (P-256 ECDH → AES-256-GCM), and you approve on the iPhone with Face ID. The key is sent once, encrypted, and stays on the phone.

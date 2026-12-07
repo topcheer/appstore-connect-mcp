@@ -23,8 +23,10 @@ struct TodayView: View {
             .sheet(isPresented: $showPairHelp) { PairHelpSheet() }
             .sheet(isPresented: $confirmForget) {
                 ConfirmSheet(title: "Forget the \(model.store.keyLabel)?",
-                             message: "Paired clients keep working until you restart; new calls will fail until a key is paired again. The key is removed from this \(DeviceInfo.noun).",
-                             destructive: "Forget key") { model.forgetCredentials() }
+                             message: model.store.hasInAppOnboarding
+                                 ? "Paired clients keep working until you restart; new calls will fail until \(model.store.keyPhrase) is added again. It is removed from this \(DeviceInfo.noun)."
+                                 : "Paired clients keep working until you restart; new calls will fail until a key is paired again. The key is removed from this \(DeviceInfo.noun).",
+                             destructive: model.store == .microsoftStore ? "Forget credentials" : "Forget key") { model.forgetCredentials() }
             }
         }
     }
@@ -185,21 +187,24 @@ struct TodayView: View {
                     } else if model.demo { Pill(text: "Demo", color: Theme.warning) }
                 }
                 if model.demo && !model.credentials.present {
-                    Text("Demo key · Orbit Labs — calls are answered from fixtures, nothing reaches \(model.store == .googlePlay ? "Google" : "Apple").")
+                    Text("Demo \(model.store.keyPhrase) · \(model.store == .microsoftStore ? "Contoso sample apps" : "Orbit Labs") — calls are answered from fixtures, nothing reaches \(model.store.vendorName).")
                         .font(.subheadline).foregroundStyle(.secondary)
-                    Text("Switch off Demo mode in Settings to use your own key.").font(.caption).foregroundStyle(.secondary)
+                    Text("Switch off Demo mode in Settings to use your own \(model.store == .microsoftStore ? "app credentials" : "key").").font(.caption).foregroundStyle(.secondary)
                 } else if model.credentials.present {
                     Text(model.credentialSummary ?? "").font(Theme.mono).font(.callout)
-                    if model.credentials.remember { Text("Saved on this \(DeviceInfo.noun) · used only while a paired client has a session").font(.caption).foregroundStyle(.secondary) }
+                    if model.credentials.remember { Text("Saved on this \(DeviceInfo.noun) · opened only by this app to answer requests. Paired clients never receive it.").font(.caption).foregroundStyle(.secondary) }
                     else { Text("Session only · forgotten when the server stops").font(.caption).foregroundStyle(.secondary) }
-                    Button("Forget key", role: .destructive) { confirmForget = true }.font(.subheadline)
-                } else if model.pendingRestore != nil {
+                    Button(model.store == .microsoftStore ? "Forget credentials" : "Forget key", role: .destructive) { confirmForget = true }.font(.subheadline)
+                } else if model.pendingRestore != nil || model.pendingGoogleRestore != nil || model.pendingMicrosoftRestore != nil {
                     HStack {
                         Image(systemName: "arrow.clockwise.circle").foregroundStyle(Theme.warning)
-                        Text("Saved key not verified yet (network was not ready at launch).").font(.subheadline)
+                        Text("Saved \(model.store.keyPhrase) not verified yet (network was not ready at launch).").font(.subheadline)
                         Spacer()
-                        Button("Retry") { model.retryRestore() }.buttonStyle(.bordered)
+                        Button("Retry") { model.retryRestore(); model.retryGoogleRestore(); model.retryMicrosoftRestore() }.buttonStyle(.bordered)
                     }
+                } else if model.store == .microsoftStore {
+                    Text("No app credentials on this \(DeviceInfo.noun) yet. Add your Azure AD app in Settings — every paired agent can then work on your Store apps.")
+                        .font(.subheadline).foregroundStyle(.secondary)
                 } else {
                     Text("No key on this \(DeviceInfo.noun) yet. Pair your Mac and its key is sent here over an encrypted handshake — or add one manually in Settings.")
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -289,19 +294,36 @@ struct PairHelpSheet: View {
     @Environment(\.dismiss) var dismiss
     @EnvironmentObject var model: AppModel
     private var snippet: String {
-        """
-        "appstore-connect": {
-          "command": "npx",
-          "args": ["-y", "@ggaiteam/appstore-connect-mcp@latest", "--mobile"]
+        switch model.store {
+        case .googlePlay:
+            """
+            "google-play": {
+              "command": "npx",
+              "args": ["-y", "@ggaiteam/google-play-mcp@latest", "--mobile"]
+            }
+            """
+        case .microsoftStore:
+            """
+            "microsoft-store": {
+              "command": "npx",
+              "args": ["-y", "@ggaiteam/microsoft-store-mcp@latest", "--mobile"]
+            }
+            """
+        case .appStoreConnect:
+            """
+            "appstore-connect": {
+              "command": "npx",
+              "args": ["-y", "@ggaiteam/appstore-connect-mcp@latest", "--mobile"]
+            }
+            """
         }
-        """
     }
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     step(1, "Same Wi‑Fi", "Your Mac and this \(DeviceInfo.noun) must be on the same network.")
-                    step(2, "Add one config block", "In ggcode, Claude Desktop, Cursor or VS Code, point the appstore-connect server at the bridge. It discovers this \(DeviceInfo.noun) automatically.")
+                    step(2, "Add one config block", "In ggcode, Claude Desktop, Cursor or VS Code, point the \(model.store.providerID) server at the bridge. It discovers this \(DeviceInfo.noun) automatically.")
                     Text(snippet)
                         .font(Theme.mono).font(.caption)
                         .padding(12)

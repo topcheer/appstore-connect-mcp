@@ -5,19 +5,50 @@ import Foundation
 let ascServerID = "appstore-connect"
 
 /// The MCP servers the hub family registers in client configs: ASC Hub writes the
-/// App Store Connect one, Play Console Hub the Google Play one (R-MAC-1: one
-/// entry per enabled store, in the same config file).
+/// App Store Connect one, Play Console Hub the Google Play one, MS Store Hub the
+/// Microsoft Store one (R-MAC-1: one entry per enabled store, in the same config file).
 enum McpServer: String, CaseIterable {
     case appStoreConnect = "appstore-connect"
     case googlePlay = "google-play"
+    case microsoftStore = "microsoft-store"
 
     /// Key of the entry in the client's `mcpServers` table (same as the npm package).
-    var serverID: String { self == .googlePlay ? "google-play" : ascServerID }
+    var serverID: String { rawValue }
 
-    /// Bundled helper binary (`asc-mcp` / `play-mcp`).
-    var helperName: String { self == .googlePlay ? "play-mcp" : "asc-mcp" }
+    /// Bundled helper binary (`asc-mcp` / `play-mcp` / `msstore-mcp`).
+    var helperName: String {
+        switch self {
+        case .googlePlay: return "play-mcp"
+        case .microsoftStore: return "msstore-mcp"
+        case .appStoreConnect: return "asc-mcp"
+        }
+    }
 
-    var displayName: String { self == .googlePlay ? "Google Play" : "App Store Connect" }
+    var displayName: String {
+        switch self {
+        case .googlePlay: return "Google Play"
+        case .microsoftStore: return "Microsoft Store"
+        case .appStoreConnect: return "App Store Connect"
+        }
+    }
+
+    /// The Mac app that registers this server.
+    var hubName: String {
+        switch self {
+        case .googlePlay: return "Play Console Hub"
+        case .microsoftStore: return "MS Store Hub"
+        case .appStoreConnect: return "ASC Hub"
+        }
+    }
+
+    /// What the key editor asks for.
+    var credentialsLabel: String {
+        switch self {
+        case .googlePlay: return "Google Play service account"
+        case .microsoftStore: return "Microsoft Store app credentials"
+        case .appStoreConnect: return "App Store Connect key"
+        }
+    }
 }
 
 enum ToolKind {

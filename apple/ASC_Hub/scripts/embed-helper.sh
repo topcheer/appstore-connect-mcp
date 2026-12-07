@@ -7,18 +7,18 @@
 set -euo pipefail
 
 ROOT="$SRCROOT"
-# Which helper this target embeds: asc-mcp (ASC Hub, the default) or play-mcp
-# (Play Console Hub). HELPER_IDENTIFIER is the app's bundle identifier: the
-# helper is signed with it so both share one sandbox container.
+# Which helper this target embeds: asc-mcp (ASC Hub, the default), play-mcp
+# (Play Console Hub) or msstore-mcp (MS Store Hub). HELPER_IDENTIFIER is the app's
+# bundle identifier: the helper is signed with it so both share one sandbox container.
 HELPER_NAME="${HELPER_NAME:-asc-mcp}"
 HELPER_IDENTIFIER="${HELPER_IDENTIFIER:-gg.ai.aschub}"
 PREBUILT="$ROOT/Prebuilt/$HELPER_NAME"
 if [[ ! -x "$PREBUILT" || -n "${ASC_HUB_REBUILD_RUST:-}" ]]; then
-  if [[ "$HELPER_NAME" == "play-mcp" ]]; then
-    "$ROOT/../../rust/build-macos.sh" --force --play
-  else
-    "$ROOT/../../rust/build-macos.sh" --force
-  fi
+  case "$HELPER_NAME" in
+    play-mcp)    "$ROOT/../../rust/build-macos.sh" --force --play ;;
+    msstore-mcp) "$ROOT/../../rust/build-macos.sh" --force --ms ;;
+    *)           "$ROOT/../../rust/build-macos.sh" --force ;;
+  esac
 fi
 
 APP="$TARGET_BUILD_DIR/$PRODUCT_NAME.app"

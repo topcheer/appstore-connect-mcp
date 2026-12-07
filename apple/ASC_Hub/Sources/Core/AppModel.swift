@@ -45,14 +45,17 @@ final class AppModel: ObservableObject {
     @Published var pendingRestore: CredentialsHandoff?
     /// Saved Google service account that could not be verified at launch.
     @Published var pendingGoogleRestore: GoogleCredentialsHandoff?
-    /// The store this build serves (App Store Connect, or Google Play in the Play Console Hub).
+    /// Saved Azure AD app credentials that could not be verified at launch.
+    @Published var pendingMicrosoftRestore: MicrosoftCredentialsHandoff?
+    /// The store this build serves (App Store Connect, Google Play in the Play Console Hub,
+    /// Microsoft Store in the MS Store Hub).
     let store: Store
     /// The account's apps (for pickers and "insert my ids"); packages for Google Play.
     @Published var apps: [AppSummary] = []
     @Published var selectedApp: AppSummary? {
         didSet {
             if let id = selectedApp?.id {
-                UserDefaults.standard.set(id, forKey: store == .googlePlay ? GoogleOnboarding.defaultPackageKey : "asc-hub.selected-app")
+                UserDefaults.standard.set(id, forKey: store.selectedAppKey)
             }
         }
     }
@@ -96,12 +99,19 @@ final class AppModel: ObservableObject {
             // No key needed in demo: apps/suggestions come from fixtures.
             Task { await Task.yield(); loadApps() }
         }
-        if store == .googlePlay {
+        switch store {
+        case .googlePlay:
             if let saved = SecureStore.load(GoogleCredentialsHandoff.self, service: store.keychainService) {
                 Task { await restoreGoogle(saved) }
             }
-        } else if let saved = SecureStore.load(CredentialsHandoff.self) {
-            Task { await restore(saved) }
+        case .microsoftStore:
+            if let saved = SecureStore.load(MicrosoftCredentialsHandoff.self, service: store.keychainService) {
+                Task { await restoreMicrosoft(saved) }
+            }
+        case .appStoreConnect:
+            if let saved = SecureStore.load(CredentialsHandoff.self) {
+                Task { await restore(saved) }
+            }
         }
         if UserDefaults.standard.object(forKey: Keys.autoStart) == nil {
             UserDefaults.standard.set(true, forKey: Keys.autoStart)
@@ -137,9 +147,18 @@ final class AppModel: ObservableObject {
                 return
             }
             let r = await Task.detached(priority: .userInitiated) { Rust.listApps() }.value
-            let list = Rust.decodeArray(AppSummary.self, from: r["apps"])
+            var list = Rust.decodeArray(AppSummary.self, from: r["apps"])
+            if store == .microsoftStore, (r["ok"] as? Bool) != false {
+                // Live and demo: the account's apps straight from `applications_list`. A
+                // network failure keeps the list the credentials check stored.
+                if list.isEmpty {
+                    list = MicrosoftOnboarding.storedApps(defaults: UserDefaults.standard)
+                } else {
+                    MicrosoftOnboarding.storeApps(list, defaults: UserDefaults.standard)
+                }
+            }
             apps = list
-            let saved = UserDefaults.standard.string(forKey: "asc-hub.selected-app")
+            let saved = UserDefaults.standard.string(forKey: store.selectedAppKey)
             if selectedApp == nil {
                 selectedApp = list.first { $0.id == saved } ?? list.first
             }
@@ -150,6 +169,18 @@ final class AppModel: ObservableObject {
     func loadSuggestions(for app: AppSummary) async {
         suggestionsLoading = true
         let store = self.store
+        if store == .microsoftStore {
+            // The Store has no next-steps engine yet: the six recipes are the suggestions,
+            // newest-release work first, so Today still has something to act on.
+            let r = await Task.detached(priority: .userInitiated) { Rust.recipes() }.value
+            suggestions = Rust.decodeArray(RecipeSummary.self, from: r["recipes"]).enumerated().map { index, recipe in
+                Suggestion(recipeId: recipe.id, title: recipe.title, reason: recipe.description,
+                           priority: index < 2 ? 1 : 2, destructive: false)
+            }
+            suggestionsFor = nil
+            suggestionsLoading = false
+            return
+        }
         let r = await Task.detached(priority: .userInitiated) {
             store == .googlePlay ? Rust.gplayNextSteps(package: app.id) : Rust.suggest(appId: app.id)
         }.value
@@ -414,7 +445,12 @@ final class AppModel: ObservableObject {
         _ = Rust.clearCredentials()
         credentials = CredentialsInfo()
         if store == .googlePlay { GoogleOnboarding.storePackages([], defaults: UserDefaults.standard) }
-        showToast(store == .googlePlay ? "Service account forgotten" : "Key forgotten")
+        if store == .microsoftStore { MicrosoftOnboarding.storeApps([], defaults: UserDefaults.standard) }
+        switch store {
+        case .googlePlay: showToast("Service account forgotten")
+        case .microsoftStore: showToast("App credentials forgotten")
+        case .appStoreConnect: showToast("Key forgotten")
+        }
     }
 
     /// Play Console Hub onboarding (R-IOS-2): validate the service-account JSON
@@ -465,6 +501,56 @@ final class AppModel: ObservableObject {
     func retryGoogleRestore() {
         guard let saved = pendingGoogleRestore else { return }
         Task { await restoreGoogle(saved) }
+    }
+
+    /// MS Store Hub onboarding: validate the Azure AD triple locally, verify it
+    /// through the core, remember the apps it can see.
+    func installMicrosoft(tenantId: String, clientId: String, clientSecret: String, remember: Bool) async throws {
+        // `validate` returns the trimmed ids; the trimmed secret is what the core
+        // receives and what the Keychain remembers.
+        let summary = try MicrosoftOnboarding.validate(tenantId: tenantId, clientId: clientId, clientSecret: clientSecret)
+        let secret = clientSecret.trimmingCharacters(in: .whitespacesAndNewlines)
+        let r = try await run {
+            Rust.installMicrosoftCredentials(tenantId: summary.tenantId, clientId: summary.clientId,
+                                            clientSecret: secret, remember: remember)
+        }
+        let checked = try Rust.checked(r)
+        MicrosoftOnboarding.storeApps(MicrosoftOnboarding.apps(in: checked), defaults: UserDefaults.standard)
+        if remember {
+            try SecureStore.save(MicrosoftCredentialsHandoff(tenantId: summary.tenantId, clientId: summary.clientId,
+                                                            clientSecret: secret, remember: remember),
+                                 service: store.keychainService)
+        }
+        refreshState()
+        loadApps()
+    }
+
+    func restoreMicrosoft(_ saved: MicrosoftCredentialsHandoff) async {
+        for attempt in 0..<4 {
+            do {
+                try await installMicrosoft(tenantId: saved.tenantId, clientId: saved.clientId,
+                                          clientSecret: saved.clientSecret, remember: saved.remember)
+                pendingMicrosoftRestore = nil
+                return
+            } catch {
+                if attempt == 3 {
+                    pendingMicrosoftRestore = saved
+                    lastError = "Saved app credentials could not be verified yet: \(error.localizedDescription)"
+                    return
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    /// The saved Azure AD credentials (if remembered), for the Settings row.
+    var microsoftCredentials: MicrosoftCredentialsHandoff? {
+        SecureStore.load(MicrosoftCredentialsHandoff.self, service: store.keychainService)
+    }
+
+    func retryMicrosoftRestore() {
+        guard let saved = pendingMicrosoftRestore else { return }
+        Task { await restoreMicrosoft(saved) }
     }
 
     func addCredentials(issuerId: String, keyId: String, p8: String, remember: Bool) async throws {
@@ -528,7 +614,7 @@ final class AppModel: ObservableObject {
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = "ASC Hub is paused"
+            content.title = "\(self.store.displayName) is paused"
             content.body = "iOS pauses the server while the app is in the background. Return to keep serving your agents."
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
             center.add(UNNotificationRequest(identifier: "asc-hub-paused", content: content, trigger: trigger))

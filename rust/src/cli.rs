@@ -149,6 +149,49 @@ fn default_service_account_files() -> Vec<PathBuf> {
     ]
 }
 
+/// Bundle identifier of the MS Store Hub app (iOS + Mac) that keeps the Azure AD
+/// application credentials.
+const MS_HUB_BUNDLE_ID: &str = "gg.ai.msstorehub";
+
+/// The Azure AD credentials file the MS Store Hub app writes (both run modes).
+fn default_microsoft_credentials_files() -> Vec<PathBuf> {
+    let Some(home) = std::env::var_os("HOME") else {
+        return Vec::new();
+    };
+    let home = PathBuf::from(home);
+    vec![
+        home.join("Library/Application Support/MS Store Hub/azure-ad.json"),
+        home.join("Library/Containers")
+            .join(MS_HUB_BUNDLE_ID)
+            .join("Data/Library/Application Support/MS Store Hub/azure-ad.json"),
+    ]
+}
+
+/// Read `{tenantId,clientId,clientSecret}` from the JSON file the MS Store Hub
+/// app writes (snake_case keys are accepted too).
+#[derive(serde::Deserialize)]
+struct MicrosoftCredentialsFile {
+    #[serde(rename = "tenantId", alias = "tenant_id")]
+    tenant_id: String,
+    #[serde(rename = "clientId", alias = "client_id")]
+    client_id: String,
+    #[serde(rename = "clientSecret", alias = "client_secret")]
+    client_secret: String,
+}
+
+fn read_microsoft_credentials_file(path: &std::path::Path) -> Result<crate::msstore::MsCredentials, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read Microsoft Store credentials file {}: {e}", path.display()))?;
+    let file: MicrosoftCredentialsFile = serde_json::from_str(&text)
+        .map_err(|e| format!("invalid Microsoft Store credentials file {}: {e}", path.display()))?;
+    Ok(crate::msstore::MsCredentials {
+        tenant_id: file.tenant_id.trim().to_string(),
+        client_id: file.client_id.trim().to_string(),
+        client_secret: file.client_secret.trim().to_string(),
+        access_token: None,
+    })
+}
+
 /// The credentials file the ASC Hub app writes (its sandboxed container).
 /// In a sandboxed process `$HOME` *is* the container's Data directory; when the
 /// binary is run from a terminal, `$HOME` is the real home. Try both.
@@ -192,8 +235,7 @@ fn hub_support_dir_for(provider: Provider) -> Option<PathBuf> {
     match provider {
         Provider::AppStoreConnect => hub_support_dir(),
         Provider::GooglePlay => pick_hub_dir(&default_service_account_files()),
-        // No Store hub app yet: credentials come from the environment or flags.
-        Provider::MicrosoftStore => None,
+        Provider::MicrosoftStore => pick_hub_dir(&default_microsoft_credentials_files()),
     }
 }
 
@@ -345,6 +387,20 @@ fn load_microsoft_config(args: Args, check: bool) -> Result<(ServerConfig, bool)
     let demo = std::env::var("MCP_DEMO").as_deref() == Ok("1");
     let flag = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let mut creds = MsCredentials::from_env();
+    // The MS Store Hub app keeps the Azure AD app in its container and registers the
+    // helper without a secret in the client configs: same file fallback as `play-mcp`
+    // (`MICROSOFT_STORE_CREDENTIALS_FILE`, else the hub container), only when the
+    // environment carries no credentials.
+    if !creds.is_configured() {
+        let hub_file = std::env::var_os("MICROSOFT_STORE_CREDENTIALS_FILE")
+            .map(PathBuf::from)
+            .into_iter()
+            .chain(default_microsoft_credentials_files())
+            .find(|p| p.is_file());
+        if let Some(path) = hub_file {
+            creds = read_microsoft_credentials_file(&path)?;
+        }
+    }
     if let Some(v) = flag(args.tenant_id) {
         creds.tenant_id = v;
     }
@@ -493,6 +549,25 @@ fn status_package() -> Option<String> {
     None
 }
 
+/// `MCP_DEMO=1 msstore-mcp --check`: the usual report, built from the fixture
+/// world through the server's own demo-aware transport (R-DEMO-1: no network).
+async fn microsoft_demo_check() -> (serde_json::Value, bool) {
+    let mcp = mcp::Mcp::new_microsoft(crate::msstore::MsCredentials::default(), false);
+    mcp.set_demo(true);
+    let report = match mcp
+        .query_msstore("applications_list", serde_json::json!({ "top": 10 }))
+        .await
+    {
+        Ok(page) => crate::msstore::auth::demo_report(&page),
+        Err(e) => crate::msstore::auth::CheckReport {
+            ok: false,
+            error: Some(e),
+            ..Default::default()
+        },
+    };
+    (serde_json::to_value(&report).unwrap_or_default(), report.ok)
+}
+
 /// Runs the whole server (or `--check` / `--status`) for one provider.
 pub async fn run(provider: Provider) {
     let (config, check) = match load_config(provider) {
@@ -512,6 +587,8 @@ pub async fn run(provider: Provider) {
                 let report = serde_json::to_value(&result).unwrap_or_default();
                 (report, ok)
             }
+            // R-DEMO-1: a rehearsal answers from the fixture world, no network.
+            (None, Some(_)) if demo => microsoft_demo_check().await,
             (None, Some(m)) => {
                 match crate::msstore::auth::verify_credentials(m, &crate::msstore::http::api_base())
                     .await
@@ -719,6 +796,21 @@ mod tests {
         );
         assert_eq!(pick_hub_dir(&[]), None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn microsoft_check_in_demo_mode_answers_from_the_fixtures() {
+        let (report, ok) = microsoft_demo_check().await;
+        assert!(ok, "{report}");
+        assert_eq!(report["via"], "demo");
+        let apps = report["apps"].as_array().expect("apps array");
+        assert!(!apps.is_empty());
+        for app in apps {
+            assert!(
+                app["id"].is_string() && app["primaryName"].is_string(),
+                "{app}"
+            );
+        }
     }
 
     #[test]

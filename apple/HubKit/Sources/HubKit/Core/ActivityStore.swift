@@ -81,7 +81,12 @@ enum ActivityStore {
     /// `activity.jsonl` in the hub container of the given store's helper
     /// (rust/src/cli.rs `activity_file_for`).
     static func url(_ server: McpServer) -> URL {
-        let dir = server == .googlePlay ? GoogleCredentialStore.directory : CredentialStore.directory
+        let dir: URL
+        switch server {
+        case .googlePlay: dir = GoogleCredentialStore.directory
+        case .microsoftStore: dir = MicrosoftCredentialStore.directory
+        case .appStoreConnect: dir = CredentialStore.directory
+        }
         return dir.appendingPathComponent("activity.jsonl")
     }
     static var url: URL { url(.appStoreConnect) }

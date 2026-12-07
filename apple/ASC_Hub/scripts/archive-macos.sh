@@ -6,6 +6,7 @@
 #   scripts/archive-macos.sh                  ASC Hub: archive + pkg + validate + upload
 #   scripts/archive-macos.sh archive          ASC Hub: archive + pkg + validate only
 #   scripts/archive-macos.sh --play [archive] Play Console Hub instead
+#   scripts/archive-macos.sh --ms [archive]   MS Store Hub instead
 #   BUILD_NUMBER=3 scripts/archive-macos.sh
 #
 # We do not use `xcodebuild -exportArchive`: its re-sign step maps the app's
@@ -18,10 +19,11 @@
 # Developer Installer" identity in the keychain.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-MODE=""; PLAY=""
+MODE=""; PLAY=""; MS=""
 for arg in "$@"; do
   case "$arg" in
     --play) PLAY=1 ;;
+    --ms) MS=1 ;;
     *) MODE="$arg" ;;
   esac
 done
@@ -30,7 +32,10 @@ BUILD_NUMBER="${BUILD_NUMBER:-1}"
 KEY_ID="${APP_STORE_CONNECT_KEY_ID:-8KNYUZ47F2}"
 KEY_PATH="${APP_STORE_CONNECT_P8_FILE:-$HOME/.appstoreconnect/private_keys/AuthKey_${KEY_ID}.p8}"
 ISSUER="${APP_STORE_CONNECT_ISSUER_ID:-}"
-if [[ -n "$PLAY" ]]; then
+if [[ -n "$MS" ]]; then
+  SCHEME=MSStoreHubMac; PROFILE="gg.ai.msstorehub Mac AppStore"; BUNDLE=gg.ai.msstorehub
+  APPNAME="MS Store Hub"; HELPER=msstore-mcp; PKGNAME=MSStoreHub
+elif [[ -n "$PLAY" ]]; then
   SCHEME=PlayConsoleHubMac; PROFILE="gg.ai.playconsolehub Mac AppStore"; BUNDLE=gg.ai.playconsolehub
   APPNAME="Play Console Hub"; HELPER=play-mcp; PKGNAME=PlayConsoleHub
 else
@@ -66,7 +71,11 @@ cd "$ROOT"
 # The helper must be current (universal + embedded Info.plist). Rebuild it after any
 # Rust change: `rust/build-macos.sh --force [--play]`.
 if [[ ! -x "Prebuilt/$HELPER" ]]; then
-  if [[ "$HELPER" == play-mcp ]]; then ../../rust/build-macos.sh --force --play; else ../../rust/build-macos.sh --force; fi
+  case "$HELPER" in
+    play-mcp) ../../rust/build-macos.sh --force --play ;;
+    msstore-mcp) ../../rust/build-macos.sh --force --ms ;;
+    *) ../../rust/build-macos.sh --force ;;
+  esac
 fi
 
 rm -rf "$ARCHIVE" "$EXPORT"

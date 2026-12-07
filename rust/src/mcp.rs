@@ -825,6 +825,32 @@ impl Mcp {
         serde_json::from_str(&text).map_err(|e| format!("{op}: {e}"))
     }
 
+    /// Read-only Microsoft Store call used by internal features (the Hub's app
+    /// picker, FFI): finds the operation in the Microsoft catalog, runs it through
+    /// the Store transport (demo-aware) and parses the JSON body. No telemetry noise.
+    pub async fn query_msstore(&self, op: &str, args: Value) -> Result<Value, String> {
+        let tool = self
+            .data
+            .tools
+            .iter()
+            .find(|t| t.name == op && t.provider() == crate::provider::MICROSOFT_STORE)
+            .ok_or_else(|| format!("unknown Microsoft Store operation: {op}"))?;
+        let runtime = self
+            .microsoft_runtime()
+            .ok_or("Microsoft Store runtime not configured")?;
+        if !runtime.is_configured() && !runtime.is_demo() {
+            return Err("Microsoft Store credentials are not installed".into());
+        }
+        let run = crate::msstore::http::call_tool(
+            runtime,
+            tool,
+            &args.as_object().cloned().unwrap_or_default(),
+        )
+        .await;
+        let text = run.text?;
+        serde_json::from_str(&text).map_err(|e| format!("{op}: {e}"))
+    }
+
     pub async fn query_operation(&self, op: &str, args: Value) -> Result<Value, String> {
         let args = args.as_object().cloned().unwrap_or_default();
         let tool = self

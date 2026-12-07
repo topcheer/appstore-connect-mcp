@@ -1,5 +1,8 @@
-// make-icon.swift — renders the ASC Hub app icon (1024×1024, opaque) with CoreGraphics.
+// make-icon.swift — renders the hub app icon (1024×1024, opaque) with CoreGraphics.
 // Usage: swift make-icon.swift <output.png> [size]
+//   ICON_ACCENT / ICON_VIOLET / ICON_MID ("r,g,b" in 0...1) recolor the same hub
+//   design for the other stores; the defaults are the ASC Hub colors.
+//     ICON_ACCENT=0.00,0.47,0.83 ICON_VIOLET=0.00,0.74,0.83 ICON_MID=0.05,0.22,0.50  # MS Store Hub
 import Foundation
 import CoreGraphics
 import ImageIO
@@ -18,12 +21,21 @@ let rgba = CGImageAlphaInfo.premultipliedLast.rawValue
 func rgba(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
     CGColor(red: r, green: g, blue: b, alpha: a)
 }
-let accent = rgba(0.36, 0.49, 1.0)
-let violet = rgba(0.54, 0.36, 1.0)
+func envColor(_ name: String, _ fallback: (CGFloat, CGFloat, CGFloat)) -> CGColor {
+    guard let raw = ProcessInfo.processInfo.environment[name] else {
+        return rgba(fallback.0, fallback.1, fallback.2)
+    }
+    let parts = raw.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+    guard parts.count == 3 else { return rgba(fallback.0, fallback.1, fallback.2) }
+    return rgba(CGFloat(parts[0]), CGFloat(parts[1]), CGFloat(parts[2]))
+}
+let accent = envColor("ICON_ACCENT", (0.36, 0.49, 1.0))
+let violet = envColor("ICON_VIOLET", (0.54, 0.36, 1.0))
+let mid = envColor("ICON_MID", (0.27, 0.22, 0.60))
 let white = rgba(1, 1, 1)
 
 // Background: deep navy → indigo → brand blue diagonal (iOS applies the mask).
-let bg = CGGradient(colorsSpace: cs, colors: [rgba(0.10, 0.12, 0.21), rgba(0.27, 0.22, 0.60), accent] as CFArray,
+let bg = CGGradient(colorsSpace: cs, colors: [rgba(0.10, 0.12, 0.21), mid, accent] as CFArray,
                     locations: [0, 0.55, 1])!
 ctx.drawLinearGradient(bg, start: CGPoint(x: 0, y: s), end: CGPoint(x: s, y: 0), options: [])
 

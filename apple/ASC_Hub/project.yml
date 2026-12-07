@@ -94,6 +94,45 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
         "ONLY_ACTIVE_ARCH[config=Debug]": "YES"
+  MSStoreHub:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: ResourcesMSIOS
+    dependencies:
+      - framework: Frameworks/ASCConnectCore.xcframework
+        embed: false
+    info:
+      path: ResourcesMSIOS/Info.plist
+      properties:
+        CFBundleDisplayName: MS Store Hub
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        HubStore: microsoft-store
+        UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: MS Store Hub runs a small MCP server on your Wi‑Fi so the AI agents on your Mac can use your Microsoft Store app credentials. The local network is used only to talk to clients you have paired.
+        NSBonjourServices:
+          - _mcp._tcp
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: gg.ai.msstorehub
+        PRODUCT_NAME: MS Store Hub
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+        "ONLY_ACTIVE_ARCH[config=Debug]": "YES"
   ASC_HubMac:
     type: application
     platform: macOS
@@ -194,6 +233,57 @@ targets:
         script: |
           set -euo pipefail
           "$SRCROOT/scripts/embed-helper.sh"
+  MSStoreHubMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: SourcesMS
+      - path: ../HubKit/Sources/HubKit
+      - path: ResourcesMS
+    info:
+      path: ResourcesMS/Info.plist
+      properties:
+        CFBundleDisplayName: MS Store Hub
+        CFBundleName: MS Store Hub
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSApplicationCategoryKey: public.app-category.developer-tools
+        LSApplicationCategoryType: public.app-category.developer-tools
+        ITSAppUsesNonExemptEncryption: false
+        NSHumanReadableCopyright: Copyright © 2026 Junjun Zhang. All rights reserved.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: gg.ai.msstorehub
+        PRODUCT_NAME: MS Store Hub
+        PRODUCT_MODULE_NAME: MSStoreHub_Mac
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Config/MSStoreHub.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_PREVIEWS: NO
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        OTHER_LDFLAGS: ""
+        "ONLY_ACTIVE_ARCH[config=Debug]": "YES"
+        # Same signing approach as ASC_HubMac: Debug signs with the Mac Development
+        # profile (scripts/profiles.mjs dev --ms); Release with the Mac App Store
+        # profile (scripts/profiles.mjs store --ms, passed by archive-macos.sh).
+        CODE_SIGN_STYLE: Manual
+        "CODE_SIGN_IDENTITY[config=Debug]": "Apple Development"
+        "PROVISIONING_PROFILE_SPECIFIER[config=Debug]": gg.ai.msstorehub Mac Development
+        PROVISIONING_PROFILE_SPECIFIER: ""
+        "CODE_SIGN_IDENTITY[config=Release]": "Apple Distribution"
+        # Embeds msstore-mcp instead of asc-mcp (scripts/embed-helper.sh).
+        HELPER_NAME: msstore-mcp
+        HELPER_IDENTIFIER: gg.ai.msstorehub
+    postBuildScripts:
+      - name: Embed and sign msstore-mcp
+        basedOnDependencyAnalysis: false
+        shell: /bin/bash
+        script: |
+          set -euo pipefail
+          "$SRCROOT/scripts/embed-helper.sh"
   ASC_HubMacTests:
     type: bundle.unit-test
     platform: macOS
@@ -216,6 +306,18 @@ targets:
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/ASC Hub.app/Contents/MacOS/ASC Hub
         BUNDLE_LOADER: $(TEST_HOST)
 schemes:
+  MSStoreHubMac:
+    build:
+      targets:
+        MSStoreHubMac: all
+    run:
+      config: Debug
+  MSStoreHub:
+    build:
+      targets:
+        MSStoreHub: all
+    run:
+      config: Debug
   PlayConsoleHubMac:
     build:
       targets:

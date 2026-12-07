@@ -5,6 +5,7 @@ struct SettingsView: View {
     @AppStorage("asc-hub.appearance") private var appearance = "system"
     @State private var showAddKey = false
     @State private var showGoogleKey = false
+    @State private var showMicrosoftKey = false
     @State private var confirmForget = false
     @State private var revokeTarget: TrustedClient?
 
@@ -24,22 +25,40 @@ struct SettingsView: View {
                     if model.store == .googlePlay, let saved = model.pendingGoogleRestore ?? model.googleCredentials {
                         HStack { Text("Service account"); Spacer(); Text(model.googleKeySummary(saved)?.clientEmail ?? "").font(Theme.mono).font(.caption).lineLimit(1).truncationMode(.middle) }
                     }
-                    if model.pendingGoogleRestore != nil {
-                        Button("Retry the saved key") { model.retryGoogleRestore() }
+                    if model.store == .microsoftStore, let saved = model.pendingMicrosoftRestore ?? model.microsoftCredentials {
+                        HStack { Text("App credentials"); Spacer(); Text(saved.clientId).font(Theme.mono).font(.caption).lineLimit(1).truncationMode(.middle) }
+                    }
+                    if model.pendingGoogleRestore != nil || model.pendingMicrosoftRestore != nil {
+                        Button("Retry the saved key") { model.retryGoogleRestore(); model.retryMicrosoftRestore() }
                     }
                     if model.credentials.present {
-                        HStack { Text("Key ID"); Spacer(); Text(model.credentials.keyId ?? "").font(Theme.mono) }
+                        HStack { Text(model.store == .microsoftStore ? "Client ID" : "Key ID"); Spacer(); Text(model.credentials.keyId ?? "").font(Theme.mono) }
                         HStack { Text("Issuer"); Spacer(); Text(model.credentials.issuerId ?? "").font(Theme.mono).font(.caption).lineLimit(1).truncationMode(.middle) }
                         if let apps = model.credentials.apps { HStack { Text("Verified"); Spacer(); Text("\(apps) apps").foregroundStyle(.secondary) } }
                         HStack { Text("Storage"); Spacer(); Text(model.hardwareBacked ? "Secure Enclave + Keychain" : "Keychain").foregroundStyle(.secondary) }
                         Button("Forget key", role: .destructive) { confirmForget = true }
                     } else {
-                        Text(model.store == .googlePlay ? "No service account on this \(DeviceInfo.noun)." : "No key on this \(DeviceInfo.noun).").foregroundStyle(.secondary)
+                        switch model.store {
+                        case .googlePlay:
+                            Text("No service account on this \(DeviceInfo.noun).").foregroundStyle(.secondary)
+                        case .microsoftStore:
+                            Text("No app credentials on this \(DeviceInfo.noun).").foregroundStyle(.secondary)
+                        case .appStoreConnect:
+                            Text("No key on this \(DeviceInfo.noun).").foregroundStyle(.secondary)
+                        }
                     }
                     Button {
-                        if model.store == .googlePlay { showGoogleKey = true } else { showAddKey = true }
+                        switch model.store {
+                        case .googlePlay: showGoogleKey = true
+                        case .microsoftStore: showMicrosoftKey = true
+                        case .appStoreConnect: showAddKey = true
+                        }
                     } label: {
-                        Label(model.store == .googlePlay ? "Add service-account key" : "Add key manually", systemImage: "plus")
+                        switch model.store {
+                        case .googlePlay: Label("Add service-account key", systemImage: "plus")
+                        case .microsoftStore: Label("Add app credentials", systemImage: "plus")
+                        case .appStoreConnect: Label("Add key manually", systemImage: "plus")
+                        }
                     }
                 }
                 Section("Trusted clients") {
@@ -75,6 +94,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .sheet(isPresented: $showAddKey) { AddKeySheet() }
             .sheet(isPresented: $showGoogleKey) { GoogleKeySheet() }
+            .sheet(isPresented: $showMicrosoftKey) { MicrosoftKeySheet() }
             .sheet(isPresented: $confirmForget) {
                 ConfirmSheet(title: "Forget the \(model.store.keyLabel)?",
                              message: "The key is removed from this \(DeviceInfo.noun) immediately. Paired clients will fail until a new key is paired.",

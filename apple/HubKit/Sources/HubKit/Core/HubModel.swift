@@ -51,7 +51,10 @@ final class HubModel: ObservableObject {
 
     static let playAccessMessage = "Play Console Hub needs access to your home folder to add itself to Claude Code, Cursor, Codex and the other tools you switch on. It only edits their MCP configuration files and keeps a backup of each."
 
-    /// Which store this hub registers (ASC Hub: App Store Connect, Play Console Hub: Google Play).
+    static let msAccessMessage = "MS Store Hub needs access to your home folder to add itself to Claude Code, Cursor, Codex and the other tools you switch on. It only edits their MCP configuration files and keeps a backup of each."
+
+    /// Which store this hub registers (ASC Hub: App Store Connect, Play Console Hub:
+    /// Google Play, MS Store Hub: Microsoft Store).
     let server: McpServer
 
     init(server: McpServer = .appStoreConnect, access: SandboxAccess? = nil, defaults: UserDefaults = .standard) {
@@ -67,8 +70,14 @@ final class HubModel: ObservableObject {
 
     var helperPath: String { Helper.url(server).path }
     var helperAvailable: Bool { Helper.exists(server) }
-    var accessMessageText: String { server == .googlePlay ? Self.playAccessMessage : Self.accessMessage }
-    var displayName: String { server == .googlePlay ? "Play Console Hub" : "ASC Hub" }
+    var accessMessageText: String {
+        switch server {
+        case .googlePlay: return Self.playAccessMessage
+        case .microsoftStore: return Self.msAccessMessage
+        case .appStoreConnect: return Self.accessMessage
+        }
+    }
+    var displayName: String { server.hubName }
     /// Production-track status shown in the Play Console Hub popover (R-MAC-2).
     @Published var productionStatus: ProductionStatus?
     @Published var googleApps: [GoogleApp] = []
@@ -95,7 +104,7 @@ final class HubModel: ObservableObject {
     }
 
     var statusLine: String {
-        if keyInfo == nil { return server == .googlePlay ? "Add your Google Play service account" : "Add your App Store Connect key" }
+        if keyInfo == nil { return "Add your \(server.credentialsLabel)" }
         return "Registered in \(registeredCount) tool\(registeredCount == 1 ? "" : "s")"
     }
 
@@ -120,7 +129,11 @@ final class HubModel: ObservableObject {
             }
             return ToolState(tool: tool, installed: installed, registration: registration)
         }
-        keyInfo = server == .googlePlay ? GoogleCredentialStore.loadInfo() : CredentialStore.loadInfo()
+        switch server {
+        case .googlePlay: keyInfo = GoogleCredentialStore.loadInfo()
+        case .microsoftStore: keyInfo = MicrosoftCredentialStore.loadInfo()
+        case .appStoreConnect: keyInfo = CredentialStore.loadInfo()
+        }
         refreshActivity()
     }
 
@@ -271,11 +284,35 @@ final class HubModel: ObservableObject {
         productionStatus = await GoogleCredentialStore.productionStatus(package: package)
     }
 
+    /// MS Store Hub: validate the Azure AD triple locally, then verify it through
+    /// `msstore-mcp --check`.
+    func saveAppCredentials(tenantId: String, clientId: String, clientSecret: String) async -> Bool {
+        busy = true
+        defer { busy = false }
+        do {
+            let result = try await MicrosoftCredentialStore.check(
+                tenantId: tenantId, clientId: clientId, clientSecret: clientSecret)
+            MicrosoftCredentialStore.saveInfo(result.info)
+            keyInfo = result.info
+            _ = MicrosoftOnboarding.pickDefaultApp(result.apps, defaults: defaults)
+            keyError = nil
+            show("App credentials verified · \(result.apps.count) apps")
+            return true
+        } catch {
+            keyError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
     func removeKey() {
-        if server == .googlePlay { GoogleCredentialStore.delete() } else { CredentialStore.delete() }
+        switch server {
+        case .googlePlay: GoogleCredentialStore.delete()
+        case .microsoftStore: MicrosoftCredentialStore.delete()
+        case .appStoreConnect: CredentialStore.delete()
+        }
         keyInfo = nil
         productionStatus = nil
-        show("Key removed.")
+        show(server == .microsoftStore ? "App credentials removed." : "Key removed.")
     }
 
     // MARK: app

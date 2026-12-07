@@ -12,6 +12,8 @@
 // Env: APP_STORE_CONNECT_ISSUER_ID / _KEY_ID / _P8_FILE; review also needs ASC_REVIEW_FIRST/_LAST/_PHONE/_EMAIL
 //   Add --play for the Play Console Hub (gg.ai.playconsolehub): listing-play.json,
 //   review notes from play-console-hub.md, app ids from env (below).
+//   Add --ms for the MS Store Hub (gg.ai.msstorehub): listing-ms.json, review notes
+//   from ms-store-hub.md, app ids from store/ms-store-hub.ids.json.
 //      --play: ASC_APP / ASC_VERSION / ASC_APP_INFO (or store/play-console-hub.ids.json
 //      with {app, version, appInfo}), ASC_PLATFORM (IOS default, MAC_OS for the Mac app)
 import fs from "node:fs";
@@ -25,20 +27,21 @@ const jwt = require("jsonwebtoken");
 // created by the account owner, so the ids come from env or an ids file; the ASC Hub
 // ids below are the committed defaults for the default target.
 const PLAY = process.argv.includes("--play");
-const idsFile = new URL("./play-console-hub.ids.json", import.meta.url);
-const IDS = PLAY && fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, "utf8")) : {};
-const APP = process.env.ASC_APP ?? IDS.app ?? (PLAY ? null : "6840640117");
-const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY ? null : "d375b62a-c482-462c-bee1-5a583887a975");
-const APP_INFO = process.env.ASC_APP_INFO ?? IDS.appInfo ?? (PLAY ? null : "f5e3758a-96e6-4c90-a279-ebb2479dcdac");
-if (PLAY && !(APP && VERSION && APP_INFO)) {
-  console.error("--play: set ASC_APP / ASC_VERSION / ASC_APP_INFO (or fill store/play-console-hub.ids.json) once the app record exists");
+const MS = process.argv.includes("--ms");
+const idsFile = new URL(MS ? "./ms-store-hub.ids.json" : "./play-console-hub.ids.json", import.meta.url);
+const IDS = (PLAY || MS) && fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, "utf8")) : {};
+const APP = process.env.ASC_APP ?? IDS.app ?? (PLAY || MS ? null : "6840640117");
+const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "d375b62a-c482-462c-bee1-5a583887a975");
+const APP_INFO = process.env.ASC_APP_INFO ?? IDS.appInfo ?? (PLAY || MS ? null : "f5e3758a-96e6-4c90-a279-ebb2479dcdac");
+if ((PLAY || MS) && !(APP && VERSION && APP_INFO)) {
+  console.error("--play / --ms: set ASC_APP / ASC_VERSION / ASC_APP_INFO (or fill the store/*.ids.json file) once the app record exists");
   process.exit(1);
 }
 const REPO = "https://github.com/topcheer/appstore-connect-mcp";
 // App Store subtitle (max 30 characters).
-const SUBTITLE = PLAY ? "Google Play Dev API + MCP" : "App Store Connect MCP server";
+const SUBTITLE = MS ? "Microsoft Store Dev API + MCP" : PLAY ? "Google Play Dev API + MCP" : "App Store Connect MCP server";
 // Required by App Review on the appStoreVersion (409 'copyright' on submit otherwise).
-const COPYRIGHT = process.env.ASC_COPYRIGHT ?? (PLAY ? "2026 ggcode" : "2026 Junjun Zhang");
+const COPYRIGHT = process.env.ASC_COPYRIGHT ?? (PLAY || MS ? "2026 ggcode" : "2026 Junjun Zhang");
 // Platform of this app record's review submission (IOS for the iPhone/iPad app, MAC_OS for the Mac app).
 const PLATFORM = process.env.ASC_PLATFORM ?? "IOS";
 // App Review contact. Apple requires all four fields (and a `+CC` phone) on the first
@@ -57,9 +60,14 @@ const RECORDING_NOTE = process.env.ASC_RECORDING_NOTE ?? "";
 // The Play Console Hub notes live in play-console-hub.md (single source of truth): the
 // bullets under "## Review notes", joined into plain text for Apple's `notes` field.
 function playNotes() {
-  const md = fs.readFileSync(new URL("./play-console-hub.md", import.meta.url), "utf8");
+  return mdNotes("./play-console-hub.md");
+}
+
+/** The review notes of a hub, from the "## Review notes" bullets of its submission sheet. */
+function mdNotes(file) {
+  const md = fs.readFileSync(new URL(file, import.meta.url), "utf8");
   const m = md.match(/## Review notes[^\n]*\n([\s\S]*?)(?=\n## |$)/);
-  if (!m) throw new Error("play-console-hub.md: '## Review notes' section not found");
+  if (!m) throw new Error(`${file}: '## Review notes' section not found`);
   const bullets = [];
   for (const raw of m[1].split("\n")) {
     const line = raw.trim();
@@ -70,7 +78,7 @@ function playNotes() {
   return [...bullets, RECORDING_NOTE].filter(Boolean).join("\n");
 }
 
-const NOTES = PLAY ? playNotes() : [
+const NOTES = MS ? mdNotes("./ms-store-hub.md") : PLAY ? playNotes() : [
   "PURPOSE & AUDIENCE",
   "ASC Hub is a developer utility: it runs an App Store Connect (MCP) server on the iPhone so AI coding agents on the user's own Mac (ggcode, Claude Desktop, Cursor, VS Code...) can manage the user's OWN App Store Connect account. Audience: iOS developers who hold their own App Store Connect API key. Problem solved: agents can read builds, versions, TestFlight, IAPs and run release workflows while the .p8 key never leaves the phone. Value: 1,216 operations + 20 workflow recipes with copy-ready Swift/TypeScript/cURL/Python code, and a per-app 'what to do next' list.",
   "",
@@ -160,7 +168,7 @@ async function upsertLocalization() {
     });
     locId = created.data.id;
   }
-  const meta = JSON.parse(fs.readFileSync(new URL(PLAY ? "./listing-play.json" : "./listing.json", import.meta.url), "utf8"));
+  const meta = JSON.parse(fs.readFileSync(new URL(MS ? "./listing-ms.json" : PLAY ? "./listing-play.json" : "./listing.json", import.meta.url), "utf8"));
   await api("PATCH", `/v1/appStoreVersionLocalizations/${locId}`, {
     data: {
       type: "appStoreVersionLocalizations", id: locId,
@@ -372,7 +380,9 @@ async function beta() {
     await api("POST", `/v1/betaGroups/${g.id}/relationships/builds`, { data: [{ type: "builds", id: build.id }] });
   }
 
-  const whatsNew = process.env.ASC_BETA_WHATS_NEW ?? (PLAY
+  const whatsNew = process.env.ASC_BETA_WHATS_NEW ?? (MS
+    ? "First TestFlight build of MS Store Hub 1.0: Today / Activity / Reference with the Microsoft Store submission API catalog, offline Demo Mode in Settings, and generated code."
+    : PLAY
     ? "First TestFlight build of Play Console Hub 1.0: Today / Activity / Reference with next steps for a Play package, offline Demo Mode in Settings, and generated code for the Google Play Developer API."
     : "First TestFlight build of ASC Hub 1.0: Today / Activity / Reference, offline Demo Mode in Settings, and generated code for 1,216 App Store Connect operations.");
   const bls = await api("GET", `/v1/builds/${build.id}/betaBuildLocalizations`);
@@ -485,10 +495,10 @@ async function submit() {
   console.log("VERSION NOW:", (await api("GET", `/v1/appStoreVersions/${VERSION}`)).data.attributes.appStoreState);
 }
 
-// `--play` is a position-independent flag (read above via argv.includes), so strip it
-// before dispatch: otherwise `--play shots ...` makes step="--play" and the optional
-// chaining below exits 0 silently without uploading anything.
-const [step, ...args] = process.argv.slice(2).filter((a) => a !== "--play");
+// `--play` / `--ms` are position-independent flags (read above via argv.includes), so
+// strip them before dispatch: otherwise `--play shots ...` makes step="--play" and the
+// optional chaining below exits 0 silently without uploading anything.
+const [step, ...args] = process.argv.slice(2).filter((a) => a !== "--play" && a !== "--ms");
 const steps = { text: upsertLocalization, category, review, shots, audit, submit, beta, attach };
 if (!steps[step]) {
   console.error(`unknown step ${JSON.stringify(step)}; expected one of: ${Object.keys(steps).join(", ")}`);

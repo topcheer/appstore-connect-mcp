@@ -6,23 +6,28 @@
 #   ./run-sim.sh                ASC Hub, debug build + install + launch
 #   ./run-sim.sh release        ASC Hub, release build (closer to App Store binary)
 #   ./run-sim.sh --play         Play Console Hub (gg.ai.playconsolehub) instead
+#   ./run-sim.sh --ms           MS Store Hub (gg.ai.msstorehub) instead
 #   ./run-sim.sh --play release
 #
-# The simulator comes from .simulator-udid (ASC Hub) or .simulator-udid-play
-# (Play Console Hub); SIM_UDID overrides both for one-off devices (screenshots).
+# The simulator comes from .simulator-udid (ASC Hub), .simulator-udid-play
+# (Play Console Hub) or .simulator-udid-ms (MS Store Hub); SIM_UDID overrides both
+# for one-off devices (screenshots).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-PLAY=""
+PLAY=""; MS=""
 CONFIG="Debug"
 for arg in "$@"; do
   case "$arg" in
     --play) PLAY=1 ;;
+    --ms) MS=1 ;;
     *) CONFIG="$arg" ;;
   esac
 done
-if [[ -n "$PLAY" ]]; then
+if [[ -n "$MS" ]]; then
+  SCHEME=MSStoreHub; BUNDLE=gg.ai.msstorehub; APPNAME="MS Store Hub.app"; UDID_FILE=.simulator-udid-ms
+elif [[ -n "$PLAY" ]]; then
   SCHEME=PlayConsoleHub; BUNDLE=gg.ai.playconsolehub; APPNAME="Play Console Hub.app"; UDID_FILE=.simulator-udid-play
 else
   SCHEME=ASC_Hub; BUNDLE=gg.ai.aschub; APPNAME="ASC Hub.app"; UDID_FILE=.simulator-udid

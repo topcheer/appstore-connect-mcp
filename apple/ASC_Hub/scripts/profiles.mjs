@@ -7,9 +7,10 @@
 //   node profiles.mjs ios            IOS_APP_STORE profile (archive-appstore.sh)
 //   node profiles.mjs list
 //
-// Append --play for the Play Console Hub (gg.ai.playconsolehub); the default is
-// the ASC Hub (gg.ai.aschub). Both bundle ids are UNIVERSAL (iOS + Mac, one purchase),
-// so the same bundleId resource serves the iOS and the Mac app.
+// Append --play for the Play Console Hub (gg.ai.playconsolehub) or --ms for the
+// MS Store Hub (gg.ai.msstorehub); the default is the ASC Hub (gg.ai.aschub). All
+// three bundle ids are UNIVERSAL (iOS + Mac, one purchase), so the same bundleId
+// resource serves the iOS and the Mac app.
 //
 // Credentials come from the same env vars as aschub-metadata.mjs:
 //   APP_STORE_CONNECT_ISSUER_ID / APP_STORE_CONNECT_KEY_ID / APP_STORE_CONNECT_P8_FILE
@@ -23,7 +24,10 @@ const require = createRequire(import.meta.url);
 const jwt = require("jsonwebtoken");
 
 const PLAY = process.argv.includes("--play");
-const APP = PLAY
+const MS = process.argv.includes("--ms");
+const APP = MS
+  ? { identifier: "gg.ai.msstorehub", name: "MS Store Hub", dev: "gg.ai.msstorehub Mac Development", store: "gg.ai.msstorehub Mac AppStore" }
+  : PLAY
   ? { identifier: "gg.ai.playconsolehub", name: "Play Console Hub", dev: "gg.ai.playconsolehub Mac Development", store: "gg.ai.playconsolehub Mac AppStore" }
   : { identifier: "gg.ai.aschub", name: "ASC Hub", dev: "gg.ai.aschub Mac Development", store: "gg.ai.aschub Mac AppStore" };
 const TEAM = "EGZFS7M525";
@@ -159,7 +163,7 @@ async function main() {
   else if (cmd === "store") await ensureProfile("store");
   else if (cmd === "ios") await ensureProfile("ios");
   else {
-    const profiles = await req("GET", `/v1/profiles?filter[name]=${PLAY ? "playconsolehub" : "aschub"}&limit=50`);
+    const profiles = await req("GET", `/v1/profiles?filter[name]=${MS ? "msstorehub" : PLAY ? "playconsolehub" : "aschub"}&limit=50`);
     for (const p of profiles.data) console.log(`${p.id}  ${p.attributes.name}  ${p.attributes.profileState}  ${p.attributes.platform}  exp ${p.attributes.expirationDate.slice(0, 10)}`);
     console.log(`team ${TEAM}, api key ${APPLE_TEAM}, app ${APP.identifier}`);
   }

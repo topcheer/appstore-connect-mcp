@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Embedded into the msstore-mcp Mach-O as a __TEXT,__info_plist section (see
+       rust/build-macos.sh --ms). Same role as asc-mcp-Info.plist: the MS Store
+       Hub container is derived from this identifier. -->
+  <key>CFBundleIdentifier</key><string>gg.ai.msstorehub</string>
+  <key>CFBundleName</key><string>MS Store Hub MCP</string>
+  <key>CFBundleExecutable</key><string>msstore-mcp</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+</dict>
+</plist>

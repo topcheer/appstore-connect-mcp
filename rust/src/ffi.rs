@@ -873,6 +873,29 @@ pub extern "C" fn asc_list_apps() -> *mut c_char {
                 .unwrap_or_default();
             return ok(json!({ "apps": apps, "provider": "google-play" }));
         }
+        // Microsoft Store: `applications_list` answers in live and demo mode, so the
+        // Hub always has the account's apps (id, primaryName, packageFamilyName).
+        if mcp().provider == crate::provider::MICROSOFT_STORE {
+            let v = block_on_core(async move {
+                mcp().query_msstore("applications_list", json!({})).await
+            })??;
+            let apps: Vec<Value> = v["value"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| {
+                            let id = x["id"].as_str()?;
+                            Some(json!({
+                                "id": id,
+                                "name": x["primaryName"].as_str().unwrap_or(id),
+                                "bundleId": x["packageFamilyName"].as_str().unwrap_or(id),
+                            }))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            return ok(json!({ "apps": apps, "provider": "microsoft-store" }));
+        }
         let v = block_on_core(async move {
             mcp()
                 .query_operation(
@@ -1024,6 +1047,74 @@ mod tests {
             json!({ "query": "list apps" }).to_string(),
         )));
         assert!(found.to_string().contains("apps_getCollection"), "{found}");
+        let _ = take(asc_server_stop());
+    }
+
+    /// MS Store Hub: `provider: "microsoft-store"` serves the Store catalog, lists
+    /// the account's apps (demo: fixtures) and validates Azure AD credentials (no network).
+    #[tokio::test]
+    async fn microsoft_provider_serves_its_catalog_and_apps() {
+        let _g = LOCK.lock().await;
+        let started = take(asc_server_start(to_c(
+            json!({ "port": 0, "provider": "microsoft-store", "deviceName": "MS Hub", "deviceId": "dev-ms-test", "pairingMode": "ask" }).to_string(),
+        )));
+        assert_eq!(started["provider"], json!("microsoft-store"), "{started}");
+        let state = take(asc_server_state());
+        assert_eq!(state["provider"], json!("microsoft-store"), "{state}");
+
+        let found = take(asc_search(to_c(
+            json!({ "query": "application submission" }).to_string(),
+        )));
+        let results = found["results"].as_array().expect("results");
+        assert!(!results.is_empty(), "{found}");
+        // Every hit is a Store operation (category `<api>.<group>`), none is Apple's or Google's.
+        assert!(
+            results.iter().all(|r| r["category"]
+                .as_str()
+                .is_some_and(|c| c.starts_with("submission."))),
+            "{found}"
+        );
+        assert!(found.to_string().contains("applications_submissions_create"), "{found}");
+        assert_eq!(found["total"], json!(32), "{found}");
+        let stats = take(asc_catalog_stats());
+        assert_eq!(stats["operations"], json!(32), "{stats}");
+        assert_eq!(stats["recipes"], json!(6), "{stats}");
+
+        // Without credentials the list is refused; demo mode answers from the fixtures.
+        let refused = take(asc_list_apps());
+        assert_eq!(refused["ok"], json!(false), "{refused}");
+        let demo = take(asc_set_demo(to_c(
+            json!({ "enabled": true }).to_string(),
+        )));
+        assert_eq!(demo["ok"], json!(true), "{demo}");
+        let apps = take(asc_list_apps());
+        assert_eq!(apps["provider"], json!("microsoft-store"), "{apps}");
+        let list = apps["apps"].as_array().expect("apps");
+        assert!(!list.is_empty(), "{apps}");
+        assert!(
+            list.iter().all(|a| a["id"].as_str().is_some_and(|s| !s.is_empty())
+                && a["name"].as_str().is_some_and(|s| !s.is_empty())),
+            "{apps}"
+        );
+
+        // Azure AD credentials: an incomplete triple is a validation error, not a crash.
+        let missing = take(asc_set_credentials(to_c(
+            json!({ "provider": "microsoft-store", "tenantId": "t" }).to_string(),
+        )));
+        assert_eq!(missing["ok"], json!(false), "{missing}");
+        assert!(
+            missing.to_string().contains("MICROSOFT_STORE_CLIENT_ID"),
+            "{missing}"
+        );
+
+        let _ = take(asc_set_demo(to_c(
+            json!({ "enabled": false }).to_string(),
+        )));
+        // Back to App Store Connect for the other tests.
+        let back = take(asc_server_start(to_c(
+            json!({ "port": 0, "provider": "appstore-connect", "deviceName": "Test", "deviceId": "dev-test", "pairingMode": "ask" }).to_string(),
+        )));
+        assert_eq!(back["provider"], json!("appstore-connect"), "{back}");
         let _ = take(asc_server_stop());
     }
 

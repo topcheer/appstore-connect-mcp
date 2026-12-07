@@ -6,33 +6,108 @@ import Foundation
 enum Store: Equatable {
     case appStoreConnect
     case googlePlay
+    case microsoftStore
 
     static let current: Store = {
         let raw = (Bundle.main.object(forInfoDictionaryKey: "HubStore") as? String) ?? ""
-        return raw == "google-play" ? .googlePlay : .appStoreConnect
+        switch raw {
+        case "google-play": return .googlePlay
+        case "microsoft-store": return .microsoftStore
+        default: return .appStoreConnect
+        }
     }()
 
     /// `provider` of the core's server config (rust/src/ffi.rs `provider_of`).
-    var providerID: String { self == .googlePlay ? "google-play" : "appstore-connect" }
-    var displayName: String { self == .googlePlay ? "Play Console Hub" : "ASC Hub" }
-    var keyLabel: String { self == .googlePlay ? "Google Play service account" : "App Store Connect key" }
+    var providerID: String {
+        switch self {
+        case .googlePlay: return "google-play"
+        case .microsoftStore: return "microsoft-store"
+        case .appStoreConnect: return "appstore-connect"
+        }
+    }
+    var displayName: String {
+        switch self {
+        case .googlePlay: return "Play Console Hub"
+        case .microsoftStore: return "MS Store Hub"
+        case .appStoreConnect: return "ASC Hub"
+        }
+    }
+    var keyLabel: String {
+        switch self {
+        case .googlePlay: return "Google Play service account"
+        case .microsoftStore: return "Microsoft Store app credentials"
+        case .appStoreConnect: return "App Store Connect key"
+        }
+    }
     /// The API the catalog serves, for copy that names it.
-    var apiName: String { self == .googlePlay ? "Google Play Developer API" : "App Store Connect API" }
+    var apiName: String {
+        switch self {
+        case .googlePlay: return "Google Play Developer API"
+        case .microsoftStore: return "Microsoft Store submission API"
+        case .appStoreConnect: return "App Store Connect API"
+        }
+    }
     /// The key as a sentence names it ("your .p8 key" / "your service-account key").
-    var keyPhrase: String { self == .googlePlay ? "service-account key" : ".p8 key" }
+    var keyPhrase: String {
+        switch self {
+        case .googlePlay: return "service-account key"
+        case .microsoftStore: return "app credentials"
+        case .appStoreConnect: return ".p8 key"
+        }
+    }
     /// The core binary the Mac app embeds and the Settings "Core" row shows.
-    var coreBinaryName: String { self == .googlePlay ? "play-mcp" : "appstore-connect-mcp" }
+    var coreBinaryName: String {
+        switch self {
+        case .googlePlay: return "play-mcp"
+        case .microsoftStore: return "msstore-mcp"
+        case .appStoreConnect: return "appstore-connect-mcp"
+        }
+    }
     var affiliationNote: String {
-        self == .googlePlay
-            ? "Play Console Hub is not affiliated with Google. Google Play is a trademark of Google LLC."
-            : "ASC Hub is not affiliated with Apple. App Store Connect is a trademark of Apple Inc."
+        switch self {
+        case .googlePlay:
+            return "Play Console Hub is not affiliated with Google. Google Play is a trademark of Google LLC."
+        case .microsoftStore:
+            return "MS Store Hub is not affiliated with Microsoft. Microsoft Store and Partner Center are trademarks of Microsoft Corporation."
+        case .appStoreConnect:
+            return "ASC Hub is not affiliated with Apple. App Store Connect is a trademark of Apple Inc."
+        }
     }
-    /// Separate Keychain service and state directory per store: the two hubs
-    /// can be installed side by side and never read each other's key.
+    /// Separate Keychain service and state directory per store: the hubs can be
+    /// installed side by side and never read each other's key.
     var keychainService: String {
-        self == .googlePlay ? "gg.ai.playconsolehub.credentials" : SecureStore.defaultService
+        switch self {
+        case .googlePlay: return "gg.ai.playconsolehub.credentials"
+        case .microsoftStore: return "gg.ai.msstorehub.credentials"
+        case .appStoreConnect: return SecureStore.defaultService
+        }
     }
-    var stateDirectoryName: String { self == .googlePlay ? "Play Console Hub" : "ASC Hub" }
+    var stateDirectoryName: String {
+        switch self {
+        case .googlePlay: return "Play Console Hub"
+        case .microsoftStore: return "MS Store Hub"
+        case .appStoreConnect: return "ASC Hub"
+        }
+    }
+    /// Whether onboarding takes this store's credentials in the hub (App Store
+    /// Connect keys arrive by pairing with a Mac that already holds them).
+    var hasInAppOnboarding: Bool { self != .appStoreConnect }
+    /// UserDefaults key of the app the user picked.
+    var selectedAppKey: String {
+        switch self {
+        case .googlePlay: return GoogleOnboarding.defaultPackageKey
+        case .microsoftStore: return MicrosoftOnboarding.selectedAppKey
+        case .appStoreConnect: return "asc-hub.selected-app"
+        }
+    }
+    /// Whose API demo fixtures stand in for.
+    var vendorName: String {
+        switch self {
+        case .googlePlay: return "Google"
+        case .microsoftStore: return "Microsoft"
+        case .appStoreConnect: return "Apple"
+        }
+    }
 }
 
 /// What the service-account JSON must contain; checked on the phone before the

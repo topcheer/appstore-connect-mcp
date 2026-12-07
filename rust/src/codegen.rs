@@ -248,14 +248,91 @@ fn query_pairs(args: &Map<String, Value>, tool: &ToolDef) -> Vec<(String, String
         .collect()
 }
 
-/// Google Play operations (design 5.12): absolute URLs (several hosts), RS256
-/// service-account helpers, `{+name}` / `{name=apps/*}` path templates.
-pub fn operation_google(
+/// Which REST family an absolute-URL operation belongs to: the client helper the
+/// snippets call and the notes they carry.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RestFamily {
+    /// Google Play: several hosts, RS256 service-account helpers.
+    Google,
+    /// Microsoft Store: one host (`/v1.0/my`), Azure AD client-credential helpers.
+    Microsoft,
+}
+
+impl RestFamily {
+    /// Name of the client in the Swift and TypeScript snippets.
+    pub fn client(self) -> &'static str {
+        match self {
+            RestFamily::Google => "GPLAY",
+            RestFamily::Microsoft => "MSSTORE",
+        }
+    }
+
+    /// Module the Python snippets call.
+    fn module(self) -> &'static str {
+        match self {
+            RestFamily::Google => "gplay",
+            RestFamily::Microsoft => "msstore",
+        }
+    }
+
+    /// Environment variable the curl snippets take the token from.
+    fn token_env(self) -> &'static str {
+        match self {
+            RestFamily::Google => "GPLAY_TOKEN",
+            RestFamily::Microsoft => "MSSTORE_TOKEN",
+        }
+    }
+
+    fn token_hint(self) -> &'static str {
+        match self {
+            RestFamily::Google => "# GPLAY_TOKEN: an OAuth2 access token from your service-account key (./gplay-token.sh or the Swift/TypeScript helper).",
+            RestFamily::Microsoft => "# MSSTORE_TOKEN: an Azure AD access token for the Store submission API (./msstore-token.sh or the Swift/TypeScript helper).",
+        }
+    }
+
+    fn swift_body_note(self) -> &'static str {
+        match self {
+            RestFamily::Google => "// `json` is the Google API body: (json as? [String: Any])?[\"tracks\"] as? [[String: Any]] …",
+            RestFamily::Microsoft => "// `json` is the Store API body: (json as? [String: Any])?[\"applicationPackages\"] as? [[String: Any]] …",
+        }
+    }
+
+    fn swift_note(self) -> &'static str {
+        match self {
+            RestFamily::Google => "RS256 service-account token; `edits_*` calls need an open edit (edits.insert -> ... -> edits.commit).",
+            RestFamily::Microsoft => "Azure AD client-credential token; a submission is created -> updated -> committed, then polled with applications_submissions_status.",
+        }
+    }
+
+    fn ts_note(self) -> &'static str {
+        match self {
+            RestFamily::Google => "google-auth-library mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit.",
+            RestFamily::Microsoft => "MSSTORE mints the token from MICROSOFT_STORE_TENANT_ID / CLIENT_ID / CLIENT_SECRET; a submission is created -> updated -> committed.",
+        }
+    }
+
+    fn py_note(self) -> &'static str {
+        match self {
+            RestFamily::Google => "google-auth mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit.",
+            RestFamily::Microsoft => "msstore mints the token from MICROSOFT_STORE_TENANT_ID / CLIENT_ID / CLIENT_SECRET; a submission is created -> updated -> committed.",
+        }
+    }
+}
+
+/// Google Play and Microsoft Store operations: absolute URLs, bearer-token
+/// client helpers, `{name}` path templates (Google also `{+name}` / `{name=apps/*}`).
+pub fn operation_rest(
     lang: Lang,
     tool: &ToolDef,
     data: &ToolsData,
     opts: &CodegenOptions,
+    family: RestFamily,
 ) -> String {
+    let client = family.client();
+    let module = family.module();
+    if family == RestFamily::Microsoft && tool.upload.is_some() {
+        return operation_sas_upload(lang, tool);
+    }
     let mut args = call_arguments(tool, data, &opts.query);
     apply_ids(&mut args, &opts.ids);
     let host = crate::provider::base_url_for_api(tool.api_id())
@@ -334,18 +411,21 @@ pub fn operation_google(
                     if body.is_some() { ", body: body" } else { "" }
                 ),
                 "PATCH" => format!("patch(\"{}\", body: body", url_path(interp)),
-                "PUT" => format!("send(\"PUT\", \"{}\", body: body", url_path(interp)),
+                "PUT" => {
+                    if body.is_some() {
+                        format!("send(\"PUT\", \"{}\", body: body", url_path(interp))
+                    } else {
+                        format!("send(\"PUT\", \"{}\"", url_path(interp))
+                    }
+                }
                 _ => format!("delete(\"{}\"", url_path(interp)),
             };
             let _ = writeln!(
                 out,
-                "let (status, json) = try await GPLAY.shared.{method}{q})"
+                "let (status, json) = try await {client}.shared.{method}{q})"
             );
-            let _ = writeln!(
-                out,
-                "// `json` is the Google API body: (json as? [String: Any])?[\"tracks\"] as? [[String: Any]] …"
-            );
-            out.push_str(&comment(lang, "RS256 service-account token; `edits_*` calls need an open edit (edits.insert -> ... -> edits.commit)."));
+            let _ = writeln!(out, "{}", family.swift_body_note());
+            out.push_str(&comment(lang, family.swift_note()));
         }
         Lang::TypeScript => {
             if let Some(b) = &body {
@@ -363,19 +443,19 @@ pub fn operation_google(
                 format!(", {}", json_object_string(&queries))
             };
             let call = match tool.method.as_str() {
-                "GET" => format!("GPLAY.get({base}{q})"),
+                "GET" => format!("{client}.get({base}{q})"),
                 "POST" => format!(
-                    "GPLAY.post({base}, {}{q})",
+                    "{client}.post({base}, {}{q})",
                     if body.is_some() { "body" } else { "undefined" }
                 ),
-                "PATCH" => format!("GPLAY.patch({base}, body{q})"),
+                "PATCH" => format!("{client}.patch({base}, body{q})"),
                 "PUT" => {
-                    format!("GPLAY.send(\"PUT\", {base}, {q}, body)").replace(", , ", ", {}, ")
+                    format!("{client}.send(\"PUT\", {base}, {q}, body)").replace(", , ", ", {}, ")
                 }
-                _ => format!("GPLAY.del({base}{q})"),
+                _ => format!("{client}.del({base}{q})"),
             };
             let _ = writeln!(out, "const {{ status, json }} = await {call};");
-            out.push_str(&comment(lang, "google-auth-library mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit."));
+            out.push_str(&comment(lang, family.ts_note()));
         }
         Lang::Curl => {
             let mut url = url_path(literal_path.clone());
@@ -387,13 +467,11 @@ pub fn operation_google(
                 url.push('?');
                 url.push_str(&qs.join("&"));
             }
-            let _ = writeln!(
-                out,
-                "# GPLAY_TOKEN: an OAuth2 access token from your service-account key (./gplay-token.sh or the Swift/TypeScript helper)."
-            );
+            let _ = writeln!(out, "{}", family.token_hint());
+            let token = family.token_env();
             let _ = write!(
                 out,
-                "curl -sS -X {} \"{url}\" \\\n  -H \"Authorization: Bearer $GPLAY_TOKEN\" \\\n  -H \"Accept: application/json\"",
+                "curl -sS -X {} \"{url}\" \\\n  -H \"Authorization: Bearer ${token}\" \\\n  -H \"Accept: application/json\"",
                 tool.method
             );
             if let Some(b) = &body {
@@ -422,17 +500,74 @@ pub fn operation_google(
                 format!(", {}", json_object_string(&queries))
             };
             let call = match tool.method.as_str() {
-                "GET" => format!("gplay.get({base}{q})"),
+                "GET" => format!("{module}.get({base}{q})"),
                 "POST" => format!(
-                    "gplay.post({base}, {}{q})",
+                    "{module}.post({base}, {}{q})",
                     if body.is_some() { "body" } else { "None" }
                 ),
-                "PATCH" => format!("gplay.patch({base}, body{q})"),
-                "PUT" => format!("gplay.send(\"PUT\", {base}{q}, body)"),
-                _ => format!("gplay.delete({base}{q})"),
+                "PATCH" => format!("{module}.patch({base}, body{q})"),
+                "PUT" => format!("{module}.send(\"PUT\", {base}{q}, body)"),
+                _ => format!("{module}.delete({base}{q})"),
             };
             let _ = writeln!(out, "status, json = {call}");
-            out.push_str(&comment(lang, "google-auth mints the token from GOOGLE_PLAY_SERVICE_ACCOUNT_FILE; `edits_*` calls need an open edit."));
+            out.push_str(&comment(lang, family.py_note()));
+        }
+    }
+    out
+}
+
+/// `applications_submissions_uploadarchive`: a plain PUT of the ZIP to the Azure
+/// Blob SAS URL the submission returned as `fileUploadUrl` (create/get it first).
+/// No Store token on that call, so the helpers' `upload` sends none.
+fn operation_sas_upload(lang: Lang, tool: &ToolDef) -> String {
+    let mut out = header(lang, tool);
+    let note = "The ZIP goes to the Azure Blob SAS URL the submission returned as `fileUploadUrl` (create/get it first), not to the API path. No Store token on this call.";
+    out.push_str(&comment(lang, note));
+    match lang {
+        Lang::Swift => {
+            let _ = writeln!(
+                out,
+                "let fileUploadUrl = \"<fileUploadUrl>\" // submission.fileUploadUrl"
+            );
+            let _ = writeln!(
+                out,
+                "let zipData = try Data(contentsOf: URL(fileURLWithPath: \"submission.zip\"))"
+            );
+            let _ = writeln!(
+                out,
+                "let (status, json) = try await MSSTORE.shared.upload(fileUploadUrl, data: zipData)"
+            );
+        }
+        Lang::TypeScript => {
+            let _ = writeln!(
+                out,
+                "const fileUploadUrl = \"<fileUploadUrl>\"; // submission.fileUploadUrl"
+            );
+            let _ = writeln!(
+                out,
+                "const {{ readFileSync }} = await import(\"node:fs\");"
+            );
+            let _ = writeln!(
+                out,
+                "const {{ status, json }} = await MSSTORE.upload(fileUploadUrl, readFileSync(\"submission.zip\"));"
+            );
+        }
+        Lang::Curl => {
+            let _ = write!(
+                out,
+                "curl -sS -X PUT \"$FILE_UPLOAD_URL\" \\\n  -H \"x-ms-blob-type: BlockBlob\" \\\n  -H \"Content-Type: application/zip\" \\\n  --data-binary @submission.zip\n"
+            );
+        }
+        Lang::Python => {
+            let _ = writeln!(
+                out,
+                "file_upload_url = \"<fileUploadUrl>\"  # submission.fileUploadUrl"
+            );
+            let _ = writeln!(out, "with open(\"submission.zip\", \"rb\") as f:");
+            let _ = writeln!(
+                out,
+                "    status, json = msstore.upload(file_upload_url, f.read())"
+            );
         }
     }
     out
@@ -518,7 +653,10 @@ fn header(lang: Lang, tool: &ToolDef) -> String {
 /// Generate the call for one operation.
 pub fn operation(lang: Lang, tool: &ToolDef, data: &ToolsData, opts: &CodegenOptions) -> String {
     if tool.provider() == crate::provider::GOOGLE_PLAY {
-        return operation_google(lang, tool, data, opts);
+        return operation_rest(lang, tool, data, opts, RestFamily::Google);
+    }
+    if tool.provider() == crate::provider::MICROSOFT_STORE {
+        return operation_rest(lang, tool, data, opts, RestFamily::Microsoft);
     }
     let mut args = call_arguments(tool, data, &opts.query);
     apply_ids(&mut args, &opts.ids);
@@ -890,21 +1028,50 @@ pub fn recipe(lang: Lang, r: &Recipe, data: &ToolsData, opts: &CodegenOptions) -
     out
 }
 
-/// The client helper for a language (Apple: ES256 .p8; Google: RS256 service account).
-pub fn helper(lang: Lang) -> (&'static str, String) {
-    helper_for(lang, false)
+/// The client helper for a language and store: `appstore-connect` (ES256 .p8),
+/// `google-play` (RS256 service account) or `microsoft-store` (Azure AD client
+/// credentials).
+pub fn helper_for_provider(lang: Lang, provider: &str) -> (&'static str, String) {
+    match (lang, provider) {
+        (Lang::Swift, crate::provider::GOOGLE_PLAY) => ("GoogleJWT.swift", GOOGLE_SWIFT_HELPER.to_string()),
+        (Lang::TypeScript, crate::provider::GOOGLE_PLAY) => ("gplay.ts", GOOGLE_TS_HELPER.to_string()),
+        (Lang::Curl, crate::provider::GOOGLE_PLAY) => ("gplay-token.sh", GOOGLE_CURL_HELPER.to_string()),
+        (Lang::Python, crate::provider::GOOGLE_PLAY) => ("gplay.py", GOOGLE_PY_HELPER.to_string()),
+        (Lang::Swift, crate::provider::MICROSOFT_STORE) => ("MSStoreAuth.swift", MICROSOFT_SWIFT_HELPER.to_string()),
+        (Lang::TypeScript, crate::provider::MICROSOFT_STORE) => ("msstore.ts", MICROSOFT_TS_HELPER.to_string()),
+        (Lang::Curl, crate::provider::MICROSOFT_STORE) => ("msstore-token.sh", MICROSOFT_CURL_HELPER.to_string()),
+        (Lang::Python, crate::provider::MICROSOFT_STORE) => ("msstore.py", MICROSOFT_PY_HELPER.to_string()),
+        (Lang::Swift, _) => ("ASCClient.swift", SWIFT_HELPER.to_string()),
+        (Lang::TypeScript, _) => ("asc.ts", TS_HELPER.to_string()),
+        (Lang::Curl, _) => ("asc-jwt.sh", CURL_HELPER.to_string()),
+        (Lang::Python, _) => ("asc.py", PY_HELPER.to_string()),
+    }
 }
 
 pub fn helper_for(lang: Lang, google: bool) -> (&'static str, String) {
-    match (lang, google) {
-        (Lang::Swift, false) => ("ASCClient.swift", SWIFT_HELPER.to_string()),
-        (Lang::TypeScript, false) => ("asc.ts", TS_HELPER.to_string()),
-        (Lang::Curl, false) => ("asc-jwt.sh", CURL_HELPER.to_string()),
-        (Lang::Python, false) => ("asc.py", PY_HELPER.to_string()),
-        (Lang::Swift, true) => ("GoogleJWT.swift", GOOGLE_SWIFT_HELPER.to_string()),
-        (Lang::TypeScript, true) => ("gplay.ts", GOOGLE_TS_HELPER.to_string()),
-        (Lang::Curl, true) => ("gplay-token.sh", GOOGLE_CURL_HELPER.to_string()),
-        (Lang::Python, true) => ("gplay.py", GOOGLE_PY_HELPER.to_string()),
+    helper_for_provider(
+        lang,
+        if google {
+            crate::provider::GOOGLE_PLAY
+        } else {
+            crate::provider::APP_STORE_CONNECT
+        },
+    )
+}
+
+/// The store a code target belongs to (it decides the client helper).
+pub fn target_provider(target: &Target<'_>) -> &'static str {
+    match target {
+        Target::Operation(tool) => tool.provider(),
+        Target::Recipe(r) => {
+            if r.id.starts_with("gplay-") {
+                crate::provider::GOOGLE_PLAY
+            } else if r.id.starts_with("msstore-") {
+                crate::provider::MICROSOFT_STORE
+            } else {
+                crate::provider::APP_STORE_CONNECT
+            }
+        }
     }
 }
 
@@ -914,15 +1081,12 @@ pub fn generate(
     opts: &CodegenOptions,
     target: Target<'_>,
 ) -> CodegenOutput {
-    let google = match &target {
-        Target::Operation(tool) => tool.provider() == crate::provider::GOOGLE_PLAY,
-        Target::Recipe(r) => r.id.starts_with("gplay-"),
-    };
+    let provider = target_provider(&target);
     let code = match target {
         Target::Operation(tool) => operation(lang, tool, data, opts),
         Target::Recipe(r) => recipe(lang, r, data, opts),
     };
-    let (helper_name, helper_code) = helper_for(lang, google);
+    let (helper_name, helper_code) = helper_for_provider(lang, provider);
     CodegenOutput {
         code,
         helper: if opts.helper { Some(helper_code) } else { None },
@@ -943,6 +1107,10 @@ pub const GOOGLE_SWIFT_HELPER: &str = include_str!("../helpers/GoogleJWT.swift")
 pub const GOOGLE_TS_HELPER: &str = include_str!("../helpers/gplay.ts");
 pub const GOOGLE_CURL_HELPER: &str = include_str!("../helpers/gplay-token.sh");
 pub const GOOGLE_PY_HELPER: &str = include_str!("../helpers/gplay.py");
+pub const MICROSOFT_SWIFT_HELPER: &str = include_str!("../helpers/MSStoreAuth.swift");
+pub const MICROSOFT_TS_HELPER: &str = include_str!("../helpers/msstore.ts");
+pub const MICROSOFT_CURL_HELPER: &str = include_str!("../helpers/msstore-token.sh");
+pub const MICROSOFT_PY_HELPER: &str = include_str!("../helpers/msstore.py");
 
 #[cfg(test)]
 mod tests {
@@ -1461,6 +1629,235 @@ mod tests {
             assert!(
                 out.status.success(),
                 "py_compile rejected Google code:\n{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+
+        if std::env::var_os("CODEGEN_DUMP").is_some() {
+            eprintln!("codegen samples kept in {}", tmp.display());
+        } else {
+            let _ = std::fs::remove_dir_all(&tmp);
+        }
+    }
+
+    /// Microsoft Store snippets: the Store host, bearer-token helpers, and no
+    /// trace of another store's client on any of the 32 operations.
+    #[test]
+    fn microsoft_snippets_use_the_store_host_and_bearer_helpers() {
+        let d = crate::data::msstore_tools();
+        let k = crate::knowledge::load_msstore_knowledge();
+        let list = d.tools.iter().find(|t| t.name == "applications_list").unwrap();
+        let update = d
+            .tools
+            .iter()
+            .find(|t| t.name == "applications_submissions_update")
+            .unwrap();
+        let base = "https://manage.devcenter.microsoft.com/v1.0/my";
+
+        let swift = operation(Lang::Swift, update, &d, &gopts());
+        assert!(
+            swift.contains(&format!(
+                "MSSTORE.shared.send(\"PUT\", \"{base}/applications/\\(applicationId)/submissions/\\(submissionId)\""
+            )),
+            "{swift}"
+        );
+        let ts = operation(Lang::TypeScript, list, &d, &gopts());
+        assert!(
+            ts.contains(&format!("MSSTORE.get(\"{base}/applications\")")),
+            "{ts}"
+        );
+        let py = operation(Lang::Python, list, &d, &gopts());
+        assert!(
+            py.contains(&format!("msstore.get(\"{base}/applications\")")),
+            "{py}"
+        );
+        let curl = operation(Lang::Curl, list, &d, &gopts());
+        assert!(curl.contains(&format!("\"{base}/applications\"")), "{curl}");
+        assert!(curl.contains("Bearer $MSSTORE_TOKEN"), "{curl}");
+        assert!(curl.contains("msstore-token.sh"), "{curl}");
+
+        // The archive upload goes to the Blob SAS URL: no API host, no bearer token.
+        let upload = d
+            .tools
+            .iter()
+            .find(|t| t.upload.is_some())
+            .expect("upload op");
+        for lang in [Lang::Swift, Lang::TypeScript, Lang::Curl, Lang::Python] {
+            let code = operation(lang, upload, &d, &gopts());
+            assert!(code.contains("fileUploadUrl"), "{code}");
+            assert!(!code.contains(base) && !code.contains("Bearer"), "{code}");
+        }
+
+        for t in &d.tools {
+            if t.upload.is_some() {
+                continue;
+            }
+            for lang in [Lang::Swift, Lang::TypeScript, Lang::Curl, Lang::Python] {
+                let code = operation(lang, t, &d, &gopts());
+                for foreign in ["GPLAY", "gplay", "apple.com", "ASC.shared"] {
+                    assert!(!code.contains(foreign), "{} {}:\n{code}", t.name, lang.file_ext());
+                }
+                assert!(code.contains(base), "{} {}:\n{code}", t.name, lang.file_ext());
+            }
+        }
+
+        let msrecipe = k
+            .recipes
+            .iter()
+            .find(|r| r.id == "msstore-submit-app")
+            .expect("recipe");
+        for (lang, name, call) in [
+            (Lang::Swift, "MSStoreAuth.swift", "MSSTORE.shared"),
+            (Lang::TypeScript, "msstore.ts", "MSSTORE."),
+            (Lang::Curl, "msstore-token.sh", "$MSSTORE_TOKEN"),
+            (Lang::Python, "msstore.py", "msstore."),
+        ] {
+            let opts = CodegenOptions {
+                helper: true,
+                ..Default::default()
+            };
+            let out = generate(lang, &d, &opts, Target::Operation(update));
+            assert_eq!(out.helper_name.as_deref(), Some(name));
+            assert!(out.helper.as_deref().is_some_and(|h| h.contains("manage.devcenter.microsoft.com")));
+            let out = generate(lang, &d, &opts, Target::Recipe(msrecipe));
+            assert_eq!(out.helper_name.as_deref(), Some(name), "{}", msrecipe.id);
+            assert!(out.code.contains(call), "{}:\n{}", msrecipe.id, out.code);
+        }
+    }
+
+    /// Microsoft Store helpers + snippets: Swift type-check (helper, operations,
+    /// one recipe), TypeScript `--strict` (no dependency needed), Python syntax
+    /// check.
+    #[test]
+    fn microsoft_helpers_and_snippets_compile_when_toolchains_exist() {
+        let d = crate::data::msstore_tools();
+        let tmp = std::env::temp_dir().join(format!("msstore-codegen-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let k = crate::knowledge::load_msstore_knowledge();
+        let msrecipe = k
+            .recipes
+            .iter()
+            .find(|r| r.id == "msstore-submit-app")
+            .expect("recipe");
+        let ops = [
+            "applications_list",
+            "applications_submissions_create",
+            "applications_submissions_update",
+            "applications_submissions_status",
+        ];
+
+        if which("swiftc") {
+            let mut src = String::from(MICROSOFT_SWIFT_HELPER);
+            src.push_str("\nfunc demo() async throws {\n");
+            for name in ops {
+                let t = d.tools.iter().find(|t| t.name == name).unwrap();
+                src.push_str("do {\n");
+                src.push_str(&indent(&operation(Lang::Swift, t, &d, &gopts()), 1));
+                src.push_str("}\n");
+            }
+            src.push_str("}\n");
+            src.push_str("\nfunc recipeDemo() async throws {\n");
+            src.push_str(&indent(&recipe(Lang::Swift, msrecipe, &d, &gopts()), 1));
+            src.push_str("}\n");
+            let path = tmp.join("Main.swift");
+            std::fs::write(&path, src).unwrap();
+            let out = std::process::Command::new("swiftc")
+                .args([
+                    "-typecheck",
+                    "-strict-concurrency=minimal",
+                    path.to_str().unwrap(),
+                ])
+                .output()
+                .expect("run swiftc");
+            assert!(
+                out.status.success(),
+                "swiftc rejected Microsoft code:\n{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+
+        let repo = std::env::var("CARGO_MANIFEST_DIR")
+            .map(|d| std::path::PathBuf::from(d).join(".."))
+            .ok();
+        let tsc = repo
+            .as_ref()
+            .and_then(|r| Some(r.join("node_modules/.bin/tsc")))
+            .filter(|p| p.exists())
+            .map(|p| p.to_string_lossy().into_owned());
+        let types = repo
+            .as_ref()
+            .and_then(|r| Some(r.join("node_modules/@types")))
+            .filter(|p| p.exists())
+            .map(|p| p.to_string_lossy().into_owned());
+        if let (Some(tsc), Some(types)) = (tsc, types) {
+            let dir = tmp.join("ts");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("msstore.ts"), MICROSOFT_TS_HELPER).unwrap();
+            let mut src =
+                String::from("import * as MSSTORE from \"./msstore\";\nasync function demo() {\n");
+            for name in ops {
+                let t = d.tools.iter().find(|t| t.name == name).unwrap();
+                src.push_str("{\n");
+                src.push_str(&indent(&operation(Lang::TypeScript, t, &d, &gopts()), 1));
+                src.push_str("}\n");
+            }
+            src.push_str("\n}\ndemo();\nasync function recipeDemo() {\n");
+            src.push_str(&indent(&recipe(Lang::TypeScript, msrecipe, &d, &gopts()), 1));
+            src.push_str("}\nrecipeDemo();\n");
+            std::fs::write(dir.join("main.ts"), src).unwrap();
+            let out = std::process::Command::new(&tsc)
+                .current_dir(&dir)
+                .args([
+                    "--noEmit",
+                    "--strict",
+                    "--target",
+                    "es2022",
+                    "--module",
+                    "esnext",
+                    "--moduleResolution",
+                    "bundler",
+                    "--skipLibCheck",
+                    "--types",
+                    "node",
+                    "--typeRoots",
+                ])
+                .arg(types)
+                .args(["msstore.ts", "main.ts"])
+                .output()
+                .expect("run tsc");
+            assert!(
+                out.status.success(),
+                "tsc rejected Microsoft code:\n{}\n{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+
+        if which("python3") {
+            let mut src = String::from("from msstore import msstore\n");
+            for name in ops {
+                let t = d.tools.iter().find(|t| t.name == name).unwrap();
+                src.push_str(&operation(Lang::Python, t, &d, &gopts()));
+                src.push('\n');
+            }
+            let dir = tmp.join("py");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("msstore.py"), MICROSOFT_PY_HELPER).unwrap();
+            let path = dir.join("main.py");
+            std::fs::write(&path, src).unwrap();
+            let out = std::process::Command::new("python3")
+                .args([
+                    "-m",
+                    "py_compile",
+                    path.to_str().unwrap(),
+                    dir.join("msstore.py").to_str().unwrap(),
+                ])
+                .output()
+                .expect("py_compile");
+            assert!(
+                out.status.success(),
+                "py_compile rejected Microsoft code:\n{}",
                 String::from_utf8_lossy(&out.stderr)
             );
         }

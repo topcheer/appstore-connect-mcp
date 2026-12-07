@@ -64,7 +64,7 @@ struct ReferenceView: View {
                         }
                     }
                     Section {
-                        Text("\(operationCount.formatted()) \(model.store.apiName) operations · \(recipeCount) live-tested recipes. Search by task (\(model.store == .googlePlay ? "“upload build”, “staged rollout”" : "“upload build”, “create iap”")) or by operation id.")
+                        Text("\(operationCount.formatted()) \(model.store.apiName) operations · \(recipeCount) live-tested recipes. Search by task (\(model.store == .googlePlay ? "“upload build”, “staged rollout”" : model.store == .microsoftStore ? "“submit app”, “gradual rollout”" : "“upload build”, “create iap”")) or by operation id.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

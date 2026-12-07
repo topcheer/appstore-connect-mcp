@@ -1,10 +1,12 @@
-# Privacy Policy — ASC Hub and Play Console Hub
+# Privacy Policy — ASC Hub, Play Console Hub and MS Store Hub
 
-*Effective date: December 2, 2026 (Play Console Hub added; ASC Hub policy unchanged since November 29, 2026)*
+*Effective date: December 7, 2026 (MS Store Hub added; the ASC Hub and Play Console Hub policies are unchanged since December 2, 2026)*
 
 ASC Hub ("the App") is a developer tool published by Junjun Zhang (the "Developer"). The App turns your iPhone or iPad into a local App Store Connect API server for AI agents on your own network. The App has no accounts, no analytics, no advertising and no servers operated by the Developer.
 
 **Play Console Hub** is the sibling app for Google Play (`gg.ai.playconsolehub`, iPhone, iPad and Mac). It is the same local MCP server with the same architecture; the only differences are where API requests go and which credential it stores. They are listed in the section [Play Console Hub](#play-console-hub) below and nothing else changes.
+
+**MS Store Hub** is the third sibling, for the Microsoft Store (`gg.ai.msstorehub`, iPhone, iPad and Mac). Its differences are listed in the section [MS Store Hub](#ms-store-hub) below.
 
 ## What stays on your device
 
@@ -38,6 +40,18 @@ Play Console Hub ships for iOS and macOS under one bundle identifier (`gg.ai.pla
 
 Demo mode answers Google Play calls from fixtures (the same fictional studio) without contacting Google and without a key.
 
+## MS Store Hub
+
+MS Store Hub ships for iOS and macOS under one bundle identifier (`gg.ai.msstorehub`, universal purchase). Everything above applies with these substitutions:
+
+- **Your Microsoft Store app credentials.** You enter the Azure AD application of your own Partner Center account once (directory/tenant ID, application/client ID, client secret). The secret is sealed with a key generated in the Secure Enclave (or the Keychain where no Secure Enclave is available) and never leaves the device unencrypted. Every Microsoft Store submission API request is authorized on the device with a short-lived access token minted from that secret. **Forget credentials** removes it. On macOS the credentials live only in the app's sandboxed container, in a file readable by your user account alone.
+- **API requests** go directly from your device to `login.microsoftonline.com` (the token endpoint; it receives the client secret over HTTPS and returns the access token) and `manage.devcenter.microsoft.com` (Microsoft Store submission API — apps, submissions, package flights, add-ons). When an agent uploads a submission package, the ZIP goes to the Azure Blob Storage address the Store API returned for that submission. These are the same endpoints your computer would otherwise call; Microsoft's [API Terms of Use](https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use) apply.
+- **Local network usage** is identical to ASC Hub (Bonjour advertisement of the MCP server, encrypted pairing and relay, only with computers you approve).
+
+Demo mode answers Microsoft Store calls from fixtures (a fictional publisher, "Contoso") without contacting Microsoft and without credentials.
+
+MS Store Hub is not affiliated with Microsoft.
+
 ## Changes
 
 If this policy changes, the updated version will be published at this URL with a new effective date.
@@ -48,6 +62,6 @@ Questions: open an issue at <https://github.com/topcheer/appstore-connect-mcp/is
 
 ---
 
-*This file is the canonical Privacy Policy for the ASC Hub app on the App Store (`gg.ai.aschub`) and for Play Console Hub on the App Store and Mac App Store (`gg.ai.playconsolehub`).*
+*This file is the canonical Privacy Policy for the ASC Hub app on the App Store (`gg.ai.aschub`), for Play Console Hub on the App Store and Mac App Store (`gg.ai.playconsolehub`), and for MS Store Hub on the App Store and Mac App Store (`gg.ai.msstorehub`).*
 
 *Co-Authored-By: ggcode <noreply@ggcode.dev>*

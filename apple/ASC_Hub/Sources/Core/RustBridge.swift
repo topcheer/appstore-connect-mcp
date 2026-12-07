@@ -52,6 +52,13 @@ enum Rust {
             decode(asc_set_credentials($0))
         }
     }
+    /// MS Store Hub: the Azure AD app triple (tenant, client, secret).
+    static func installMicrosoftCredentials(tenantId: String, clientId: String, clientSecret: String, remember: Bool) -> JSON {
+        withInput(["provider": "microsoft-store", "tenantId": tenantId, "clientId": clientId,
+                   "clientSecret": clientSecret, "remember": remember]) {
+            decode(asc_set_credentials($0))
+        }
+    }
     static func clearCredentials() -> JSON { decode(asc_clear_credentials()) }
     static func takeCredentials() -> JSON { decode(asc_take_credentials()) }
 
