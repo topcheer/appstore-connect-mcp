@@ -59,13 +59,20 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   `scripts/archive-macos.sh`, `run-sim.sh`; store copy `store/listing-ms.json`,
   `store/ms-store-hub.md`, `store/ms-store-hub.ids.json`; `aschub-metadata.mjs --ms`.
 - [x] D2. Privacy policy (`docs/privacy-policy.md`) and README updated.
-- [ ] D3. **Owner-blocked.** Bundle id + profiles (`node scripts/profiles.mjs dev|ios|store --ms`):
-  needs the `APP_STORE_CONNECT_ISSUER_ID` / `_KEY_ID` / `_P8_FILE` env vars, which are
-  not set on the build Mac's agent shell.
-- [ ] D4. **Owner-blocked.** The App Store record (iOS + macOS, SKU `MSStoreHub`) can
-  only be created in the web UI; ids go into `store/ms-store-hub.ids.json`.
-- [ ] D5. **Blocked on D3 + D4.** Archive + upload both platforms, metadata,
-  screenshots, submit (R-ASC-1..3).
+- [x] D3. Bundle id + profiles (`node scripts/profiles.mjs dev|ios|store --ms`).
+  `gg.ai.msstorehub` is registered as UNIVERSAL (`43G93KUX6X`, "MS Store Hub");
+  ACTIVE profiles: `gg.ai.msstorehub Mac Development` (`2BP3T26765`, installed on
+  the build Mac), `gg.ai.msstorehub AppStore` (iOS, `Y4LXFY259K`) and
+  `gg.ai.msstorehub Mac AppStore` (`9HDAU9LMK2`) - all three carry a certificate
+  whose private key is on the build Mac. Not owner-blocked after all: the
+  `APP_STORE_CONNECT_*` variables are not exported in the agent shell, but the key
+  config is on the build Mac (Track B prerequisites of the runbook).
+- [ ] D4. **Owner (web UI), in progress.** The App Store record (iOS + macOS, SKU
+  `MSStoreHub`) can only be created in the web UI, and its form only lists
+  registered bundle ids, so D3 has to come first (the owner's first attempt found
+  none); ids go into `store/ms-store-hub.ids.json`.
+- [ ] D5. **Blocked on D4.** Archive + upload both platforms, metadata, screenshots,
+  submit (R-ASC-1..3). Owner of this step: ggops.
 
 ## Not in this release
 
@@ -86,6 +93,7 @@ xcframework and the three macOS helpers (`./rust/build-ios.sh`,
 | `MCP_DEMO=1 msstore-mcp --check` (binary embedded in the built Mac bundle) | `ok: true`, `via: "demo"`, the two Contoso apps, no network |
 | `xcodebuild test -scheme ASC_HubMac` (Mac hub + HubKit, incl. `MicrosoftStoreTests`) | 37 passed, 0 failed (29 existing + 8 new) |
 | `MSStoreHubMac` target build (Xcode signing off, helper signed by the embed script with the local development identity) | builds; `Contents/Resources/msstore-mcp` signed `gg.ai.msstorehub`, sandbox + network.client, bound Info.plist, `codesign --verify --deep --strict` OK |
+| `xcodebuild -scheme MSStoreHubMac -configuration Debug build` with the real `gg.ai.msstorehub Mac Development` profile (added once D3 existed) | BUILD SUCCEEDED; `MS Store Hub.app` is `gg.ai.msstorehub` / `EGZFS7M525`, app-sandbox + network.client, the embedded profile carries this Mac, `codesign --verify --deep --strict` OK, the helper verifies, the app launches and quits cleanly |
 | `./run-sim.sh --ms` (iOS, Debug, simulator `MSHub-Test`) | builds, installs, launches (`gg.ai.msstorehub`) |
 | Simulator walk-through in demo mode | onboarding copy, "Try the demo" → server running, Today lists the six Store recipes with the "Contoso sample app" picker, Settings shows the "Microsoft Store app credentials" section, the Azure AD sheet renders its prerequisites and fields |
 
@@ -116,6 +124,13 @@ Mac) on msstore-mcp" (71 files). Not pushed. After the copy change above the iOS
 app was rebuilt once more (`./run-sim.sh --ms`: BUILD SUCCEEDED); no HubKit or
 Rust source changed in that pass, so the 37/37 and 144/144 results stand.
 
-Not verified here (needs the owner's App Store Connect credentials): a signed
-Mac build with the `gg.ai.msstorehub Mac Development` profile, an archive of
-either platform, and a live Azure AD verification against the real Store API.
+Not verified here: an archive of either platform (D5) and a live Azure AD
+verification against the real Store API.
+
+D3 had first been recorded as owner-blocked on the assumption that the
+`APP_STORE_CONNECT_*` variables were unavailable. They are not exported in the
+agent shell, but the key config is on the build Mac, so `profiles.mjs` ran there
+without the owner. That wrong label cost a round trip: the owner opened the New
+App form before any bundle id existed and had nothing to pick (the form only
+lists registered ids). The runbook now puts the profiles step before the record,
+and the signed Mac Debug build in the table above was verified afterwards.

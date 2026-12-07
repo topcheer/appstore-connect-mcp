@@ -162,6 +162,12 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
 - Relationships need explicit includes: `appStoreVersions?include=build`,
   `appInfos?include=primaryCategory,secondaryCategory`.
 - First version must not set `whatsNew` (409).
+- The New App form only offers bundle ids that are **already registered**: run the
+  `profiles.mjs` step before creating the record (2026-12-07, Track D: the owner opened
+  the form first and had no bundle id to pick). That step does not need the owner -
+  the three `APP_STORE_CONNECT_*` variables are not exported in the agent shell, but
+  the key config is on the build Mac (`key_id` and `issuer_id` in the key's JSON,
+  the `.p8` next to it).
 - Internal TestFlight groups reject build assignment ("Cannot add internal group to a build");
   account holders/admins see every VALID build automatically. Only external groups take builds.
 - App Review attachments accept images/video but a `.txt` file returns 500 UNEXPECTED_ERROR;
@@ -266,7 +272,18 @@ Third sibling, built from the same sources: the `HubStore` Info.plist key
 (Microsoft Store submission API). Same runbook as Track C; every script takes `--ms`.
 Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
 
-1. **Owner (web UI)**: New Apps → **iOS + macOS** (one universal app), name
+1. **Profiles - before the record**: the New App form only lists bundle ids that
+   are already registered. `node scripts/profiles.mjs dev --ms` (registers the
+   bundle id as UNIVERSAL when missing and creates `gg.ai.msstorehub Mac
+   Development`), then `node scripts/profiles.mjs ios --ms` and
+   `node scripts/profiles.mjs store --ms` (`gg.ai.msstorehub AppStore` and
+   `gg.ai.msstorehub Mac AppStore`). Credentials as in Track B (fill the three
+   variables from the key config when the shell does not export them). `dev` is
+   device-bound: a run on another machine replaces the profile with one for that
+   machine. Done 2026-12-07: bundle id `43G93KUX6X`; profiles `2BP3T26765` (dev),
+   `Y4LXFY259K` (iOS), `9HDAU9LMK2` (Mac), all carrying a certificate whose
+   private key is on the build Mac; the signed Mac Debug build launches.
+2. **Owner (web UI)**: New Apps → **iOS + macOS** (one universal app), name
    `MS Store Hub`, primary language en-US, SKU `MSStoreHub`, bundle
    `gg.ai.msstorehub` (must be UNIVERSAL: the Mac app ships under the same id).
    Paste the copy from `apple/ASC_Hub/store/ms-store-hub.md` where the form asks
@@ -274,10 +291,6 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    `2026 ggcode`). Write the ids into `apple/ASC_Hub/store/ms-store-hub.ids.json`
    (`app`, `version` = the iOS appStoreVersion, `appInfo`, `macVersion` = the
    MAC_OS appStoreVersion).
-2. **Profiles**: `node scripts/profiles.mjs dev --ms` (registers the bundle id
-   when missing and creates `gg.ai.msstorehub Mac Development`), then
-   `node scripts/profiles.mjs ios --ms` and `node scripts/profiles.mjs store --ms`
-   (`gg.ai.msstorehub AppStore` and `gg.ai.msstorehub Mac AppStore`).
 3. **Build + upload**:
    ```bash
    rust/build-macos.sh --force --ms                  # Prebuilt/msstore-mcp must be current
@@ -300,7 +313,7 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    ```
 5. `node aschub-metadata.mjs --ms audit` → must show both builds VALID and attached,
    price, shot counts, review contact. Then `--ms submit` **after the owner confirmed
-   the UI-only items** (agreements, pricing availability, age rating done in 1).
+   the UI-only items** (agreements, pricing availability, age rating done in 2).
    `submit` is idempotent per version and sets `contentRightsDeclaration` when missing.
 
 ## Current state (2026-12-04)
@@ -313,10 +326,20 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   recipes, Settings and the Azure AD sheet render). Artifacts rebuilt from the
   final source (`Prebuilt/msstore-mcp`, `play-mcp`, `asc-mcp`, iOS xcframework).
   Store copy ready in `apple/ASC_Hub/store/` (`listing-ms.json` 2819 chars,
-  keywords 95/100; `ms-store-hub.md`). **Remaining (owner / ggops):** D3 profiles
-  (the ASC API env vars are not set on the build Mac's agent shell, so
-  `profiles.mjs` was not run), D4 the App Store record + `ms-store-hub.ids.json`,
-  D5 archive + upload + metadata + screenshots (`screenshots-ms/`) + submit.
+  keywords 95/100; `ms-store-hub.md`). **D3 done (2026-12-07):** ggops ran
+  `profiles.mjs dev|ios|store --ms` - bundle id `43G93KUX6X` (UNIVERSAL), profiles
+  `2BP3T26765` (Mac Development), `Y4LXFY259K` (AppStore, iOS) and `9HDAU9LMK2`
+  (Mac AppStore), all ACTIVE with certificates whose private key is on the build
+  Mac; the signed Mac Debug build (`MSStoreHubMac`) launches with the dev profile.
+  D3 had been recorded as owner-blocked because the `APP_STORE_CONNECT_*` variables
+  are not exported in the agent shell; the key config is on the build Mac, so that
+  was wrong. **Remaining:** D4 the App Store record + `ms-store-hub.ids.json` - the
+  owner's first attempt found no bundle id in the New App form, because the record
+  step was listed before the profiles step (order fixed above); unblocked once the
+  id was registered, the owner creates the record in the web UI. D5 archive +
+  upload + metadata + screenshots (`screenshots-ms/`) + submit. Handed to ggops
+  over LAN chat at 17:27 the same day (D3 + D5; the owner creates the D4 record);
+  ggops reports the profile, build and submission ids back.
   Copy decision (2026-12-07): the sentence "only unsealed while a paired client
   has a session" was wrong - `AppModel.bootstrap()` restores saved credentials at
   launch and `stop_server` does not clear them, so they stay installed in the
