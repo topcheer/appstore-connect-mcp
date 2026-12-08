@@ -354,6 +354,21 @@ What the release run taught, in order:
   localization and screenshot set (4 APP_DESKTOP shots, COMPLETE), but not
   `whatsNew`; that was written by hand, one sentence about the fix.
 
+**ASC Hub for Mac 1.0 is in the same position** (read 2026-12-08): version
+`f0916859-…`, build `a3ec10bf-…` (2), reviewSubmission `1190b939-…`, IN_REVIEW
+since 2026-12-03 01:03. That build was made before `846eb93`/`355cff8`, so it
+carries the in-app key check defect; once approved it needs a 1.0.1 from
+`355cff8` or later.
+
+**Listing copy not pushed:** `d9fc4a3` also removed, from all three listings and
+the iOS Today card, the claim that the key is "only unsealed while a paired
+client has a session" (it stays installed regardless of pairing). The corrected
+text never reached App Store Connect for the two older apps: the live
+descriptions of ASC Hub iOS 1.0 and Play Console Hub (iOS 1.0, macOS 1.0, and
+macOS 1.0.1, which inherited 1.0's description when it was submitted) still
+carry the old sentence, and so do the Today cards of ASC Hub iOS 1.0 and Play
+Console Hub iOS 1.0. MS Store Hub 1.0 has the new copy.
+
 Also confirmed on the tree that would be pushed, locally: the `ci` job's steps
 (`npm run typecheck`, `build:skills` with `skills/` and `rust/recipes.json` in
 sync, `build`, `node --test test/` - 22 passed, 0 failed).

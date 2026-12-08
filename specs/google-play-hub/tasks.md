@@ -154,7 +154,7 @@ Phases A, B, C are all v1 (decision Q4); the order minimizes risk. Do not start 
 
 ## Phase E - Release (board: task-12)
 
-- [ ] 43. Publish npm `@ggaiteam/google-play-mcp`, Docker `:gplay`, crates.io release notes
+- [x] 43. Publish npm `@ggaiteam/google-play-mcp`, Docker `:gplay`, crates.io release notes
   (R-PKG-2). Verify: `npx @ggaiteam/google-play-mcp --check` works on a clean machine.
   2026-12-04: release chain verified (npm pack dry-run clean, postinstall asset names + sha256 match
   release.yml, play-mcp assets attached); `npm-publish.yml` gained an opt-in wrapper step
@@ -164,6 +164,8 @@ Phases A, B, C are all v1 (decision Q4); the order minimizes risk. Do not start 
   latest release, checks the sha256 and the binary runs). Remaining, owner-only: the first
   `npm publish` of the wrapper (`npm login` required - ENEEDAUTH for agents), then
   `NPM_PUBLISH_GOOGLE_PLAY=1` + npm trusted publishing.
+  Closed 2026-12-08 (only the checkbox had been left open): `npm view` shows both wrappers at
+  1.5.0 and `NPM_PUBLISH_GOOGLE_PLAY` is wired into npm-publish.yml with trusted publishing.
 - [x] 44. Update root README (two servers, two apps), `docs/release-handover.md`, and save a project
   memory with the quota buckets and Discovery refresh cadence. Verify: links resolve.
   (README sections "iOS apps: ASC Hub & Play Console Hub" + "Google Play server (play-mcp)";

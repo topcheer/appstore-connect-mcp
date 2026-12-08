@@ -409,7 +409,9 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   `play-mcp` too (see the Play Console Hub track below). The client-side
   helpers are unaffected. Fixed by Play Console Hub macOS 1.0.1, submitted
   2026-12-07. Details in `specs/msstore-hub/tasks.md` ("In-app key
-  verification", "Transporter validation", "Play Console Hub").
+  verification", "Transporter validation", "Play Console Hub"). ASC Hub for Mac 1.0
+  (in review since 2026-12-03) was built before the fix as well - see the state
+  list at the end.
   **Submitted (2026-12-07):** iOS 1.0.0 (1), reviewSubmission `9180ba51-…`, and
   macOS 1.0.0 (2), build `6b2ae396-…` on version `b695dfcd-…`, reviewSubmission
   `79f94f64-…` - both WAITING_FOR_REVIEW, AFTER_APPROVAL; exactly two submissions
@@ -463,6 +465,9 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    `e087a17c-…` - WAITING_FOR_REVIEW, AFTER_APPROVAL; read back through the API;
    IN_REVIEW by 2026-12-08 05:26.
    macOS 1.0 stays READY_FOR_SALE until it is approved; iOS 1.0 untouched.
+   The 1.0.1 listing inherited 1.0's description, so it still carries the old
+   "only unsealed while a paired client has a session" sentence (see the state
+   list: listing copy not pushed).
    `main` was pushed on the owner's go (`34137a7..7aa1ddc`, CI run 47849874235
    green). The release lessons - CFBundleVersion, proxy, `--apple-id`, the stale
    `appInfo` id in `store/play-console-hub.ids.json` - are in
@@ -480,12 +485,26 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
 - Server: v1.5.0 tagged 2026-12-06 (Microsoft Store server; version pins: root package,
    both npm wrappers, crate). v1.4.0 published (npm, crates, Docker, 12 release assets);
    CI green on `30dad6b`.
-- ASC Hub 1.0, **build 2** (iOS 16.0 deployment target): **WAITING_FOR_REVIEW** after the
-  Guideline 2.1 rejection of build 1. reviewSubmission `5e181089-...` (the same submission the
+- ASC Hub iOS 1.0, **build 2** (iOS 16.0 deployment target): **READY_FOR_SALE** (read
+  through the API on 2026-12-08; submission `5e181089-...` COMPLETE). It was
+  resubmitted after the Guideline 2.1 rejection of build 1: reviewSubmission
+  `5e181089-...` (the same submission the
   version stayed attached to), version `d375b62a-...`, appInfo `f5e3758a-...`, build
   `50eded7e-...`, $1.99, `AFTER_APPROVAL`. App Review notes (3,167 chars) cover Apple's six
   requested items and an 84 s screen recording from a physical iPhone X (iOS 16.7.16) is attached
-  as `appStoreReviewAttachments`. After approval it auto-releases; if Apple rejects again:
-  fix -> bump build (`archive-appstore.sh 1.0.0 3`) -> upload -> `beta` -> `review` -> `submit`.
+  as `appStoreReviewAttachments`. Next iOS build: bump (`archive-appstore.sh 1.0.1 3`) ->
+  upload -> `beta` -> `review` -> `submit`.
+- ASC Hub **for Mac** 1.0 (version `f0916859-...`, build `a3ec10bf-...` (2),
+  reviewSubmission `1190b939-...`): **IN_REVIEW** since 2026-12-03 01:03 CST. That build
+  predates the in-app key check fix (`846eb93`, `355cff8`), so it carries the defect: once
+  approved it needs a 1.0.1 built from `355cff8` or later, like Play Console Hub macOS 1.0.1.
+  Owner decision pending.
+- **Listing copy not pushed to App Store Connect.** `d9fc4a3` removed, from all three
+  listings and the Today card, the claim that the key is "only unsealed while a paired
+  client has a session" - it stays installed regardless of pairing. The corrected text
+  never reached the two older apps: the live descriptions of ASC Hub iOS 1.0 and Play
+  Console Hub (iOS 1.0, macOS 1.0, and macOS 1.0.1, which inherited it) still carry the old
+  sentence, and so do the Today cards of ASC Hub iOS 1.0 and Play Console Hub iOS 1.0 (both
+  app builds predate the fix). MS Store Hub 1.0 has the new copy.
 - Leftover: an empty `READY_FOR_REVIEW` reviewSubmission (`a38ed7ca-...`) created while working
   out the re-submission path. Harmless (it holds no items) and cannot be deleted.
