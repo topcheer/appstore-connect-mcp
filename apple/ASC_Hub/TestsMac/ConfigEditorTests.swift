@@ -289,6 +289,39 @@ final class ConfigEditorTests: XCTestCase {
         XCTAssertTrue(text.contains("    - -y"))
     }
 
+    // MARK: no key yet (demo mode)
+
+    func testRegisterWithoutAKeyAsksTheHelperForFixturesInEveryFormat() throws {
+        // One tool per config format: JSON, TOML, the opencode JSON shape, YAML.
+        let cases: [(id: String, expected: String)] = [
+            ("claude-code", "\"ASCHUB_DEMO_WITHOUT_KEY\" : \"1\""),
+            ("codex", "env = { ASCHUB_CLIENT = \"codex\", ASCHUB_DEMO_WITHOUT_KEY = \"1\" }"),
+            ("opencode", "\"ASCHUB_DEMO_WITHOUT_KEY\" : \"1\""),
+            ("ggcode", "\n  env:\n    ASCHUB_CLIENT: ggcode\n    ASCHUB_DEMO_WITHOUT_KEY: \"1\""),
+        ]
+        for c in cases {
+            let t = try tool(c.id)
+            _ = try ConfigEditor.register(t, home: home, helperPath: Self.helper, demoWithoutKey: true)
+            XCTAssertTrue(try read(t.configPath).contains(c.expected), "\(c.id)")
+            let reg = try ConfigEditor.inspect(t, home: home, helperPath: Self.helper)
+            XCTAssertEqual(reg.state, .ours, "\(c.id)")
+            XCTAssertFalse(reg.needsRepair, "\(c.id)")
+            XCTAssertTrue(reg.tagged, "\(c.id)")
+            // "Copy config" shows the same entry.
+            let snippet = ConfigEditor.snippet(t, helperPath: Self.helper, demoWithoutKey: true)
+            XCTAssertTrue(snippet.contains(c.expected), "\(c.id)")
+        }
+    }
+
+    func testRegisterWithAKeyWritesNoDemoSwitch() throws {
+        for id in ["claude-code", "codex", "opencode", "ggcode"] {
+            let t = try tool(id)
+            _ = try ConfigEditor.register(t, home: home, helperPath: Self.helper)
+            XCTAssertFalse(try read(t.configPath).contains("ASCHUB_DEMO_WITHOUT_KEY"), "\(id)")
+            XCTAssertFalse(ConfigEditor.snippet(t, helperPath: Self.helper).contains("ASCHUB_DEMO_WITHOUT_KEY"), "\(id)")
+        }
+    }
+
     // MARK: backups
 
     func testBackupsAreKeptToThreeAndRestoreWorks() throws {

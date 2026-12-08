@@ -13,6 +13,8 @@
 //!   MSSTORE_UPLOAD_ROOTS             Os-separated directories uploads may read
 //!   MSSTORE_API_BASE                 API base URL override (tests, proxies)
 //!   MCP_DEMO=1                       Rehearse against fixtures, no network
+//!   ASCHUB_DEMO_WITHOUT_KEY=1        The same, only while no credentials were found
+//!                                    (written by the hub app until the user adds a key)
 //!   MCP_TRANSPORT / MCP_PORT / MCP_HOST / MCP_VERBOSE  as for the Apple server
 
 #[tokio::main]

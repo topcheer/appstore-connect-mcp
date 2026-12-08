@@ -189,7 +189,7 @@ final class HubModel: ObservableObject {
         do {
             try access.withHomeAccess { home in
                 if on {
-                    try ConfigEditor.register(state.tool, home: home, helperPath: helper, server: server)
+                    try ConfigEditor.register(state.tool, home: home, helperPath: helper, server: server, demoWithoutKey: keyInfo == nil)
                 } else {
                     try ConfigEditor.unregister(state.tool, home: home, helperPath: helper, server: server)
                 }
@@ -220,8 +220,10 @@ final class HubModel: ObservableObject {
         SandboxAccess.realHome.appendingPathComponent(state.tool.configPath)
     }
 
+    /// What we would write. Without a key the entry asks the helper for fixtures
+    /// ("Demo Mode works without it").
     func snippet(_ state: ToolState) -> String {
-        ConfigEditor.snippet(state.tool, helperPath: helperPath, server: server)
+        ConfigEditor.snippet(state.tool, helperPath: helperPath, server: server, demoWithoutKey: keyInfo == nil)
     }
 
     func copySnippet(_ state: ToolState) {

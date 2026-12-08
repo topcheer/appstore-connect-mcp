@@ -23,6 +23,10 @@ pub struct ServerConfig {
     pub port: u16,
     pub host: String,
     pub verbose: bool,
+    /// R-DEMO-1: this run answers from fixtures and nothing is sent to the store
+    /// (`MCP_DEMO=1`, or the hub apps' `ASCHUB_DEMO_WITHOUT_KEY=1` with no key found).
+    /// Decided once in the loader, so startup never validates or mints in a demo run.
+    pub demo: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

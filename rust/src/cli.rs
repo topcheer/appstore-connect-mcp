@@ -21,6 +21,11 @@
 //!   MCP_PORT                       HTTP port (default: 3000)
 //!   MCP_HOST                       HTTP host (default: 0.0.0.0)
 //!   MCP_VERBOSE                    Set to '1' for verbose logging
+//!   MCP_DEMO                       '1' = demo mode: needs no credentials, call_api answers
+//!                                   from fixtures and nothing is sent to Apple
+//!   ASCHUB_DEMO_WITHOUT_KEY        '1' = demo mode only while no credentials were found
+//!                                   (what the ASC Hub app writes into a client entry until
+//!                                   the user adds a key; the same entry then makes real calls)
 //!   ASCHUB_CLIENT                   Id of the MCP client ASC Hub registered us in
 //!                                   (claude-code, codex, cursor…) — labels every
 //!                                   event in the hub's activity log
@@ -298,6 +303,24 @@ fn read_credentials_file(path: &std::path::Path) -> Result<CredentialsFile, Stri
         .map_err(|e| format!("invalid credentials file {}: {e}", path.display()))
 }
 
+/// `MCP_DEMO=1`: answers come from fixtures and nothing is sent to the store (R-DEMO-1).
+fn demo_env() -> bool {
+    std::env::var("MCP_DEMO").as_deref() == Ok("1")
+}
+
+/// `ASCHUB_DEMO_WITHOUT_KEY=1`: what the hub apps write into a client entry while the
+/// user has not entered a key. Same as `MCP_DEMO`, but only while no credentials were
+/// found: once a key is saved the same entry makes real calls, so it is never rewritten.
+fn demo_without_key_env() -> bool {
+    std::env::var("ASCHUB_DEMO_WITHOUT_KEY").as_deref() == Ok("1")
+}
+
+/// Whether this run is a demo run: `MCP_DEMO=1` always is; the hub apps' keyless
+/// switch only while `credentials_found` is false.
+fn is_demo_run(demo_switch: bool, keyless_switch: bool, credentials_found: bool) -> bool {
+    demo_switch || (keyless_switch && !credentials_found)
+}
+
 pub fn load_config(provider: Provider) -> Result<(ServerConfig, bool), String> {
     let args = parse_args(provider);
     let check = args.check;
@@ -373,6 +396,13 @@ pub fn load_config(provider: Provider) -> Result<(ServerConfig, bool), String> {
 
     let (port, host) = parse_port_host(args.port, args.host)?;
 
+    // R-DEMO-1: a demo run answers from fixtures and needs no key. Without this the
+    // hub apps' "Demo Mode works without it" could not start this server at all.
+    let credentials_found = !credentials.issuer_id.is_empty()
+        && !credentials.key_id.is_empty()
+        && !credentials.private_key.is_empty();
+    let demo = is_demo_run(demo_env(), demo_without_key_env(), credentials_found);
+
     Ok((
         ServerConfig {
             credentials,
@@ -382,6 +412,7 @@ pub fn load_config(provider: Provider) -> Result<(ServerConfig, bool), String> {
             port,
             host,
             verbose,
+            demo,
         },
         check,
     ))
@@ -394,7 +425,6 @@ fn load_microsoft_config(args: Args, check: bool) -> Result<(ServerConfig, bool)
     let transport = parse_transport(args.transport)?;
     let verbose = args.verbose || std::env::var("MCP_VERBOSE").as_deref() == Ok("1");
     let (port, host) = parse_port_host(args.port, args.host)?;
-    let demo = std::env::var("MCP_DEMO").as_deref() == Ok("1");
     let flag = |v: Option<String>| v.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let mut creds = MsCredentials::from_env();
     // The MS Store Hub app keeps the Azure AD app in its container and registers the
@@ -420,6 +450,8 @@ fn load_microsoft_config(args: Args, check: bool) -> Result<(ServerConfig, bool)
     if let Some(v) = flag(args.client_secret) {
         creds.client_secret = v;
     }
+    // R-DEMO-1: `MCP_DEMO=1`, or the hub apps' keyless switch while nothing was found.
+    let demo = is_demo_run(demo_env(), demo_without_key_env(), creds.is_configured());
     if demo {
         // R-DEMO-1: a placeholder token keeps `is_configured()` true; the demo
         // runtime never sends a request.
@@ -438,6 +470,7 @@ fn load_microsoft_config(args: Args, check: bool) -> Result<(ServerConfig, bool)
             port,
             host,
             verbose,
+            demo,
         },
         check,
     ))
@@ -482,8 +515,9 @@ fn load_google_config(args: Args, check: bool) -> Result<(ServerConfig, bool), S
     let transport = parse_transport(args.transport)?;
     let verbose = args.verbose || std::env::var("MCP_VERBOSE").as_deref() == Ok("1");
     let (port, host) = parse_port_host(args.port, args.host)?;
-    // R-DEMO-1: `MCP_DEMO=1` starts without credentials and never calls Google.
-    let demo = std::env::var("MCP_DEMO").as_deref() == Ok("1");
+    // R-DEMO-1: `MCP_DEMO=1` starts without credentials and never calls Google. The hub
+    // apps' keyless switch does the same only when nothing is found (`keyless`).
+    let mut keyless = false;
 
     let google = match args.service_account_file {
         Some(path) => {
@@ -508,11 +542,15 @@ fn load_google_config(args: Args, check: bool) -> Result<(ServerConfig, bool), S
                         ..Default::default()
                     })
                     .map_err(|e| format!("invalid service-account file {}: {e}", path.display())),
-                None if demo => Ok(GoogleCredentials::default()),
+                None if demo_env() || demo_without_key_env() => {
+                    keyless = true;
+                    Ok(GoogleCredentials::default())
+                }
                 None => Err(env_error),
             }
         })?,
     };
+    let demo = is_demo_run(demo_env(), demo_without_key_env(), !keyless);
     let google = if demo {
         crate::gplay::auth::GoogleCredentials {
             access_token: Some("demo".into()),
@@ -532,9 +570,52 @@ fn load_google_config(args: Args, check: bool) -> Result<(ServerConfig, bool), S
             port,
             host,
             verbose,
+            demo,
         },
         check,
     ))
+}
+
+/// Validate, then prove the key works by minting a token. A demo run (R-DEMO-1) has no
+/// key to validate and nothing to prove: it must be able to start with no key at all.
+async fn prove_credentials(
+    demo: bool,
+    credentials: &Credentials,
+    google: Option<&crate::gplay::auth::GoogleCredentials>,
+    microsoft: Option<&crate::msstore::MsCredentials>,
+) -> Result<(), String> {
+    match (google, microsoft) {
+        (Some(g), _) => {
+            g.validate()?;
+            if !demo {
+                crate::gplay::auth::GoogleTokenCache::new()
+                    .get_token(g, false)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        (None, Some(m)) => {
+            m.validate()?;
+            if !demo {
+                crate::msstore::auth::TokenCache::new()
+                    .get_token(m, false)
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        (None, None) => {
+            if !demo {
+                // The App Store Connect arm used to validate and mint unconditionally,
+                // so neither `MCP_DEMO=1` nor the hub apps' keyless switch could start it.
+                auth::validate_credentials(credentials)?;
+                // The App Store Connect token cache is synchronous: it signs and fetches inline.
+                auth::TokenCache::default()
+                    .get_token(credentials, false)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn die(msg: &str) -> ! {
@@ -586,7 +667,7 @@ pub async fn run(provider: Provider) {
     };
     let google = config.google.clone();
     let microsoft = config.microsoft.clone();
-    let demo = std::env::var("MCP_DEMO").as_deref() == Ok("1");
+    let demo = config.demo;
 
     // `--check`: what the hub app calls after the user enters a key.
     if check {
@@ -628,40 +709,15 @@ pub async fn run(provider: Provider) {
     }
 
     // Validate, then prove the key works by minting a token (skipped in demo mode).
-    match (&google, &microsoft) {
-        (Some(g), _) => {
-            if let Err(e) = g.validate() {
-                die(&e);
-            }
-            if !demo
-                && let Err(e) = crate::gplay::auth::GoogleTokenCache::new()
-                    .get_token(g, false)
-                    .await
-            {
-                die(&format!("{e}"));
-            }
-        }
-        (None, Some(m)) => {
-            if let Err(e) = m.validate() {
-                die(&e);
-            }
-            if !demo
-                && let Err(e) = crate::msstore::auth::TokenCache::new()
-                    .get_token(m, false)
-                    .await
-            {
-                die(&e);
-            }
-        }
-        (None, None) => {
-            if let Err(e) = auth::validate_credentials(&config.credentials) {
-                die(&e);
-            }
-            let cache = auth::TokenCache::default();
-            if let Err(e) = cache.get_token(&config.credentials, false) {
-                die(&format!("{e}"));
-            }
-        }
+    if let Err(e) = prove_credentials(
+        demo,
+        &config.credentials,
+        google.as_ref(),
+        microsoft.as_ref(),
+    )
+    .await
+    {
+        die(&e);
     }
 
     if config.verbose {
@@ -726,8 +782,13 @@ pub async fn run(provider: Provider) {
 
     if demo {
         mcp.set_demo(true);
+        let why = if demo_env() {
+            "MCP_DEMO=1"
+        } else {
+            "no credentials yet; add a key in the hub app to make real calls"
+        };
         eprintln!(
-            "[{}] Demo mode (MCP_DEMO=1): answers come from fixtures, nothing is sent to the store.",
+            "[{}] Demo mode ({why}): answers come from fixtures, nothing is sent to the store.",
             provider.bin_name()
         );
     }
@@ -825,6 +886,31 @@ mod tests {
                 "{app}"
             );
         }
+    }
+
+    #[test]
+    fn a_demo_run_needs_the_switch_or_a_missing_key() {
+        // `MCP_DEMO=1` is a demo run even when a key is present.
+        assert!(is_demo_run(true, false, true));
+        assert!(is_demo_run(true, false, false));
+        // The hub apps' keyless switch: demo only while nothing was found ...
+        assert!(is_demo_run(false, true, false));
+        // ... and real calls once a key exists, so the entry needs no rewrite.
+        assert!(!is_demo_run(false, true, true));
+        // No switch: the server validates and mints as before.
+        assert!(!is_demo_run(false, false, false));
+    }
+
+    #[tokio::test]
+    async fn a_demo_run_of_the_app_store_server_starts_without_a_key() {
+        // The App Store Connect arm used to validate and mint unconditionally, so neither
+        // `MCP_DEMO=1` nor the hub apps' keyless switch could ever start the server.
+        let none = Credentials::default();
+        assert!(prove_credentials(true, &none, None, None).await.is_ok());
+        let err = prove_credentials(false, &none, None, None)
+            .await
+            .expect_err("a real run without a key must still be refused");
+        assert!(err.contains("APP_STORE_CONNECT_ISSUER_ID"), "{err}");
     }
 
     #[test]

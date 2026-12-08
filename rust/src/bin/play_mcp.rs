@@ -10,6 +10,9 @@
 //!   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  The same JSON inline
 //!   GOOGLE_PLAY_SCOPES               Optional scope override (space separated)
 //!   GPLAY_UPLOAD_ROOTS               Colon-separated directories uploads may read
+//!   MCP_DEMO=1                       Rehearse against fixtures, no network
+//!   ASCHUB_DEMO_WITHOUT_KEY=1        The same, only while no credentials were found
+//!                                    (written by the hub app until the user adds a key)
 //!   MCP_TRANSPORT / MCP_PORT / MCP_HOST / MCP_VERBOSE  as for the Apple server
 
 #[tokio::main]

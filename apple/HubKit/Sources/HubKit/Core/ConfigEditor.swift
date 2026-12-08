@@ -39,6 +39,11 @@ struct Registration: Equatable {
 /// knows which client is calling (there is no client identity in MCP stdio).
 let clientMarkerKey = "ASCHUB_CLIENT"
 
+/// What the helper reads to answer from fixtures while the user has not entered a key
+/// (its "Demo Mode works without it"). The same entry makes real calls once a key is
+/// saved, so it never has to be rewritten.
+let keylessDemoKey = "ASCHUB_DEMO_WITHOUT_KEY"
+
 struct Backup: Identifiable, Comparable {
     let url: URL
     let date: Date
@@ -156,8 +161,17 @@ enum ConfigEditor {
 
     /// Create or replace our entry. Returns the backup made (nil when the file
     /// did not exist yet or nothing changed).
+    /// - Parameter demoWithoutKey: the user has not entered a key yet. The entry then carries
+    ///   `ASCHUB_DEMO_WITHOUT_KEY=1`, so the helper answers from fixtures instead of exiting with
+    ///   "Missing APP_STORE_CONNECT_ISSUER_ID"; it makes real calls again once a key is saved.
     @discardableResult
-    static func register(_ tool: Tool, home: URL, helperPath: String, server: McpServer = .appStoreConnect) throws -> Backup? {
+    static func register(
+        _ tool: Tool,
+        home: URL,
+        helperPath: String,
+        server: McpServer = .appStoreConnect,
+        demoWithoutKey: Bool = false
+    ) throws -> Backup? {
         let url = fileURL(tool, home: home)
         let existing = FileManager.default.fileExists(atPath: url.path)
         let before = try inspect(tool, home: home, helperPath: helperPath, server: server)
@@ -176,12 +190,12 @@ enum ConfigEditor {
             var obj = existing ? try readJSON(url) : [:]
             let key = ToolRegistry.containerKey(tool.format)
             var container = (obj[key] as? [String: Any]) ?? [:]
-            container[server.serverID] = jsonEntry(format: tool.format, helperPath: helperPath, clientId: tool.id)
+            container[server.serverID] = jsonEntry(format: tool.format, helperPath: helperPath, clientId: tool.id, demoWithoutKey: demoWithoutKey)
             obj[key] = container
             try writeJSON(obj, to: url, permissions: permissions)
         case .tomlMcpServers:
             var lines = existing ? try readLines(url) : []
-            let block = tomlEntryLines(helperPath: helperPath, clientId: tool.id, server: server)
+            let block = tomlEntryLines(helperPath: helperPath, clientId: tool.id, server: server, demoWithoutKey: demoWithoutKey)
             if let (range, _) = tomlBlock(in: lines, server: server) {
                 lines.replaceSubrange(range, with: block)
             } else {
@@ -191,7 +205,7 @@ enum ConfigEditor {
             try writeLines(lines, to: url, permissions: permissions)
         case .yamlListEntries:
             var lines = existing ? try readLines(url) : []
-            let entry = yamlEntryLines(helperPath: helperPath, clientId: tool.id, server: server)
+            let entry = yamlEntryLines(helperPath: helperPath, clientId: tool.id, server: server, demoWithoutKey: demoWithoutKey)
             if let range = yamlBlock(in: lines, server: server) {
                 lines.replaceSubrange(range, with: entry)
             } else {
@@ -255,42 +269,65 @@ enum ConfigEditor {
 
     // MARK: - Entry shapes (golden; covered by tests)
 
-    static func jsonEntry(format: ConfigFormat, helperPath: String, clientId: String) -> [String: Any] {
+    static func jsonEntry(
+        format: ConfigFormat,
+        helperPath: String,
+        clientId: String,
+        demoWithoutKey: Bool = false
+    ) -> [String: Any] {
+        var env = [clientMarkerKey: clientId]
+        if demoWithoutKey { env[keylessDemoKey] = "1" }
         switch format {
         case .jsonMcp:
-            return ["type": "local", "command": [helperPath], "enabled": true,
-                    "environment": [clientMarkerKey: clientId]]
+            return ["type": "local", "command": [helperPath], "enabled": true, "environment": env]
         default:
-            return ["type": "stdio", "command": helperPath, "args": [String](),
-                    "env": [clientMarkerKey: clientId]]
+            return ["type": "stdio", "command": helperPath, "args": [String](), "env": env]
         }
     }
 
-    static func tomlEntryLines(helperPath: String, clientId: String, server: McpServer = .appStoreConnect) -> [String] {
-        ["[mcp_servers.\(server.serverID)]", "command = \"\(tomlEscape(helperPath))\"", "args = []",
-         "env = { \(clientMarkerKey) = \"\(clientId)\" }"]
+    static func tomlEntryLines(
+        helperPath: String,
+        clientId: String,
+        server: McpServer = .appStoreConnect,
+        demoWithoutKey: Bool = false
+    ) -> [String] {
+        let extra = demoWithoutKey ? ", \(keylessDemoKey) = \"1\"" : ""
+        return ["[mcp_servers.\(server.serverID)]", "command = \"\(tomlEscape(helperPath))\"", "args = []",
+                "env = { \(clientMarkerKey) = \"\(clientId)\"\(extra) }"]
     }
 
-    static func yamlEntryLines(helperPath: String, clientId: String, server: McpServer = .appStoreConnect) -> [String] {
-        ["- name: \(server.serverID)", "  type: stdio", "  command: \(helperPath)", "  args: []",
-         "  env:", "    \(clientMarkerKey): \(clientId)"]
+    static func yamlEntryLines(
+        helperPath: String,
+        clientId: String,
+        server: McpServer = .appStoreConnect,
+        demoWithoutKey: Bool = false
+    ) -> [String] {
+        var lines = ["- name: \(server.serverID)", "  type: stdio", "  command: \(helperPath)", "  args: []",
+                     "  env:", "    \(clientMarkerKey): \(clientId)"]
+        if demoWithoutKey { lines.append("    \(keylessDemoKey): \"1\"") }
+        return lines
     }
 
     /// Copy-paste snippet for "Copy config" (what we would have written).
-    static func snippet(_ tool: Tool, helperPath: String, server: McpServer = .appStoreConnect) -> String {
+    static func snippet(
+        _ tool: Tool,
+        helperPath: String,
+        server: McpServer = .appStoreConnect,
+        demoWithoutKey: Bool = false
+    ) -> String {
         switch tool.format {
         case .jsonMcpServers, .jsonServers:
-            let entry = jsonEntry(format: tool.format, helperPath: helperPath, clientId: tool.id)
+            let entry = jsonEntry(format: tool.format, helperPath: helperPath, clientId: tool.id, demoWithoutKey: demoWithoutKey)
             let data = try! JSONSerialization.data(withJSONObject: ["\(server.serverID)": entry], options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             return String(decoding: data, as: UTF8.self)
         case .jsonMcp:
-            let entry = jsonEntry(format: tool.format, helperPath: helperPath, clientId: tool.id)
+            let entry = jsonEntry(format: tool.format, helperPath: helperPath, clientId: tool.id, demoWithoutKey: demoWithoutKey)
             let data = try! JSONSerialization.data(withJSONObject: entry, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             return "\"\(server.serverID)\": " + String(decoding: data, as: UTF8.self)
         case .tomlMcpServers:
-            return tomlEntryLines(helperPath: helperPath, clientId: tool.id, server: server).joined(separator: "\n")
+            return tomlEntryLines(helperPath: helperPath, clientId: tool.id, server: server, demoWithoutKey: demoWithoutKey).joined(separator: "\n")
         case .yamlListEntries:
-            return yamlEntryLines(helperPath: helperPath, clientId: tool.id, server: server).joined(separator: "\n")
+            return yamlEntryLines(helperPath: helperPath, clientId: tool.id, server: server, demoWithoutKey: demoWithoutKey).joined(separator: "\n")
         }
     }
 

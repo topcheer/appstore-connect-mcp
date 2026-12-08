@@ -483,6 +483,7 @@ appstore-connect-mcp --verbose
 | `MCP_HOST` | HTTP host |
 | `MCP_VERBOSE` | `1` to enable verbose logging |
 | `MCP_DEMO` | `1` starts in demo mode: no credentials needed, `call_api` answers from fixtures (`rust/demo/*.json`) and nothing is sent to Apple or Google. Works for both servers; edits in the Google demo are staged and committed like the real API. |
+| `ASCHUB_DEMO_WITHOUT_KEY` | `1` = demo mode only while no credentials were found. The ASC Hub Mac app writes it into a client's config until you add a key, so the server it registers works from the first launch; the same entry makes real calls once a key exists. |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE` | Google service-account JSON key (`play-mcp`); `_JSON` for inline |
 | `GOOGLE_PLAY_SCOPES` | Space-separated scope override (default: androidpublisher, playdeveloperreporting, games, playintegrity) |
 | `GPLAY_UPLOAD_ROOTS` | Colon-separated directories `play-mcp` may upload from |
