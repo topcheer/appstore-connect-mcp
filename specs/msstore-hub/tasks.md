@@ -98,8 +98,12 @@ Requirements are the hub ones (R-IOS-1..3, R-MAC-1..3, R-SEC-2, R-ASC-1..3 in
   **iOS approved and on sale (read 2026-12-08 05:26, after ggops' report):**
   submission `9180ba51-…` COMPLETE, its item APPROVED, version `43a89b04-…`
   READY_FOR_SALE on build `b3a72649-…` (1, VALID), AFTER_APPROVAL - so iOS 1.0
-  is live. At the same read the macOS submission `79f94f64-…` and version
-  `b695dfcd-…` were still WAITING_FOR_REVIEW.
+  is live.
+  **macOS approved and on sale (read 2026-12-08 08:29, after ggops' report):**
+  submission `79f94f64-…` COMPLETE, its item APPROVED, version `b695dfcd-…`
+  READY_FOR_SALE on build `6b2ae396-…` (2, VALID), AFTER_APPROVAL. Both
+  platforms of 1.0 are on the App Store, so D5 is closed; ggops stopped polling
+  the app. Build 1 (`c8fc53b7-…`) stays uploaded, unattached.
 
 ## Not in this release
 

@@ -416,10 +416,13 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   on the app, read back through the API. ggops uploaded the validated pkg (the
   first `altool --upload-app` hit -1001 on its list-apps call; the retry went
   through the LAN proxy). Build 1 (`c8fc53b7-…`) stays uploaded, unattached.
-  **Approved (2026-12-08):** iOS 1.0.0 (1) is on the App Store - submission
-  `9180ba51-…` COMPLETE, item APPROVED, version `43a89b04-…` READY_FOR_SALE
-  (read through the API at 05:26, after ggops' report). macOS 1.0.0 (2) was
-  still WAITING_FOR_REVIEW at the same read.
+  **Approved and live (2026-12-08):** iOS 1.0.0 (1) - submission `9180ba51-…`
+  COMPLETE, item APPROVED, version `43a89b04-…` READY_FOR_SALE (read through
+  the API at 05:26). macOS 1.0.0 (2) - submission `79f94f64-…` COMPLETE, item
+  APPROVED, version `b695dfcd-…` READY_FOR_SALE on build `6b2ae396-…` (read at
+  08:29). Both after ggops' reports, each read back. **Track D is complete:**
+  MS Store Hub 1.0 is on the App Store on both platforms; ggops no longer polls
+  the app.
   **Remaining for the owner:** rotate the Microsoft test keys that were pasted
   in chat, and OK the deletion of the credential backup at
   `~/Library/Application Support/ms-hub-container-reset-20261207/`.
