@@ -427,10 +427,18 @@ async function attach(file) {
 // STATE_ERROR.ITEM_PART_OF_ANOTHER_SUBMISSION - the fix is to PATCH the submission that already
 // holds the version. Right after metadata/build changes Apple answers 409 "Version is not ready
 // to be submitted yet, please try again later", so submission is retried with backoff.
+// That answer can also be permanent (2026-12-09, ASC Hub for Mac 1.0 after its first rejection:
+// the Mac app record stayed WAITING_FOR_REVIEW): the submitted item cannot be deleted
+// (409 "Item was already submitted"), but cancelling the submission releases the version; it is
+// then added to an open empty submission of the same platform and that one is submitted.
 async function submit() {
   const v = await api("GET", `/v1/appStoreVersions/${VERSION}`);
   const state = v.data.attributes.appStoreState;
   console.log("version", v.data.attributes.versionString, state);
+  // The version knows its platform. With VERSION overridden (ASC_VERSION) PLATFORM is still the
+  // hub's default (IOS): on 2026-12-09 that picked a leftover empty IOS submission for a Mac
+  // version and adding it failed "Supported platforms are not compatible with this submission".
+  const platform = v.data.attributes.platform ?? PLATFORM;
   await ensureCopyright();
   await ensureContentRights();
   // PREPARE_FOR_SUBMISSION is the normal "ready to add for review" state; the others are
@@ -443,12 +451,14 @@ async function submit() {
   // fallback: Apple caps concurrent submissions per app (CONCURRENT_REVIEW_SUBMISSION_LIMIT_EXCEEDED,
   // 5 on 2026-12-04) and an empty submission can be neither cancelled nor deleted through the
   // API, so every failed attempt that creates a new one burns a slot for good. Reuse instead.
-  const all = await api("GET", `/v1/reviewSubmissions?filter[platform]=${PLATFORM}&filter[app]=${APP}&limit=50`);
+  const all = await api("GET", `/v1/reviewSubmissions?filter[platform]=${platform}&filter[app]=${APP}&limit=50`);
   let holder = null;
   let empty = null;
   for (const s of all.data ?? []) {
     if (!/READY_FOR_REVIEW|UNRESOLVED_ISSUES/.test(s.attributes.state)) continue;
-    const items = await api("GET", `/v1/reviewSubmissions/${s.id}/items`);
+    // `include=appStoreVersion`: without it an item carries no relationships.appStoreVersion.data,
+    // so the holder was never recognised (2026-12-09) and the version went to the empty one.
+    const items = await api("GET", `/v1/reviewSubmissions/${s.id}/items?include=appStoreVersion`);
     if ((items.data ?? []).some((it) => it.relationships?.appStoreVersion?.data?.id === VERSION)) { holder = s; break; }
     if (!empty && (items.data ?? []).length === 0) empty = s;
   }
@@ -459,7 +469,7 @@ async function submit() {
       console.log("reusing open empty review submission", holder.id, "(avoids the concurrent-submission cap)");
     } else {
       holder = (await api("POST", "/v1/reviewSubmissions", {
-        data: { type: "reviewSubmissions", attributes: { platform: PLATFORM }, relationships: { app: { data: { type: "apps", id: APP } } } },
+        data: { type: "reviewSubmissions", attributes: { platform }, relationships: { app: { data: { type: "apps", id: APP } } } },
       })).data;
       console.log("created review submission", holder.id);
     }
@@ -471,7 +481,38 @@ async function submit() {
     console.log("submission already holds this version:", holder.id, holder.attributes.state);
   }
 
+  // Cancels a rejected submission that keeps answering "not ready" and moves the version to
+  // another submission of the same platform (an open empty one, else a new one). Returns it.
+  async function releaseRejected(stuck) {
+    console.log("the rejected submission does not take the version again; cancelling", stuck.id, "and moving the version");
+    await api("PATCH", `/v1/reviewSubmissions/${stuck.id}`, {
+      data: { type: "reviewSubmissions", id: stuck.id, attributes: { canceled: true } },
+    });
+    await new Promise((r) => setTimeout(r, 10000));
+    const open = await api("GET", `/v1/reviewSubmissions?filter[platform]=${platform}&filter[app]=${APP}&limit=50`);
+    let next = null;
+    for (const s of open.data ?? []) {
+      if (s.id === stuck.id || s.attributes.state !== "READY_FOR_REVIEW") continue;
+      const its = await api("GET", `/v1/reviewSubmissions/${s.id}/items`);
+      if ((its.data ?? []).length === 0) { next = s; break; }
+    }
+    if (next) {
+      console.log("reusing open empty review submission", next.id);
+    } else {
+      next = (await api("POST", "/v1/reviewSubmissions", {
+        data: { type: "reviewSubmissions", attributes: { platform }, relationships: { app: { data: { type: "apps", id: APP } } } },
+      })).data;
+      console.log("created review submission", next.id);
+    }
+    await api("POST", "/v1/reviewSubmissionItems", {
+      data: { type: "reviewSubmissionItems", relationships: { reviewSubmission: { data: { type: "reviewSubmissions", id: next.id } }, appStoreVersion: { data: { type: "appStoreVersions", id: VERSION } } } },
+    });
+    console.log("added version to", next.id);
+    return next;
+  }
+
   let done;
+  let moved = false;
   for (let attempt = 1; attempt <= 30; attempt++) {
     try {
       done = (await api("PATCH", `/v1/reviewSubmissions/${holder.id}`, {
@@ -486,6 +527,13 @@ async function submit() {
             `check \`/v1/reviewSubmissions?filter[app]=${APP}\` and its items.`);
         }
         throw e;
+      }
+      // Five "not ready" answers in a row on a rejected submission is the stuck case, not
+      // propagation (2026-12-09: 30 attempts over 10 minutes with version and build complete).
+      if (!moved && attempt > 5 && holder.attributes?.state === "UNRESOLVED_ISSUES") {
+        moved = true;
+        holder = await releaseRejected(holder);
+        continue;
       }
       if (attempt % 3 === 1) console.log(`attempt ${attempt}: version not ready yet, retrying in 20s`);
       await new Promise((r) => setTimeout(r, 20000));

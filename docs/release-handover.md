@@ -206,6 +206,46 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
   on that dedicated simulator (idb taps work on the iOS 27 runtime).
 - Release IPAs are stripped: `nm` shows no FFI symbols. Check the Rust core by its strings
   (`/rustc/`, catalog operation names, fixture text) and the size of the binary, not by symbols.
+- `archive-macos.sh` rebuilds `Prebuilt/<helper>` only when it is **missing**. After any Rust
+  change run `rust/build-macos.sh --force [--play|--ms]` first, or the pkg carries the previous
+  helper (2026-12-09: an archive made right after a cli.rs change still held the 12-07 helper).
+  Check the pkg, not the tree: `pkgutil --expand-full`, `strings` the bundled helper for a string
+  the change added, and run a copy of it (re-signed ad hoc without the sandbox entitlement) through
+  the exact command the review notes give.
+- Review notes must describe the platform's real UI and a path that works without credentials.
+  ASC Hub for Mac 1.0 was rejected on 2026-12-09: its notes told the reviewer to open the iOS
+  app's "Activity / Catalog screens" (the Mac app is a menu-bar popover) and to start the server
+  and send `tools/list` - but `cli::run` validated and minted a token in the App Store Connect
+  arm unconditionally, so the server exited with "Missing APP_STORE_CONNECT_ISSUER_ID" without a
+  key. Fixed in `19200db` (`MCP_DEMO=1` and the hub apps' `ASCHUB_DEMO_WITHOUT_KEY=1` start
+  without one; the notes now carry a one-line Terminal recipe that prints a fixture answer).
+- Re-submitting a REJECTED first version whose Mac app record is stuck in WAITING_FOR_REVIEW:
+  `PATCH submitted:true` on the old submission answers 409 `ENTITY_STATE_INVALID` / "Version is
+  not ready to be submitted yet" forever (30 attempts over 10 minutes), and its submitted item
+  cannot be deleted ("Item was already submitted"). What works: `PATCH {canceled:true}` on the
+  old submission (200), add the version to an open EMPTY submission of the same platform
+  (`029f3daf` here), then submit that one - accepted on the first attempt. `submit` does this
+  automatically after five "not ready" answers.
+- `submit` needs the version's own platform: `filter[platform]=IOS` (the default) never finds a
+  Mac submission, and adding a Mac version to a leftover IOS one fails "Supported platforms are
+  not compatible with this submission". The script now reads `platform` off the version and reads
+  items with `include=appStoreVersion` (without it the item has no
+  `relationships.appStoreVersion.data`, so the holder was never recognised).
+- A JWT with `exp` more than 20 minutes ahead is rejected with 401 NOT_AUTHORIZED.
+- On this build Mac every process signed with the `gg.ai.aschub` identifier (test host, both
+  helpers, development- or distribution-signed) has hung in `_libsecinit_initializer` since
+  2026-12-08; `log show --debug --predicate 'process == "secinitd"'` shows "binary identity
+  ... not in ACL for container". Other bundle ids are fine, an ad-hoc copy with a fresh
+  identifier starts at once, and moving `~/Library/Containers/gg.ai.aschub` aside did not help
+  (it was moved back). Effect: `xcodebuild test -scheme ASC_HubMac` fails with "The test runner
+  hung before establishing connection". Workaround: run the same test files against the real
+  HubKit sources as a SwiftPM package in /tmp (`swift test`; 39 passed on 2026-12-09).
+- `launchctl bootstrap gui/...` from the agent shell fails with "Input/output error 5"; to run
+  something in a real Terminal use `osascript -e 'tell application "Terminal" to do script
+  "/bin/sh /path/script.sh"'` and read the file it writes.
+- Demo mode of the bundled server: 4 tools (`search_apis`, `get_tool_details`, `call_api`,
+  `list_categories`); `call_api` takes `{"name": "<operation>", "arguments": {...}}`; the
+  helper has `--help`, not `--version`.
 
 Note (2026-12-07, updated 2026-12-08): `store/listing.json` and `store/metadata.md` no longer say the
 key is "only unsealed while a paired client has a session" (the code does not do
@@ -520,11 +560,20 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   written, screenshots / review contact / notes inherited. The review notes are
   byte-identical to the notes that got 1.0 approved (3,167 chars) and the same 84 s
   recording is attached again (`869e23f9-...`, COMPLETE).
-- ASC Hub **for Mac** 1.0 (version `f0916859-...`, build `a3ec10bf-...` (2),
-  reviewSubmission `1190b939-...`): **IN_REVIEW** since 2026-12-03 01:03 CST. That build
-  predates the in-app key check fix (`846eb93`, `355cff8`), so it carries the defect: once
-  approved it needs a 1.0.1 built from `355cff8` or later, like Play Console Hub macOS 1.0.1.
-  Owner decision pending.
+- ASC Hub **for Mac** 1.0 (version `f0916859-...`): **REJECTED** by App Review between
+  01:23 and 03:23 CST on 2026-12-09 (submission `1190b939-...`, found by ggops; build 2 from
+  `a3ec10bf-...`). The Resolution Center text is not exposed by the API and no App Store
+  Connect login was available on the build Mac, so the reason was reconstructed from the
+  build: see the pitfalls (the server could not start without a key and the notes described
+  the iOS app). **Re-submitted 2026-12-09 04:33 CST** with build `401a371a-...` (1.0.0 (5),
+  VALID, from `19200db`: demo mode without a key on every provider + the hub writes
+  `ASCHUB_DEMO_WITHOUT_KEY=1` while there is no key), rebuilt universal helper, notes
+  rewritten for the Mac app (3,933 chars: menu-bar popover, one-line Terminal recipe that
+  prints a fixture answer, how to review through a registered AI tool). Review submission
+  `029f3daf-...` - **WAITING_FOR_REVIEW**, AFTER_APPROVAL; the rejected `1190b939-...` was
+  cancelled to release the version (see the pitfalls). Build 4 (`1.0.0 (4)`) was uploaded
+  before the helper rebuild was noticed and is unused. Owner follow-up: read the Resolution
+  Center message in App Store Connect to confirm nothing else was asked for.
 - Play Console Hub **iOS 1.0.1** (version `31fc32fc-...`, build `42044d03-...` (1.0.1 (3),
   VALID), reviewSubmission `4c28a6b6-...` - a leftover empty IOS submission, reused):
   **WAITING_FOR_REVIEW** since 2026-12-08 23:20, AFTER_APPROVAL; read back through the
