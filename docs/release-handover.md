@@ -188,11 +188,29 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
   phone's own screen recording instead (Settings -> Control Center -> add "Screen Recording"),
   then AirDrop the `.mov` to the Mac and `attach` it.
 - Apple's API occasionally returns an undici `ConnectTimeoutError`; verify state, then retry.
+- `POST /v1/appStoreVersions` (2026-12-08): `versionString` is required (409 without it);
+  `appStoreState` is rejected on create - create with `{platform, versionString}` and PATCH
+  `releaseType` afterwards. The endpoint then answered 500 UNEXPECTED_ERROR for about a
+  quarter of an hour on every app (direct and via the proxy, two API clients), and one of
+  those "failed" calls had created the version anyway: list the app's versions before each
+  retry, or the retry will only report "already there".
+- `text` on a version whose app record is READY_FOR_SALE writes the version localization, then
+  fails 409 INVALID_STATE on the appInfo-localization PATCH (`subtitle` and `privacyPolicyUrl`
+  are locked while the appInfo is live). Harmless when those two values are unchanged.
+- `beta` looks the build up by marketing version + build number **without a platform filter**:
+  on a universal app pick a build number the Mac app never used (iOS 1.0.1 (3) vs macOS
+  1.0.1 (2)), otherwise it can pick the Mac build.
+- `.simulator-udid*` are local (git-ignored) and per machine: `run-sim.sh` refuses to start
+  when the device is missing. Recreate it with `xcrun simctl create <name> <device type>
+  <runtime>` and write the UDID back; the pre-archive smoke test is a launch + Demo Mode walk
+  on that dedicated simulator (idb taps work on the iOS 27 runtime).
+- Release IPAs are stripped: `nm` shows no FFI symbols. Check the Rust core by its strings
+  (`/rustc/`, catalog operation names, fixture text) and the size of the binary, not by symbols.
 
-Note (2026-12-07): `store/listing.json` and `store/metadata.md` no longer say the
+Note (2026-12-07, updated 2026-12-08): `store/listing.json` and `store/metadata.md` no longer say the
 key is "only unsealed while a paired client has a session" (the code does not do
-that, see the Track D status). The live ASC Hub listing keeps the old wording until
-its next `text` push.
+that, see the Track D status). The corrected text reached App Store Connect with the
+two iOS 1.0.1 submissions on 2026-12-08 (see Current state, "Listing copy").
 
 ## Track C: Play Console Hub release (iOS + Mac)
 
@@ -331,7 +349,7 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
-## Current state (2026-12-04)
+## Current state (2026-12-08)
 
 - MS Store Hub (Track D), 2026-12-07: **code complete, verified locally, not yet
   uploaded.** Rust `cargo test --lib` 144/144; `ASC_HubMac` tests 37/37 (8 new
@@ -492,19 +510,40 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   version stayed attached to), version `d375b62a-...`, appInfo `f5e3758a-...`, build
   `50eded7e-...`, $1.99, `AFTER_APPROVAL`. App Review notes (3,167 chars) cover Apple's six
   requested items and an 84 s screen recording from a physical iPhone X (iOS 16.7.16) is attached
-  as `appStoreReviewAttachments`. Next iOS build: bump (`archive-appstore.sh 1.0.1 3`) ->
-  upload -> `beta` -> `review` -> `submit`.
+  as `appStoreReviewAttachments`.
+  **Submitted (2026-12-08 23:20, on the owner's instruction to update every live version
+  that is not in review):** iOS 1.0.1, version `4e8ed162-...`, build `68c185e6-...`
+  (1.0.1 (3), VALID), reviewSubmission `963e1b7e-...` - WAITING_FOR_REVIEW,
+  AFTER_APPROVAL; read back through the API. Built from `d7134f4` (Rust core rebuilt;
+  `project.yml` pins the iOS target to 1.0.1 (3)); smoke-tested on a dedicated simulator
+  (launch, Demo Mode, Today) before archiving. Listing: corrected description, `whatsNew`
+  written, screenshots / review contact / notes inherited. The review notes are
+  byte-identical to the notes that got 1.0 approved (3,167 chars) and the same 84 s
+  recording is attached again (`869e23f9-...`, COMPLETE).
 - ASC Hub **for Mac** 1.0 (version `f0916859-...`, build `a3ec10bf-...` (2),
   reviewSubmission `1190b939-...`): **IN_REVIEW** since 2026-12-03 01:03 CST. That build
   predates the in-app key check fix (`846eb93`, `355cff8`), so it carries the defect: once
   approved it needs a 1.0.1 built from `355cff8` or later, like Play Console Hub macOS 1.0.1.
   Owner decision pending.
-- **Listing copy not pushed to App Store Connect.** `d9fc4a3` removed, from all three
-  listings and the Today card, the claim that the key is "only unsealed while a paired
-  client has a session" - it stays installed regardless of pairing. The corrected text
-  never reached the two older apps: the live descriptions of ASC Hub iOS 1.0 and Play
-  Console Hub (iOS 1.0, macOS 1.0, and macOS 1.0.1, which inherited it) still carry the old
-  sentence, and so do the Today cards of ASC Hub iOS 1.0 and Play Console Hub iOS 1.0 (both
-  app builds predate the fix). MS Store Hub 1.0 has the new copy.
-- Leftover: an empty `READY_FOR_REVIEW` reviewSubmission (`a38ed7ca-...`) created while working
-  out the re-submission path. Harmless (it holds no items) and cannot be deleted.
+- Play Console Hub **iOS 1.0.1** (version `31fc32fc-...`, build `42044d03-...` (1.0.1 (3),
+  VALID), reviewSubmission `4c28a6b6-...` - a leftover empty IOS submission, reused):
+  **WAITING_FOR_REVIEW** since 2026-12-08 23:20, AFTER_APPROVAL; read back through the
+  API. Same procedure as ASC Hub iOS 1.0.1 (`archive-appstore.sh --play 1.0.1 3`):
+  corrected description + `whatsNew`, review notes unchanged (865 chars), screenshots
+  inherited. iOS 1.0 stays READY_FOR_SALE until it is approved. Build number 3 because
+  the Mac app already used 1 and 2 (see the `beta` pitfall).
+- MS Store Hub (both platforms on 1.0): no update needed - the shipped builds are the
+  current code and the listing already has the corrected copy (checked 2026-12-08).
+- **Listing copy.** `d9fc4a3` removed, from all three listings and the Today card, the claim
+  that the key is "only unsealed while a paired client has a session" - it stays installed
+  regardless of pairing. Pushed on 2026-12-08 with the two iOS 1.0.1 submissions (ASC Hub,
+  Play Console Hub): their descriptions carry the corrected sentence and their builds the
+  corrected Today card. Still on the old wording (en-US descriptions read through the API):
+  the live ASC Hub iOS 1.0 and Play Console Hub iOS 1.0 until 1.0.1 is approved, and
+  **Play Console Hub macOS** - 1.0 (live) and 1.0.1 (in review, inherited it), which cannot
+  be edited while in review: ship a macOS 1.0.2 and run `text` before submitting it.
+  ASC Hub for Mac 1.0 and MS Store Hub 1.0 never had the sentence. Follow-up for ggops.
+- Leftover: two empty `READY_FOR_REVIEW` IOS reviewSubmissions on Play Console Hub
+512	  (`36afd666-...`, `3570e60d-...`) from 2026-12-04; a third one (`4c28a6b6-...`) was
+513	  reused for iOS 1.0.1. Harmless (no items) and cannot be deleted through the API;
+514	  `submit` reuses one whenever it needs a submission.

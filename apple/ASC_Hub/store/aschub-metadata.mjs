@@ -31,7 +31,9 @@ const MS = process.argv.includes("--ms");
 const idsFile = new URL(MS ? "./ms-store-hub.ids.json" : "./play-console-hub.ids.json", import.meta.url);
 const IDS = (PLAY || MS) && fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, "utf8")) : {};
 const APP = process.env.ASC_APP ?? IDS.app ?? (PLAY || MS ? null : "6840640117");
-const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "d375b62a-c482-462c-bee1-5a583887a975");
+// Default target = the current iOS version (1.0.1, build 3, submitted 2026-12-08). The
+// iOS 1.0 version was d375b62a-c482-462c-bee1-5a583887a975; the Mac app has its own version.
+const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "4e8ed162-6f5a-4ead-886d-f84f509da4ac");
 const APP_INFO = process.env.ASC_APP_INFO ?? IDS.appInfo ?? (PLAY || MS ? null : "f5e3758a-96e6-4c90-a279-ebb2479dcdac");
 if ((PLAY || MS) && !(APP && VERSION && APP_INFO)) {
   console.error("--play / --ms: set ASC_APP / ASC_VERSION / ASC_APP_INFO (or fill the store/*.ids.json file) once the app record exists");

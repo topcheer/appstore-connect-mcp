@@ -49,6 +49,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: gg.ai.aschub
         PRODUCT_NAME: ASC Hub
+        # iOS versions on its own (the Mac app is a separate appStoreVersion).
+        # 1.0.1: accurate key-protection copy, live catalog counts. Build 3: iOS 1.0
+        # uploaded builds 1 and 2, and the Mac app's builds 1 and 2 share the app.
+        MARKETING_VERSION: "1.0.1"
+        CURRENT_PROJECT_VERSION: "3"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -89,6 +94,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: gg.ai.playconsolehub
         PRODUCT_NAME: Play Console Hub
+        # iOS versions on its own (the Mac app is 1.0.1 build 2). 1.0.1: accurate
+        # key-protection copy. Build 3: never used by this app's iOS or Mac builds.
+        MARKETING_VERSION: "1.0.1"
+        CURRENT_PROJECT_VERSION: "3"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

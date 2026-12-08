@@ -321,9 +321,11 @@ verified. The client-side `play-mcp` is unaffected.
 **Shipped as macOS 1.0.1 (2026-12-07 23:28, on the owner's go).** Version
 `9b6ac2d2-…` (MAC_OS, AFTER_APPROVAL), build `119cac9a-…` (1.0.1 (2), VALID),
 reviewSubmission `e087a17c-…` - WAITING_FOR_REVIEW, read back through the API.
-macOS 1.0 stays READY_FOR_SALE until 1.0.1 is approved; iOS 1.0 is untouched.
+macOS 1.0 stays READY_FOR_SALE until 1.0.1 is approved; iOS 1.0 was untouched by
+that release (iOS 1.0.1 shipped 2026-12-08, see below).
 `PlayConsoleHubMac` now carries its own `MARKETING_VERSION` (1.0.1) and
-`CURRENT_PROJECT_VERSION` (2) in `project.yml`; the iOS target is unchanged.
+`CURRENT_PROJECT_VERSION` (2) in `project.yml`; the iOS target carries its own
+as well since the iOS 1.0.1 release (1.0.1 (3), see below).
 
 What the release run taught, in order:
 
@@ -360,14 +362,49 @@ since 2026-12-03 01:03. That build was made before `846eb93`/`355cff8`, so it
 carries the in-app key check defect; once approved it needs a 1.0.1 from
 `355cff8` or later.
 
-**Listing copy not pushed:** `d9fc4a3` also removed, from all three listings and
-the iOS Today card, the claim that the key is "only unsealed while a paired
-client has a session" (it stays installed regardless of pairing). The corrected
-text never reached App Store Connect for the two older apps: the live
-descriptions of ASC Hub iOS 1.0 and Play Console Hub (iOS 1.0, macOS 1.0, and
-macOS 1.0.1, which inherited 1.0's description when it was submitted) still
-carry the old sentence, and so do the Today cards of ASC Hub iOS 1.0 and Play
-Console Hub iOS 1.0. MS Store Hub 1.0 has the new copy.
+**Listing copy:** `d9fc4a3` also removed, from all three listings and the iOS
+Today card, the claim that the key is "only unsealed while a paired client has
+a session" (it stays installed regardless of pairing). It reached App Store
+Connect on 2026-12-08 with the two iOS 1.0.1 submissions below. Read back
+through the API afterwards: the two 1.0.1 descriptions carry the corrected
+sentence; the live ASC Hub iOS 1.0 and Play Console Hub iOS 1.0 keep the old one
+until 1.0.1 is approved, and so does **Play Console Hub macOS** (1.0 live, 1.0.1
+in review - it inherited 1.0's description and cannot be edited in review): the
+Mac needs a 1.0.2 with `text` run first. ASC Hub for Mac 1.0 and MS Store Hub 1.0
+never had the sentence.
+
+**Shipped as iOS 1.0.1 for ASC Hub and Play Console Hub (2026-12-08 23:20).** On
+the owner's instruction to update every live version that is not in review (the
+376	two Mac versions in review were left alone; MS Store Hub is current). ASC Hub:
+377	version `4e8ed162-…`, build `68c185e6-…` (1.0.1 (3)), reviewSubmission
+378	`963e1b7e-…`. Play Console Hub: version `31fc32fc-…`, build `42044d03-…` (1.0.1
+379	(3)), reviewSubmission `4c28a6b6-…` (a reused leftover). Both WAITING_FOR_REVIEW,
+380	AFTER_APPROVAL, read back through the API. Built from `d7134f4` with the Rust
+381	core rebuilt; `ASC_Hub` and `PlayConsoleHub` carry their own `MARKETING_VERSION`
+382	(1.0.1) and `CURRENT_PROJECT_VERSION` (3) in `project.yml`.
+
+384	What that run taught:
+
+386	- Build number 3: `beta` finds the build by marketing version + build number
+387	  with no platform filter, and Play Console Hub macOS already had 1.0.1 (2).
+388	- `POST appStoreVersions`: `versionString` is required, `appStoreState` is
+389	  rejected on create; then about a quarter of an hour of 500 UNEXPECTED_ERROR on
+390	  every app, during which one "failed" call had created the ASC Hub version
+391	  anyway. Re-list the versions before each retry; `releaseType` is set by a
+392	  PATCH afterwards.
+393	- `text` ends in 409 INVALID_STATE on `subtitle` / `privacyPolicyUrl` (the
+394	  appInfo is READY_FOR_SALE) after writing the version localization - harmless,
+395	  the two values were unchanged.
+396	- The new version inherits the review detail, but `review` rewrites the notes
+397	  from the script, which dropped the recording note that got 1.0 approved
+398	  (3,167 -> 2,880 chars). Diffed against the approved 1.0 notes and restored the
+399	  exact text; the 84 s recording was attached again (the phone recording in
+400	  `~/Downloads`, `RPReplay_Final1796028075.MP4`).
+401	- The dedicated simulators behind `.simulator-udid*` did not exist on this
+402	  machine; recreated both and smoke-tested (launch -> Try the demo -> Today)
+403	  before archiving.
+404	- `altool --upload-app` for both IPAs went through the proxy on the first try
+405	  with `--apple-id`; the builds were listed as VALID about ten minutes later.
 
 Also confirmed on the tree that would be pushed, locally: the `ci` job's steps
 (`npm run typecheck`, `build:skills` with `skills/` and `rust/recipes.json` in
