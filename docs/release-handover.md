@@ -231,6 +231,12 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
   not compatible with this submission". The script now reads `platform` off the version and reads
   items with `include=appStoreVersion` (without it the item has no
   `relationships.appStoreVersion.data`, so the holder was never recognised).
+- Counting a submission's items: with `reviewSubmissions?include=items` the `included`
+  array holds the items of EVERY submission in the list. An empty
+  `relationships.items.data` means "no items", not "fall back to included" - ggops's
+  verification script did that (`... for r in rel or list(items)`) and reported 1 item on
+  each of three empty IOS submissions (2026-12-09 12:23; retracted at 12:29). To be sure,
+  read `GET /v1/reviewSubmissions/<id>/items` per submission (two clients agreed on 0).
 - A JWT with `exp` more than 20 minutes ahead is rejected with 401 NOT_AUTHORIZED.
 - On this build Mac every process signed with the `gg.ai.aschub` identifier (test host, both
   helpers, development- or distribution-signed) has hung in `_libsecinit_initializer` since
