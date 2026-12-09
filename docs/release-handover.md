@@ -599,7 +599,9 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   corrected Today card. Both went live on 2026-12-09, so the corrected sentence is
   what iOS users see now. Still on the old wording: **Play Console Hub macOS** - 1.0 (live)
   and 1.0.1 (in review, inherited it), which cannot
-  be edited while in review: ship a macOS 1.0.2 and run `text` before submitting it.
+  be edited while in review: ship a macOS 1.0.2, and before archiving it rebuild the helper
+  (`rust/build-macos.sh --force --play`, see the pitfall above - the owner cleared ggops's
+  denial rule for that script on 2026-12-09), then run `text` before submitting it.
   ASC Hub for Mac 1.0 and MS Store Hub 1.0 never had the sentence. Follow-up for ggops.
 - Leftover: two empty `READY_FOR_REVIEW` IOS reviewSubmissions on Play Console Hub
   (`36afd666-...`, `3570e60d-...`) from 2026-12-04; a third one (`4c28a6b6-...`) was
