@@ -596,7 +596,7 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   be edited while in review: ship a macOS 1.0.2 and run `text` before submitting it.
   ASC Hub for Mac 1.0 and MS Store Hub 1.0 never had the sentence. Follow-up for ggops.
 - Leftover: two empty `READY_FOR_REVIEW` IOS reviewSubmissions on Play Console Hub
-512	  (`36afd666-...`, `3570e60d-...`) from 2026-12-04; a third one (`4c28a6b6-...`) was
-513	  reused for iOS 1.0.1. One on ASC Hub (`f4ba6423-...`); its Mac counterpart
+  (`36afd666-...`, `3570e60d-...`) from 2026-12-04; a third one (`4c28a6b6-...`) was
+  reused for iOS 1.0.1. One on ASC Hub (`f4ba6423-...`); its Mac counterpart
   (`029f3daf-...`) was reused for the 1.0 re-submission. Harmless (no items) and cannot be deleted through the API;
-514	  `submit` reuses one whenever it needs a submission.
+  `submit` reuses one whenever it needs a submission.

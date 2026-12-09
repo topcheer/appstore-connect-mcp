@@ -375,36 +375,37 @@ never had the sentence.
 
 **Shipped as iOS 1.0.1 for ASC Hub and Play Console Hub (2026-12-08 23:20).** On
 the owner's instruction to update every live version that is not in review (the
-376	two Mac versions in review were left alone; MS Store Hub is current). ASC Hub:
-377	version `4e8ed162-…`, build `68c185e6-…` (1.0.1 (3)), reviewSubmission
-378	`963e1b7e-…`. Play Console Hub: version `31fc32fc-…`, build `42044d03-…` (1.0.1
-379	(3)), reviewSubmission `4c28a6b6-…` (a reused leftover). Both WAITING_FOR_REVIEW,
-380	AFTER_APPROVAL, read back through the API. Built from `d7134f4` with the Rust
-381	core rebuilt; `ASC_Hub` and `PlayConsoleHub` carry their own `MARKETING_VERSION`
-382	(1.0.1) and `CURRENT_PROJECT_VERSION` (3) in `project.yml`.
+two Mac versions in review were left alone; MS Store Hub is current). ASC Hub:
+version `4e8ed162-…`, build `68c185e6-…` (1.0.1 (3)), reviewSubmission
+`963e1b7e-…`. Play Console Hub: version `31fc32fc-…`, build `42044d03-…` (1.0.1
+(3)), reviewSubmission `4c28a6b6-…` (a reused leftover). Both WAITING_FOR_REVIEW,
+AFTER_APPROVAL, read back through the API.
+Both were APPROVED and READY_FOR_SALE by 2026-12-09 12:23 CST.
+Built from `d7134f4` with the Rust core rebuilt; `ASC_Hub` and `PlayConsoleHub` carry their own `MARKETING_VERSION`
+(1.0.1) and `CURRENT_PROJECT_VERSION` (3) in `project.yml`.
 
-384	What that run taught:
+What that run taught:
 
-386	- Build number 3: `beta` finds the build by marketing version + build number
-387	  with no platform filter, and Play Console Hub macOS already had 1.0.1 (2).
-388	- `POST appStoreVersions`: `versionString` is required, `appStoreState` is
-389	  rejected on create; then about a quarter of an hour of 500 UNEXPECTED_ERROR on
-390	  every app, during which one "failed" call had created the ASC Hub version
-391	  anyway. Re-list the versions before each retry; `releaseType` is set by a
-392	  PATCH afterwards.
-393	- `text` ends in 409 INVALID_STATE on `subtitle` / `privacyPolicyUrl` (the
-394	  appInfo is READY_FOR_SALE) after writing the version localization - harmless,
-395	  the two values were unchanged.
-396	- The new version inherits the review detail, but `review` rewrites the notes
-397	  from the script, which dropped the recording note that got 1.0 approved
-398	  (3,167 -> 2,880 chars). Diffed against the approved 1.0 notes and restored the
-399	  exact text; the 84 s recording was attached again (the phone recording in
-400	  `~/Downloads`, `RPReplay_Final1796028075.MP4`).
-401	- The dedicated simulators behind `.simulator-udid*` did not exist on this
-402	  machine; recreated both and smoke-tested (launch -> Try the demo -> Today)
-403	  before archiving.
-404	- `altool --upload-app` for both IPAs went through the proxy on the first try
-405	  with `--apple-id`; the builds were listed as VALID about ten minutes later.
+- Build number 3: `beta` finds the build by marketing version + build number
+  with no platform filter, and Play Console Hub macOS already had 1.0.1 (2).
+- `POST appStoreVersions`: `versionString` is required, `appStoreState` is
+  rejected on create; then about a quarter of an hour of 500 UNEXPECTED_ERROR on
+  every app, during which one "failed" call had created the ASC Hub version
+  anyway. Re-list the versions before each retry; `releaseType` is set by a
+  PATCH afterwards.
+- `text` ends in 409 INVALID_STATE on `subtitle` / `privacyPolicyUrl` (the
+  appInfo is READY_FOR_SALE) after writing the version localization - harmless,
+  the two values were unchanged.
+- The new version inherits the review detail, but `review` rewrites the notes
+  from the script, which dropped the recording note that got 1.0 approved
+  (3,167 -> 2,880 chars). Diffed against the approved 1.0 notes and restored the
+  exact text; the 84 s recording was attached again (the phone recording in
+  `~/Downloads`, `RPReplay_Final1796028075.MP4`).
+- The dedicated simulators behind `.simulator-udid*` did not exist on this
+  machine; recreated both and smoke-tested (launch -> Try the demo -> Today)
+  before archiving.
+- `altool --upload-app` for both IPAs went through the proxy on the first try
+  with `--apple-id`; the builds were listed as VALID about ten minutes later.
 
 Also confirmed on the tree that would be pushed, locally: the `ci` job's steps
 (`npm run typecheck`, `build:skills` with `skills/` and `rust/recipes.json` in
