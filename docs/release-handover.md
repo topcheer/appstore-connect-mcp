@@ -389,7 +389,7 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
-## Current state (2026-12-08)
+## Current state (2026-12-09)
 
 - MS Store Hub (Track D), 2026-12-07: **code complete, verified locally, not yet
   uploaded.** Rust `cargo test --lib` 144/144; `ASC_HubMac` tests 37/37 (8 new
@@ -553,8 +553,9 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   as `appStoreReviewAttachments`.
   **Submitted (2026-12-08 23:20, on the owner's instruction to update every live version
   that is not in review):** iOS 1.0.1, version `4e8ed162-...`, build `68c185e6-...`
-  (1.0.1 (3), VALID), reviewSubmission `963e1b7e-...` - WAITING_FOR_REVIEW,
-  AFTER_APPROVAL; read back through the API. Built from `d7134f4` (Rust core rebuilt;
+  (1.0.1 (3), VALID), reviewSubmission `963e1b7e-...`): **APPROVED** between
+  11:23 and 12:23 CST on 2026-12-09 - submission COMPLETE, item APPROVED, version
+  READY_FOR_SALE (found by ggops, read back through the API). Built from `d7134f4` (Rust core rebuilt;
   `project.yml` pins the iOS target to 1.0.1 (3)); smoke-tested on a dedicated simulator
   (launch, Demo Mode, Today) before archiving. Listing: corrected description, `whatsNew`
   written, screenshots / review contact / notes inherited. The review notes are
@@ -576,10 +577,12 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   Center message in App Store Connect to confirm nothing else was asked for.
 - Play Console Hub **iOS 1.0.1** (version `31fc32fc-...`, build `42044d03-...` (1.0.1 (3),
   VALID), reviewSubmission `4c28a6b6-...` - a leftover empty IOS submission, reused):
-  **WAITING_FOR_REVIEW** since 2026-12-08 23:20, AFTER_APPROVAL; read back through the
-  API. Same procedure as ASC Hub iOS 1.0.1 (`archive-appstore.sh --play 1.0.1 3`):
+  submitted 2026-12-08 23:20, AFTER_APPROVAL; **APPROVED** between 11:23 and 12:23 CST
+  on 2026-12-09 - submission COMPLETE, item APPROVED, version READY_FOR_SALE (found by
+  ggops, read back through the API). Same procedure as ASC Hub iOS 1.0.1
+  (`archive-appstore.sh --play 1.0.1 3`):
   corrected description + `whatsNew`, review notes unchanged (865 chars), screenshots
-  inherited. iOS 1.0 stays READY_FOR_SALE until it is approved. Build number 3 because
+  inherited. Build number 3 because
   the Mac app already used 1 and 2 (see the `beta` pitfall).
 - MS Store Hub (both platforms on 1.0): no update needed - the shipped builds are the
   current code and the listing already has the corrected copy (checked 2026-12-08).
@@ -587,12 +590,13 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   that the key is "only unsealed while a paired client has a session" - it stays installed
   regardless of pairing. Pushed on 2026-12-08 with the two iOS 1.0.1 submissions (ASC Hub,
   Play Console Hub): their descriptions carry the corrected sentence and their builds the
-  corrected Today card. Still on the old wording (en-US descriptions read through the API):
-  the live ASC Hub iOS 1.0 and Play Console Hub iOS 1.0 until 1.0.1 is approved, and
-  **Play Console Hub macOS** - 1.0 (live) and 1.0.1 (in review, inherited it), which cannot
+  corrected Today card. Both went live on 2026-12-09, so the corrected sentence is
+  what iOS users see now. Still on the old wording: **Play Console Hub macOS** - 1.0 (live)
+  and 1.0.1 (in review, inherited it), which cannot
   be edited while in review: ship a macOS 1.0.2 and run `text` before submitting it.
   ASC Hub for Mac 1.0 and MS Store Hub 1.0 never had the sentence. Follow-up for ggops.
 - Leftover: two empty `READY_FOR_REVIEW` IOS reviewSubmissions on Play Console Hub
 512	  (`36afd666-...`, `3570e60d-...`) from 2026-12-04; a third one (`4c28a6b6-...`) was
-513	  reused for iOS 1.0.1. Harmless (no items) and cannot be deleted through the API;
+513	  reused for iOS 1.0.1. One on ASC Hub (`f4ba6423-...`); its Mac counterpart
+  (`029f3daf-...`) was reused for the 1.0 re-submission. Harmless (no items) and cannot be deleted through the API;
 514	  `submit` reuses one whenever it needs a submission.
