@@ -1839,8 +1839,8 @@
     },
     {
       "name": "applications_submissions_pricetiers",
-      "summary": "Gets the price tiers available to an app submission.",
-      "description": "Gets the legacy price tiers and market-specific retail prices available to the developer account (priceId values to use in the submission's pricing.priceId; Free/Tier2-Tier96 or Tier1012-Tier1424 with the advanced pricing model). Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-price-tiers-for-an-app-submission)",
+      "summary": "Gets the price tiers available to an app submission (not routable in production as of 2026-12-11: answers 404, use the documented ids).",
+      "description": "Gets the legacy price tiers and market-specific retail prices available to the developer account (priceId values to use in the submission's pricing.priceId; Free/Tier2-Tier96 or Tier1012-Tier1424 with the advanced pricing model). Not routable in production as measured on 2026-12-11: the API answers HTTP 404 ResourceNotFound for every submission, even before authentication, while the submission itself is readable - expect that until Microsoft enables the route and use the documented ids meanwhile. Needs an Azure AD access token (Authorization: Bearer) obtained with client credentials for resource https://manage.devcenter.microsoft.com; the msstore-mcp server handles this. [Docs](https://learn.microsoft.com/en-us/windows/uwp/monetize/get-price-tiers-for-an-app-submission)",
       "method": "GET",
       "path": "/applications/{applicationId}/submissions/{submissionId}/priceTiers",
       "category": "submission.applications.submissions",

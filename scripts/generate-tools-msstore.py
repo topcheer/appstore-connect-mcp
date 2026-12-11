@@ -549,8 +549,8 @@ op("applications_submissions_status", "Gets the status of an app submission.",
    "GET", "/applications/{applicationId}/submissions/{submissionId}/status", C_APPSUB, path_params=[P_APP, P_SUB],
    response_schema=response("ms:SubmissionStatus", "SubmissionStatus"), docs="get-the-status-of-an-app-submission")
 
-op("applications_submissions_pricetiers", "Gets the price tiers available to an app submission.",
-   "Gets the legacy price tiers and market-specific retail prices available to the developer account (priceId values to use in the submission's pricing.priceId; Free/Tier2-Tier96 or Tier1012-Tier1424 with the advanced pricing model). " + TOKEN_NOTE,
+op("applications_submissions_pricetiers", "Gets the price tiers available to an app submission (not routable in production as of 2026-12-11: answers 404, use the documented ids).",
+   "Gets the legacy price tiers and market-specific retail prices available to the developer account (priceId values to use in the submission's pricing.priceId; Free/Tier2-Tier96 or Tier1012-Tier1424 with the advanced pricing model). Not routable in production as measured on 2026-12-11: the API answers HTTP 404 ResourceNotFound for every submission, even before authentication, while the submission itself is readable - expect that until Microsoft enables the route and use the documented ids meanwhile. " + TOKEN_NOTE,
    "GET", "/applications/{applicationId}/submissions/{submissionId}/priceTiers", C_APPSUB, path_params=[P_APP, P_SUB],
    response_schema=response("ms:PriceTiersResponse", "PriceTiersResponse"), docs="get-price-tiers-for-an-app-submission")
 

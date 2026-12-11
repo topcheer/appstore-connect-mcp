@@ -21,7 +21,7 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 1. `applications_get` with applicationId=<application_id> - a pendingApplicationSubmission means a draft exists: reuse its id or delete it (`applications_submissions_delete`, confirm: true).
 2. `applications_submissions_create` with applicationId=<application_id> -> the editable copy (`_body` for the update) with its `id`.
-3. Price tiers: `applications_submissions_pricetiers` with applicationId=<application_id>, submissionId=<id> lists the valid `priceId` values (Free, Tier2..Tier96 or Tier1012..Tier1424 with the advanced model).
+3. Price tiers: `applications_submissions_pricetiers` with applicationId=<application_id>, submissionId=<id> lists the valid `priceId` values (Free, Tier2..Tier96 or Tier1012..Tier1424 with the advanced model). As measured on 2026-12-11 the route is not enabled in production (HTTP 404 ResourceNotFound for every submission): then skip this step and use those documented ids.
 4. `applications_submissions_update` (PUT) with the whole object from step 2: set `pricing.priceId`=<price_id>, `visibility`=<visibility>, `listings["en-us"].baseListing.description`=<description> (only the fields the user asked for; keep applicationPackages untouched so the published packages stay). New screenshots: add them to `listings["en-us"].baseListing.images` with fileStatus PendingUpload and upload them with `applications_submissions_uploadarchive` first.
 5. `applications_submissions_commit`, then poll `applications_submissions_status` until Published.
 

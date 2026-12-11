@@ -44,7 +44,7 @@ impl MsError {
 
     /// One-line text for the MCP tool result.
     pub fn tool_text(&self, operation: &str) -> String {
-        let hint = hint_for(self.status, &self.code, &self.message);
+        let hint = hint_for_operation(operation, self.status, &self.code, &self.message);
         let mut s = format!(
             "{} failed: HTTP {} {} - {}",
             operation,
@@ -78,7 +78,7 @@ impl MsError {
                 "httpStatus": self.status,
                 "code": self.code,
                 "message": self.message,
-                "hint": hint_for(self.status, &self.code, &self.message),
+                "hint": hint_for_operation(operation, self.status, &self.code, &self.message),
                 "retryable": self.retryable,
             }
         })
@@ -141,6 +141,15 @@ fn default_code(status: u16) -> &'static str {
     }
 }
 
+/// `hint_for`, for the operations whose failure means something else than the
+/// status alone says.
+fn hint_for_operation(operation: &str, status: u16, code: &str, message: &str) -> String {
+    if operation == "applications_submissions_pricetiers" && status == 404 {
+        return "not a wrong id: the Store submission API has no route for priceTiers in production yet (measured 2026-12-11: every submission answers 404, even before authentication, while the submission itself is readable). Use the documented legacy ids instead: Free, Tier2-Tier96, or Tier1012-Tier1424 with the advanced pricing model.".into();
+    }
+    hint_for(status, code, message)
+}
+
 /// Domain advice for the frequent failures (the API's own messages are terse).
 pub fn hint_for(status: u16, code: &str, message: &str) -> String {
     let m = message.to_lowercase();
@@ -197,6 +206,25 @@ mod tests {
         assert!(hint_for(409, "InvalidOperation", "mandatory update").contains("Partner Center"));
         assert!(hint_for(400, "InvalidParameterValue", "x").contains("get_tool_details"));
         assert!(hint_for(401, "UNAUTHORIZED", "").contains("re-mints"));
+        // a documented operation without a route in production must not read as a wrong id
+        assert!(
+            hint_for_operation(
+                "applications_submissions_pricetiers",
+                404,
+                "ResourceNotFound",
+                "Resource not found"
+            )
+            .contains("no route for priceTiers")
+        );
+        assert!(
+            hint_for_operation(
+                "applications_get",
+                404,
+                "ResourceNotFound",
+                "Resource not found"
+            )
+            .contains("no such app")
+        );
         assert!(hint_for(418, "Other", "nothing").is_empty());
     }
 
