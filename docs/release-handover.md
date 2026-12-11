@@ -444,6 +444,8 @@ New pitfalls from this pass (each cost a failed request or a retry):
   Play Games APIs take a numeric `applicationId`, not the package name (400 otherwise).
 
 Still open: one empty IOS reviewSubmission on Play Console Hub (`3570e60d`), as before.
+05:27 CST read-back: Play Console Hub macOS `15d37c2a-…` is **IN_REVIEW**, the other three
+still WAITING_FOR_REVIEW. ggops tracks all four and reports approval / rejection only.
 
 ## Current state (2026-12-09)
 
@@ -653,6 +655,11 @@ Still open: one empty IOS reviewSubmission on Play Console Hub (`3570e60d`), as 
   (`rust/build-macos.sh --force --play`, see the pitfall above - the owner cleared ggops's
   denial rule for that script on 2026-12-09), then run `text` before submitting it.
   ASC Hub for Mac 1.0 and MS Store Hub 1.0 never had the sentence. Follow-up for ggops.
+  **Done on 2026-12-12, without a 1.0.2:** the in-review macOS 1.0.1 was withdrawn
+  (`PATCH {canceled:true}` on `e087a17c-…`), which makes the version editable again; `text`
+  corrected its description in place, it was rebound to build 5 and resubmitted
+  (`15d37c2a-…`, IN_REVIEW at 05:27 CST). The live macOS 1.0 shows the corrected sentence
+  once 1.0.1 is approved.
 - Leftover: two empty `READY_FOR_REVIEW` IOS reviewSubmissions on Play Console Hub
   (`36afd666-...`, `3570e60d-...`) from 2026-12-04; a third one (`4c28a6b6-...`) was
   reused for iOS 1.0.1. One on ASC Hub (`f4ba6423-...`); its Mac counterpart
