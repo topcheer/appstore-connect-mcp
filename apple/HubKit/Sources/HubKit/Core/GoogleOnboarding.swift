@@ -68,6 +68,16 @@ enum GoogleOnboarding {
         }
     }
 
+    /// Shown when the key verifies but no app is visible: a check that passes
+    /// with `apps: []` is a dead end otherwise.
+    static let noAppHint = "The service account can see no app: add its email under Play Console > Users and permissions with access to the app, and enable the Play Developer Reporting API in its Cloud project."
+
+    /// The helper's `warnings` (for example the Reporting API not being usable
+    /// with these credentials): why a verified key may still list no app.
+    static func warnings(in report: [String: Any]) -> [String] {
+        (report["warnings"] as? [Any] ?? []).compactMap { $0 as? String }
+    }
+
     /// `packageName`, or the id after `apps/` in `name`.
     static func package(of entry: [String: Any]) -> String? {
         if let name = entry["packageName"] as? String { return name }
@@ -161,7 +171,7 @@ enum GoogleCredentialStore {
     /// Verify through the bundled helper: `play-mcp --check` prints the
     /// `CredentialsCheck` JSON (pretty-printed, so parse the whole output) and
     /// exits 1 with `ok: false` on failure.
-    static func check(_ json: String) async throws -> (info: KeyInfo, apps: [GoogleApp]) {
+    static func check(_ json: String) async throws -> (info: KeyInfo, apps: [GoogleApp], warnings: [String]) {
         let summary = try GoogleOnboarding.validate(json)
         guard Helper.exists(.googlePlay) else { throw CredentialStoreError.helperMissing }
         try save(json)
@@ -177,7 +187,7 @@ enum GoogleCredentialStore {
             throw CredentialStoreError.badOutput((obj["error"] as? String) ?? "Google rejected the service account.")
         }
         let apps = GoogleOnboarding.apps(in: obj)
-        return (KeyInfo(keyId: summary.clientEmail, apps: apps.count, verifiedAt: Date()), apps)
+        return (KeyInfo(keyId: summary.clientEmail, apps: apps.count, verifiedAt: Date()), apps, GoogleOnboarding.warnings(in: obj))
     }
 
     /// `play-mcp --status <package>`; nil when no package is known.

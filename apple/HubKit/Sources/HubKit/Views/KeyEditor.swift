@@ -149,6 +149,10 @@ struct GoogleKeyEditorBody: View {
                 .frame(height: compact ? 90 : 160)
                 .border(Color.secondary.opacity(0.3))
                 .onChange(of: json) { _ in validateLocally() }
+            Text("The key's Cloud project needs the Google Play Android Developer API enabled, and the service account must be added in Play Console > Users and permissions with access to the app. The app list and vitals also need the Play Developer Reporting API.")
+                .font(.caption2)
+                .foregroundStyle(Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if let summary {
                 Text("\(summary.clientEmail) · \(summary.projectId)")
                     .font(.caption).foregroundStyle(Color.secondary).lineLimit(2)

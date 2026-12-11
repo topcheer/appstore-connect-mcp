@@ -141,6 +141,13 @@ final class TwoStoresTests: XCTestCase {
         defaults.removePersistentDomain(forName: "two-stores-\(UUID().uuidString)")
     }
 
+    func testCheckReportKeepsTheHelpersWarnings() {
+        let report: [String: Any] = ["ok": true, "apps": [], "warnings": ["Play Developer Reporting API is not usable with these credentials (project x): enable it in Google Cloud Console.", ["not": "a string"]]]
+        XCTAssertEqual(GoogleOnboarding.warnings(in: report).count, 1)
+        XCTAssertTrue(GoogleOnboarding.warnings(in: report)[0].hasPrefix("Play Developer Reporting API"))
+        XCTAssertEqual(GoogleOnboarding.warnings(in: ["ok": true]), [])
+    }
+
     func testProductionStatusLines() {
         XCTAssertEqual(ProductionStatus(versionCodes: ["12"], releaseName: nil, status: "none", rolloutPercent: 0, inProgress: false).line, "No production release yet")
         let rolling = ProductionStatus(versionCodes: ["12", "11"], releaseName: "1.2", status: "inProgress", rolloutPercent: 20, inProgress: true)

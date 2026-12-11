@@ -270,6 +270,11 @@ final class HubModel: ObservableObject {
             googleApps = result.apps
             _ = GoogleOnboarding.pickDefaultPackage(result.apps, defaults: defaults)
             keyError = nil
+            // The helper passes a key it cannot list a single app for; without
+            // its warning the user only sees "0 apps" and has nothing to pick.
+            if result.apps.isEmpty {
+                keyError = result.warnings.first ?? GoogleOnboarding.noAppHint
+            }
             show("Service account verified · \(result.apps.count) apps")
             await refreshProductionStatus()
             return true
