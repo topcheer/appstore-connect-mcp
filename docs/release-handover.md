@@ -395,6 +395,56 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
+## Current state (2026-12-12): the key-check fix submitted on all four versions
+
+Owner's go at 01:00 CST ("ship now; Mac: rebind a new build"). Read back through the API at
+01:48 CST - all four **WAITING_FOR_REVIEW**, release type AFTER_APPROVAL:
+
+| App | Version | Build | reviewSubmission | What changed |
+|---|---|---|---|---|
+| ASC Hub iOS | **1.0.2** (`61ec1201-42e2-4579-97a3-3f8cb893b6b9`) | 6 | `f4ba6423-…` (the open empty IOS one) | the whole-report key check |
+| ASC Hub macOS | 1.0 (`f0916859-…`) | **7** (was 5) | `bc48857b-…` (new; `029f3daf-…` canceled) | same, build replaced before the review started |
+| Play Console Hub iOS | **1.0.2** (`18f507e2-93ce-4dcc-9717-8d84229e47d9`) | 4 | `36afd666-…` (the open empty IOS one) | prerequisites text, check warnings, helper with the `games` scope |
+| Play Console Hub macOS | 1.0.1 (`9b6ac2d2-…`) | **5** (was 2) | `15d37c2a-…` (new; `e087a17c-…` canceled) | same, plus the corrected description sentence (run `text` in place - no 1.0.2 needed) |
+
+Build numbers are shared by both platforms of a universal app: ASC Hub has used 1-7,
+Play Console Hub 1-5. Store pointers updated: `aschub-metadata.mjs` (VERSION, APP_INFO),
+`play-console-hub.ids.json` (version, appInfo, macAppInfo), `listing.json` / `listing-play.json`
+(`whatsNew`). Live versions are untouched: ASC Hub iOS 1.0.1 (3), Play Console Hub iOS 1.0.1 (3)
+and macOS 1.0 (1).
+
+New pitfalls from this pass (each cost a failed request or a retry):
+
+- **appInfo ids rotate.** The iOS appInfo recorded on 2026-12-8 (`f5e3758a` ASC Hub,
+  `74d356f1` Play) answers 404 today. Read `GET /v1/apps/<app>/appInfos` and tell the platforms
+  apart by state: the one in READY_FOR_SALE is iOS (it has a live version), the one in
+  review is macOS. Now: ASC Hub iOS `e928c66b-9ef3-4087-9650-3195c28a7068`, Play iOS
+  `e2f0ee55-9b0a-4a12-bbc7-e0f84e9b1b78` (it was recorded as the *Mac* one), Play macOS
+  `00242dfe-3a83-4748-9789-da41e8239e42`.
+- `category` on a live appInfo answers 409 `RELATIONSHIP.INVALID_STATE` (categories and the
+  age rating are inherited by the new version) - nothing to do for an update.
+- Removing a version from review: `PATCH {submitted:false}` is rejected ("submitted must be set
+  to true"); `PATCH {canceled:true}` works (submission CANCELING -> COMPLETE, version
+  DEVELOPER_REJECTED = editable again), then `review` binds the new build and `submit` files a
+  new submission. That is the way to replace the build of a version that is waiting or in
+  review; it costs the queue position.
+- `text` does not write `whatsNew` (the field in `listing*.json` is only a record); set it with
+  a PATCH on the en-US `appStoreVersionLocalizations` (done by a one-off helper this time).
+- Transporter and Node both hit intermittent TLS failures against Apple around 01:15 CST
+  (`kCFErrorDomainCFNetwork -1001` / `-1200`, undici `ConnectTimeoutError`, "socket
+  disconnected before secure TLS connection was established") while curl to the same host
+  answered in 1.2 s. They cleared by themselves: retry every 20 s, and never run two uploads
+  at once. `NODE_OPTIONS=--dns-result-order=ipv4first` and the LAN proxy made no difference.
+- `uploadedDate` of a build is Pacific time with a `Z` suffix: build 6 shows
+  `2026-12-11T09:11` for an upload at 01:11 CST on 12-12.
+- `profiles.mjs store [--play]` recreated both Mac AppStore profiles (the installed ones were
+  `.provisionprofile`, which a `*.mobileprovision` scan misses).
+- Play with the ggops service account: the owner enabled the Reporting API and both Play Games
+  Services APIs on 2026-12-12, so only the two legacy `inappproducts_*` reads stay closed. The
+  Play Games APIs take a numeric `applicationId`, not the package name (400 otherwise).
+
+Still open: one empty IOS reviewSubmission on Play Console Hub (`3570e60d`), as before.
+
 ## Current state (2026-12-09)
 
 - MS Store Hub (Track D), 2026-12-07: **code complete, verified locally, not yet
@@ -646,6 +696,9 @@ report and still accepts a one-line one; tests in `HelperSpawnTests` (pretty and
 report, helper error, unreadable output, and the bundled helper's own demo report).
 **Owner decision:** iOS needs 1.0.2; for macOS either let build 5 through and follow with a
 fix release, or replace the build before the review starts (costs the queue position).
+**Submitted on the owner's go (2026-12-12 01:32-01:47 CST):** iOS 1.0.2 (6) and macOS 1.0
+on build 7 - see "Current state (2026-12-12)" at the top of this chapter. Until Apple approves
+them the live ASC Hub iOS 1.0.1 (3) still rejects every valid key.
 
 ### Fixed in the same change (demo mode and `--check`)
 
