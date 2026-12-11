@@ -435,8 +435,8 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   core whatever the pairing state. Replaced in the shared Today card and in the
   repo copies of all three listings with what the code does (sealed on device,
   opened only by the app's server; paired clients never receive the key).
-  Also noted, not fixed: `MCP_DEMO=1 play-mcp --check` still calls Google (the
-  Microsoft check answers from fixtures since this change).
+  Fixed 2026-12-11: `--check` in demo mode answers from fixtures on all three servers
+  (see "Verification pass 2026-12-11" at the end).
   **Mac in-app key check - fixed (2026-12-07 22:00).** "Verify" in the native
   Mac app answered "Unexpected reply from the key check. ()" with a good Azure
   AD key (the same helper and key pass from a terminal), which is why the first
@@ -608,3 +608,91 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   reused for iOS 1.0.1. One on ASC Hub (`f4ba6423-...`); its Mac counterpart
   (`029f3daf-...`) was reused for the 1.0 re-submission. Harmless (no items) and cannot be deleted through the API;
   `submit` reuses one whenever it needs a submission.
+
+## Verification pass 2026-12-11: Play and MS Store servers, and a shipped key-check defect
+
+Question asked: were `play-mcp` and `msstore-mcp` tested end to end with the credentials
+ggops/homeops keep, over every action that can be performed - and are they perfect? Answer:
+no. Measured below with the real signed helper binaries (rebuilt from the fixed sources) and
+homeops's credentials, **read-only against the live accounts**.
+
+### What was run
+
+| Layer | Play | MS Store | ASC |
+|---|---|---|---|
+| Keyless start | exits 1 with a hint; `MCP_DEMO=1` and `ASCHUB_DEMO_WITHOUT_KEY=1` serve in ~25 ms | same | same |
+| `--check` in demo mode, network blocked | ok, 2 fixture apps, 16 ms | ok, 2 fixture apps, 39 ms | ok, 2 fixture apps, 0.6 s |
+| Demo sweep over the whole catalog | 57 of 206 ok; 149 `Not available in demo mode`; 0 failures | 32 of 32 ok (78 calls) | not part of this pass |
+| Real credentials, read-only | starts in 1.1 s; 13 operations against the live API; edits: open -> read -> validate -> **discard** | starts in 1.7 s; 29 of 30 read-only calls ok | `--check`: 33 apps |
+| Credential path the hub apps use | `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE` | `MICROSOFT_STORE_CREDENTIALS_FILE` (`--check` ok, 5 apps) | `APP_STORE_CONNECT_CREDENTIALS_FILE` (`--check` ok, 33 apps) |
+| Hub key-check path, real HubKit code + real helper | not affected | not affected | demo: "Key verified · 2 apps"; real: "Key verified · 33 apps" |
+
+No write operation was sent to a live account (Play: 133 non-GET operations, MS Store: 18;
+none exercised for real). One side effect to know: the first real-mode run opened an edit on
+`org.tailcoop.vpn` that was never committed (it expires by itself).
+
+### Shipped defect: the ASC hubs reject every valid key (fixed in source, needs new builds)
+
+Since `f23a7de` (2026-12-04) `asc-mcp --check` pretty-prints its report, so its first line is
+only `{`. `CredentialStore.check` read that first line only, so `HubModel.saveKey` answered
+"Unexpected reply from the key check. ({...)" for every valid key: the key file was written,
+but `keyInfo` never was, so onboarding never completed. Reproduced with the helper embedded in
+the shipped builds (`apple/ASC_Hub/Prebuilt/asc-mcp` of 2026-12-09) and the HubKit parser
+verbatim. Not caught because the owner's devices were verified before 2026-12-04 and App
+Review uses the keyless demo mode. Affected: **ASC Hub iOS 1.0 and 1.0.1 (live since
+2026-12-09) and ASC Hub for Mac 1.0 build 5 (waiting for review)**. Play Console Hub and MS
+Store Hub parse the whole output and are not affected. Fix: `checkReport(_:)` reads the whole
+report and still accepts a one-line one; tests in `HelperSpawnTests` (pretty and one-line
+report, helper error, unreadable output, and the bundled helper's own demo report).
+**Owner decision:** iOS needs 1.0.2; for macOS either let build 5 through and follow with a
+fix release, or replace the build before the review starts (costs the queue position).
+
+### Fixed in the same change (demo mode and `--check`)
+
+- `msstore-mcp` demo: a submission that failed preprocessing kept advancing to Published on
+  the next polls. A failure is final now, and a failed submission can be deleted (the only
+  committed one that can). Before, the product was stuck for good: create refused while the
+  failed one was pending, delete refused because it was committed.
+- `play-mcp` demo: `inappproducts_get` always answered 404 (the legacy operation passes
+  `sku`, the handler read `productId`).
+- `--check` in demo mode: `play-mcp` sent the placeholder token to Google and failed after
+  2.9 s; `asc-mcp` refused without a key. All three answer from fixtures now, network blocked.
+
+### Found, not fixed (decisions or work outside this pass)
+
+- **Play Console Hub shows no app to pick with the ggops service account.** The app list
+  comes from the Play Developer Reporting API, which is not enabled in project
+  `ggops-516409`: `play-mcp --check` passes (`ok: true`) with `apps: []` and one warning. The
+  same cause makes 14 reporting operations answer 403 against the live account; 4 more (Play
+  Games Services) are not enabled either, `applications_listHidden` needs a scope the key does
+  not carry, and the two legacy `inappproducts_*` reads are closed by Google ("migrate to the
+  new publishing API") - they can never succeed for real. Enabling
+  `playdeveloperreporting.googleapis.com` (and the Games Services API) in that project removes
+  most of it.
+- **MS Store `applications_submissions_pricetiers` answers 404 on the live API** for the
+  account's pending submission (`1152921505702383474` on `9NJSGLJX148X`). The catalog path is
+  the documented one and a direct call with the same token answers 404 as well, so the
+  operation is wired correctly and simply cannot be verified with this account.
+- **No upload operation for flight or add-on submissions** in `msstore-mcp` (only
+  `applications_submissions_uploadarchive`). In the demo a flight submission with
+  `PendingUpload` packages therefore fails preprocessing, as it would for real.
+- **Credential variable names.** homeops's file uses `MSSTORE_TENANT_ID` / `MSSTORE_CLIENT_ID`
+  / `MSSTORE_CLIENT_SECRET`; `msstore-mcp` reads `MICROSOFT_STORE_*` (the names must be
+  mapped) or `MICROSOFT_STORE_CREDENTIALS_FILE`, which is what the hub app writes.
+- Play demo rehearses 57 of 206 operations; the 149 others need real credentials. The README
+  says so now.
+- The 13 clippy findings under `cargo clippy --all-targets` are all in test code of files
+  this change did not touch; CI runs `cargo clippy -- -D warnings` (clean).
+
+### Running the Mac tests on this build Mac
+
+`xcodebuild test -scheme ASC_HubMac` still hangs (see the pitfalls). What works: symlink
+`apple/HubKit/Sources/HubKit/*/*.swift` into a SwiftPM package named `ASC_Hub_Mac` plus the
+files of `apple/ASC_Hub/TestsMac` as the test target, then `swift test --skip` the two tests
+that need the bundled helper (42 run). For those two, compile HubKit with
+`swiftc -emit-library -enable-testing` and call `CredentialStore.runHelper` +
+`checkReport` against `apple/ASC_Hub/Prebuilt/asc-mcp` from a small program.
+
+Verification of this change: `cargo test` 149 passed, `cargo fmt --check` clean,
+`cargo clippy -- -D warnings` clean, Swift 42 tests passed, the three helpers rebuilt
+(`rust/build-macos.sh --force`, `--force --play`, `--force --ms`), sweeps as above.

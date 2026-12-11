@@ -217,6 +217,8 @@ A few Google operations have no recipe because they are one call or Console-only
 **Code snippets for Microsoft Store operations** (`get_tool_details` on `msstore-mcp`) follow the same contract: absolute URLs under `https://manage.devcenter.microsoft.com/v1.0/my`, `{applicationId}`-style paths resolved into the call, and an Azure AD client-credential helper instead of a signing one — `rust/helpers/MSStoreAuth.swift` (Foundation only), `msstore.ts` (Node 18 `fetch`, no dependencies), `msstore.py` (`requests`) and `msstore-token.sh` (curl). `applications_submissions_uploadarchive` renders as a PUT of the ZIP to the SAS URL the submission returned (`upload` in the helpers, no Store token). `cargo test` type-checks the samples the same way (`swiftc`, `tsc --strict`, `py_compile`).
 **Demo mode (both servers):** `MCP_DEMO=1 ./play-mcp` (or `asc-mcp`) starts without credentials. `call_api` answers from `rust/demo/google-play.json` (studio "Orbit Labs": `dev.fixture.app` = Rocket Notes, `dev.fixture.clock`) and the Apple fixtures; edits are staged and only visible after `edits_commit`, dangerous operations still require `confirm: true`, and nothing is sent to Apple or Google. Ideal for trying a recipe end to end before pointing it at a real package.
 
+**What demo mode covers:** `msstore-mcp` rehearses all 32 of its operations, submission state machine included. `play-mcp` rehearses 57 of its 206 operations (edits with tracks, listings, images, bundles, APK uploads, details and testers; one-time products, subscriptions, base plans and offers; reviews; orders; vitals and anomalies; internal app sharing; generated APKs; voided purchases) - the other 149 answer `Not available in demo mode` and can only be tried with real credentials. `--check` answers from the same fixtures on all three servers.
+
 ```
 User: "Submit version 2.1 for review"
   ↓
@@ -482,7 +484,7 @@ appstore-connect-mcp --verbose
 | `MCP_PORT` | HTTP port |
 | `MCP_HOST` | HTTP host |
 | `MCP_VERBOSE` | `1` to enable verbose logging |
-| `MCP_DEMO` | `1` starts in demo mode: no credentials needed, `call_api` answers from fixtures (`rust/demo/*.json`) and nothing is sent to Apple or Google. Works for both servers; edits in the Google demo are staged and committed like the real API. |
+| `MCP_DEMO` | `1` starts in demo mode: no credentials needed, `call_api` and `--check` answer from fixtures (`rust/demo/*.json`) and nothing is sent to Apple, Google or Microsoft. Works for all three servers; edits in the Google demo are staged and committed like the real API. |
 | `ASCHUB_DEMO_WITHOUT_KEY` | `1` = demo mode only while no credentials were found. The ASC Hub Mac app writes it into a client's config until you add a key, so the server it registers works from the first launch; the same entry makes real calls once a key exists. |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE` | Google service-account JSON key (`play-mcp`); `_JSON` for inline |
 | `GOOGLE_PLAY_SCOPES` | Space-separated scope override (default: androidpublisher, playdeveloperreporting, games, playintegrity) |
