@@ -312,7 +312,10 @@ docker run --rm -p 3000:3000 -e GOOGLE_PLAY_SERVICE_ACCOUNT_FILE=/k.json -v $PWD
 ```
 
 **Credentials**: a Google Cloud service-account JSON key (Google Cloud Console > IAM & Admin >
-Service Accounts > Keys) whose account is added in Play Console > Users and permissions with the
+Service Accounts > Keys) from a project with the **Google Play Android Developer API** enabled
+(plus the Play Developer Reporting API for vitals, anomalies and the app list; Play Integrity and
+Play Games Services when those operations are used), whose account is added in Play Console >
+Users and permissions with the
 needed permissions, passed as `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE` (or `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`,
 or a raw `GOOGLE_PLAY_ACCESS_TOKEN`). Claude Desktop:
 
@@ -487,7 +490,7 @@ appstore-connect-mcp --verbose
 | `MCP_DEMO` | `1` starts in demo mode: no credentials needed, `call_api` and `--check` answer from fixtures (`rust/demo/*.json`) and nothing is sent to Apple, Google or Microsoft. Works for all three servers; edits in the Google demo are staged and committed like the real API. |
 | `ASCHUB_DEMO_WITHOUT_KEY` | `1` = demo mode only while no credentials were found. The ASC Hub Mac app writes it into a client's config until you add a key, so the server it registers works from the first launch; the same entry makes real calls once a key exists. |
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE` | Google service-account JSON key (`play-mcp`); `_JSON` for inline |
-| `GOOGLE_PLAY_SCOPES` | Space-separated scope override (default: androidpublisher, playdeveloperreporting, games, playintegrity) |
+| `GOOGLE_PLAY_SCOPES` | Space-separated scope override (default: androidpublisher, playdeveloperreporting, playintegrity, games) |
 | `GPLAY_UPLOAD_ROOTS` | Colon-separated directories `play-mcp` may upload from |
 | `GOOGLE_PLAY_DOWNLOAD_DIR` | Where `generatedapks.download` / `systemapks.variants.download` write files |
 | `GOOGLE_PLAY_QPM_<BUCKET>` | Requests-per-minute override for a quota bucket (publishing, reporting, ...) |

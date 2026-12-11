@@ -194,12 +194,20 @@ pub fn parse(status: u16, body: &str, quota_bucket: Option<&str>) -> GoogleError
             Retry::None,
         ),
         (403, _) if has(&["has not been used in project", "is disabled", "api_not_enabled", "api not enabled"]) => (
-            "Enable the API for the service account's project: Google Cloud Console > APIs & Services > Library (androidpublisher.googleapis.com, playdeveloperreporting.googleapis.com, playintegrity.googleapis.com), then wait a few minutes.".to_string(),
+            "Enable the API for the service account's project: Google Cloud Console > APIs & Services > Library, one API at a time - Play Console admin rights and the other APIs being on do not cover it (Google Play Android Developer API = androidpublisher.googleapis.com, Play Developer Reporting API = playdeveloperreporting.googleapis.com, Play Integrity API = playintegrity.googleapis.com, Google Play Games Services Publishing API = gamesconfiguration.googleapis.com, Google Play Games Services Management API = gamesmanagement.googleapis.com), then wait a few minutes.".to_string(),
             Retry::None,
         ),
         (403, _) if has(&["project", "not found"]) && has(&["deleted"]) => (
             "The service account's Google Cloud project was deleted: create a new service account in an active project and grant it access in Play Console > Users and permissions."
                 .to_string(),
+            Retry::None,
+        ),
+        (403, _) if has(&["insufficient authentication scopes", "insufficient scope"]) => (
+            "The token lacks the OAuth scope this operation needs; the service account's Play Console permissions are not the cause. Request it through GOOGLE_PLAY_SCOPES (the defaults cover every catalogued operation: androidpublisher, playdeveloperreporting, playintegrity, games).".to_string(),
+            Retry::None,
+        ),
+        (403, _) if has(&["migrate to the new publishing api"]) => (
+            "Google has retired the legacy in-app-products API for this developer account - nothing to enable or grant brings it back: use monetization_onetimeproducts_list / monetization_onetimeproducts_get for one-time products and monetization_subscriptions_list / monetization_subscriptions_get for subscriptions.".to_string(),
             Retry::None,
         ),
         (403, _) if reason_is(&["PERMISSION_DENIED", "forbidden", "accessNotConfigured"]) => (
@@ -397,6 +405,37 @@ mod tests {
         assert_eq!(
             daily.to_json("x")["error"]["retryable"],
             "after-quota-reset"
+        );
+    }
+
+    #[test]
+    fn scope_and_retired_api_errors_do_not_blame_the_console_permissions() {
+        let scope = parse(
+            403,
+            r#"{"error":{"code":403,"message":"Request had insufficient authentication scopes.","status":"PERMISSION_DENIED"}}"#,
+            None,
+        );
+        assert!(scope.hint.contains("GOOGLE_PLAY_SCOPES"), "{}", scope.hint);
+        assert!(
+            !scope.hint.contains("Users and permissions"),
+            "{}",
+            scope.hint
+        );
+
+        let legacy = parse(
+            403,
+            r#"{"error":{"code":403,"message":"Please migrate to the new publishing API.","status":"PERMISSION_DENIED"}}"#,
+            None,
+        );
+        assert!(
+            legacy.hint.contains("monetization_onetimeproducts_list"),
+            "{}",
+            legacy.hint
+        );
+        assert!(
+            !legacy.hint.contains("Users and permissions"),
+            "{}",
+            legacy.hint
         );
     }
 

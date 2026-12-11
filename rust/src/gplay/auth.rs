@@ -28,12 +28,15 @@ const REFRESH_MARGIN_SECONDS: u64 = 120;
 const ASSERTION_TTL_SECONDS: u64 = 3600;
 
 /// Scopes needed by the catalogued APIs. `androidpublisher` also covers Play
-/// Games configuration/management and the custom-app API; the Reporting and
-/// Integrity APIs have their own.
+/// Games configuration (publishing) and the custom-app API; the Reporting and
+/// Integrity APIs have their own, and the Play Game Management API
+/// (`games/v1management`: hidden players, achievement/score/event resets)
+/// needs `games`.
 pub const DEFAULT_SCOPES: &[&str] = &[
     "https://www.googleapis.com/auth/androidpublisher",
     "https://www.googleapis.com/auth/playdeveloperreporting",
     "https://www.googleapis.com/auth/playintegrity",
+    "https://www.googleapis.com/auth/games",
 ];
 
 #[derive(Debug, Error)]
