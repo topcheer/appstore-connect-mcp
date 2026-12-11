@@ -659,6 +659,48 @@ async fn microsoft_demo_check() -> (serde_json::Value, bool) {
     (serde_json::to_value(&report).unwrap_or_default(), report.ok)
 }
 
+/// `MCP_DEMO=1 play-mcp --check`: the usual report, built from the fixture studio
+/// (R-DEMO-1: a rehearsal never sends the placeholder token to Google).
+fn google_demo_check() -> (serde_json::Value, bool) {
+    use crate::gplay::auth::{CredentialsCheck, DEFAULT_SCOPES};
+    let check = CredentialsCheck {
+        ok: true,
+        scopes: DEFAULT_SCOPES.iter().map(|s| s.to_string()).collect(),
+        apps: crate::gplay::demo::fixture_apps(),
+        warnings: vec!["demo mode: these are the fixture apps, nothing was sent to Google".into()],
+        error: None,
+    };
+    let ok = check.ok;
+    (serde_json::to_value(&check).unwrap_or_default(), ok)
+}
+
+/// `MCP_DEMO=1 asc-mcp --check`: the usual report (`apps` = the account's app
+/// count), read from the fixture world through the server's own demo-aware
+/// transport (R-DEMO-1: no network).
+async fn apple_demo_check() -> (serde_json::Value, bool) {
+    let mcp = mcp::Mcp::new(Credentials::default(), false);
+    mcp.set_demo(true);
+    match mcp
+        .query_operation("apps_getCollection", serde_json::json!({ "limit": 200 }))
+        .await
+    {
+        Ok(page) => {
+            let apps = page["meta"]["paging"]["total"]
+                .as_u64()
+                .or_else(|| page["data"].as_array().map(|a| a.len() as u64))
+                .unwrap_or(0);
+            (
+                serde_json::json!({ "ok": true, "apps": apps, "via": "demo" }),
+                true,
+            )
+        }
+        Err(e) => (
+            serde_json::json!({ "ok": false, "error": e, "via": "demo" }),
+            false,
+        ),
+    }
+}
+
 /// Runs the whole server (or `--check` / `--status`) for one provider.
 pub async fn run(provider: Provider) {
     let (config, check) = match load_config(provider) {
@@ -672,6 +714,8 @@ pub async fn run(provider: Provider) {
     // `--check`: what the hub app calls after the user enters a key.
     if check {
         let (report, ok) = match (&google, &microsoft) {
+            // R-DEMO-1: a rehearsal answers from the fixture world, no network.
+            (Some(_), _) if demo => google_demo_check(),
             (Some(g), _) => {
                 let result = crate::gplay::auth::verify_credentials(g).await;
                 let ok = result.ok;
@@ -688,6 +732,7 @@ pub async fn run(provider: Provider) {
                     Err(e) => (serde_json::json!({ "ok": false, "error": e }), false),
                 }
             }
+            (None, None) if demo => apple_demo_check().await,
             (None, None) => match auth::validate_credentials(&config.credentials)
                 .and_then(|_| block_on(mobile::verify_credentials(&config.credentials)))
             {
@@ -886,6 +931,31 @@ mod tests {
                 "{app}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn every_provider_answers_check_from_the_fixtures_in_demo_mode() {
+        // `play-mcp --check` used to send the placeholder token to Google and then
+        // fail, and `asc-mcp --check` refused to run without a key at all.
+        let (report, ok) = apple_demo_check().await;
+        assert!(ok, "{report}");
+        assert_eq!(report["via"], "demo");
+        assert!(report["apps"].as_u64().is_some_and(|n| n > 0), "{report}");
+
+        let (report, ok) = google_demo_check();
+        assert!(ok, "{report}");
+        let apps = report["apps"].as_array().expect("apps array");
+        assert!(!apps.is_empty());
+        for app in apps {
+            assert!(
+                app["packageName"].is_string() && app["title"].is_string(),
+                "{app}"
+            );
+        }
+        assert_eq!(
+            report["scopes"].as_array().map(Vec::len),
+            Some(crate::gplay::auth::DEFAULT_SCOPES.len())
+        );
     }
 
     #[test]

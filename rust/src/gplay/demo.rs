@@ -145,6 +145,22 @@ fn is_demo_package(d: &Demo, package: &str) -> bool {
         .is_some_and(|p| p.iter().any(|p| p["packageName"] == package))
 }
 
+/// The packages of the fixture studio, in the shape of the Reporting API's
+/// `apps:search` (`packageName` + `title`): what `play-mcp --check` reports in
+/// demo mode.
+pub fn fixture_apps() -> Vec<Value> {
+    let d = Demo::new();
+    let w = d.world.lock().unwrap_or_else(|e| e.into_inner());
+    w["packages"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|p| json!({ "packageName": p["packageName"], "title": p["appName"] }))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn err(status: u16, message: &str) -> Answer {
     Some((status, Value::Null, Some(message.to_string())))
 }
@@ -496,9 +512,14 @@ fn dispatch(
         }
         "monetization_onetimeproducts_get" | "inappproducts_get" => {
             let w = d.world.lock().unwrap_or_else(|e| e.into_inner());
+            // The legacy operation names the product `sku`, the current one `productId`.
+            let key = match str_arg(g, "productId") {
+                k if !k.is_empty() => k,
+                _ => str_arg(g, "sku"),
+            };
             match w["oneTimeProducts"]
                 .as_array()
-                .and_then(|a| a.iter().find(|p| p["productId"] == str_arg(g, "productId")))
+                .and_then(|a| a.iter().find(|p| p["productId"] == key))
             {
                 Some(p) => ok(200, p.clone()),
                 None => err(404, "Product not found (demo)."),
@@ -845,5 +866,36 @@ mod tests {
         args.path_params.remove("packageName");
         let out = r.block_on(call(&d, &edits, integrity, &args));
         assert!(out.text.unwrap_err().contains("Not available in demo mode"));
+    }
+
+    #[test]
+    fn legacy_product_lookup_accepts_the_sku_parameter() {
+        let d = Arc::new(Demo::new());
+        let edits = EditRegistry::default();
+        let r = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let get = crate::data::gplay_tools()
+            .tools
+            .into_iter()
+            .find(|t| t.name == "inappproducts_get")
+            .expect("legacy product lookup is in the catalog");
+        // The catalog identifies a legacy product by `sku`, not by `productId`.
+        assert!(get.path_params.iter().any(|p| p.name == "sku"));
+        let by_sku = r.block_on(call(
+            &d,
+            &edits,
+            &get,
+            &g(&[("packageName", "dev.fixture.app"), ("sku", "coins_small")]),
+        ));
+        assert!(by_sku.text.unwrap().contains("coins_small"));
+        let unknown = r.block_on(call(
+            &d,
+            &edits,
+            &get,
+            &g(&[("packageName", "dev.fixture.app"), ("sku", "nope")]),
+        ));
+        assert!(unknown.text.unwrap_err().contains("Product not found"));
     }
 }

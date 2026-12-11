@@ -5,8 +5,9 @@
 //! two add-ons) with the real submission state machine: create refuses while a
 //! pending submission exists, status walks CommitStarted -> PreProcessing ->
 //! Certification -> Publishing -> Published, ingestion fails with
-//! `MissingFiles` when a declared package was never uploaded, and a committed
-//! submission can no longer be updated or deleted.
+//! `MissingFiles` when a declared package was never uploaded (and stays failed
+//! until that submission is deleted), and a committed submission can no longer
+//! be updated or deleted.
 
 use super::error::MsError;
 use super::http::Args;
@@ -503,6 +504,11 @@ fn missing_packages(s: &Sub, uploaded: &[String]) -> Vec<String> {
 
 /// One status poll of a committed submission.
 fn advance(s: &mut Sub, uploaded: &[String]) -> Value {
+    // A failure is final in Partner Center: the submission keeps answering the
+    // same state until it is deleted and replaced, however often it is polled.
+    if s.body["status"] == "PreProcessingFailed" {
+        return status_value(s);
+    }
     s.polls += 1;
     let status = match s.polls {
         1 => "CommitStarted",
@@ -667,10 +673,12 @@ fn status_sub(w: &mut World, parent: Parent<'_>, sub_id: &str) -> Result<Value, 
 fn delete_sub(w: &mut World, parent: Parent<'_>, sub_id: &str) -> Result<DemoOut, MsError> {
     let (pending, _, _) = slots(w, &parent)?;
     match pending.as_ref() {
-        Some(s) if s.id == sub_id && s.committed => Err(conflict(
-            "InvalidOperation",
-            "A committed submission cannot be deleted; wait until publishing finished or it failed.",
-        )),
+        Some(s) if s.id == sub_id && s.committed && s.body["status"] != "PreProcessingFailed" => {
+            Err(conflict(
+                "InvalidOperation",
+                "A committed submission cannot be deleted while publishing is in progress; wait until publishing finished or it failed.",
+            ))
+        }
         Some(s) if s.id == sub_id => {
             pending.take();
             Ok(DemoOut::NoContent)
@@ -1163,7 +1171,13 @@ mod tests {
         let st = json_of(run(&d, "applications_submissions_status", &s, None).await);
         assert_eq!(st["status"], "PreProcessingFailed");
         assert_eq!(st["statusDetails"]["errors"][0]["code"], "MissingFiles");
-        // committed -> cannot update or delete
+        // the failure is final: polling again answers the same state
+        let again = json_of(run(&d, "applications_submissions_status", &s, None).await);
+        assert_eq!(
+            again["status"], "PreProcessingFailed",
+            "a failed submission never resumes"
+        );
+        // committed -> cannot be updated
         assert_eq!(
             err_of(
                 run(
@@ -1177,6 +1191,25 @@ mod tests {
             .status,
             409
         );
+        // failed -> the submission can be deleted, and only then a new one created
+        assert!(matches!(
+            run(&d, "applications_submissions_delete", &s, None).await,
+            DemoOut::NoContent
+        ));
+        let replacement = json_of(run(&d, "applications_submissions_create", &app, None).await);
+        assert_ne!(replacement["id"], json!(sid.as_str()));
+    }
+
+    #[tokio::test]
+    async fn a_submission_in_progress_cannot_be_deleted() {
+        let d = std::sync::Arc::new(Demo::new());
+        let app = [("applicationId", "9NBLGGH4R315")];
+        let created = json_of(run(&d, "applications_submissions_create", &app, None).await);
+        let sid = created["id"].as_str().unwrap().to_string();
+        let s = [("applicationId", "9NBLGGH4R315"), ("submissionId", &sid)];
+        run(&d, "applications_submissions_commit", &s, None).await;
+        let first = json_of(run(&d, "applications_submissions_status", &s, None).await);
+        assert_eq!(first["status"], "CommitStarted");
         assert_eq!(
             err_of(run(&d, "applications_submissions_delete", &s, None).await).status,
             409
