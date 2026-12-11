@@ -660,19 +660,28 @@ fix release, or replace the build before the review starts (costs the queue posi
 
 ### Found, not fixed (decisions or work outside this pass)
 
-- **Play Console Hub shows no app to pick with the ggops service account.** The app list
-  comes from the Play Developer Reporting API, which is not enabled in project
-  `ggops-516409`: `play-mcp --check` passes (`ok: true`) with `apps: []` and one warning. The
-  same cause makes 14 reporting operations answer 403 against the live account; 4 more (Play
-  Games Services) are not enabled either, `applications_listHidden` needs a scope the key does
-  not carry, and the two legacy `inappproducts_*` reads are closed by Google ("migrate to the
-  new publishing API") - they can never succeed for real. Enabling
-  `playdeveloperreporting.googleapis.com` (and the Games Services API) in that project removes
-  most of it.
-- **MS Store `applications_submissions_pricetiers` answers 404 on the live API** for the
-  account's pending submission (`1152921505702383474` on `9NJSGLJX148X`). The catalog path is
-  the documented one and a direct call with the same token answers 404 as well, so the
-  operation is wired correctly and simply cannot be verified with this account.
+- **Play with the ggops service account - what is still blocked.** The app list comes from the
+  Play Developer Reporting API; the owner enabled it in `ggops-516409` on 2026-12-12, so
+  `play-mcp --check` now passes with 18 apps and no warning and the Hub has an app to pick.
+  Measured again against the live account: of the 53 non-edit GET operations 22 answer, 24 more
+  are reachable (placeholder ids get 400/404), 7 were blocked. Play Console admin rights cover
+  none of the causes - each Google API is enabled separately in the service account's project:
+  4 Play Games Services reads need the **Google Play Games Services Publishing API**
+  (`gamesconfiguration.googleapis.com`), `applications_listHidden` needs the **Google Play
+  Games Services Management API** (`gamesmanagement.googleapis.com`) - it first answered
+  "insufficient authentication scopes" because the default scopes did not request `games`
+  although the catalog declares it for all 18 Game Management operations (fixed: the defaults
+  include it now) - and the two legacy `inappproducts_*` reads are closed by Google ("migrate
+  to the new publishing API") so they can never succeed for real; their hint names the
+  `monetization_*` replacements. Enabling those two APIs in the project is all that is left.
+- **MS Store `applications_submissions_pricetiers` has no route in production.** The catalog path
+  is the documented one (`GET .../submissions/{submissionId}/priceTiers`, docs updated 2026-11-26)
+  and the request is right, but the API answers 404 on all five submissions of the account (four
+  published, one pending) - and without a token it answers 404 where every existing route answers
+  401 and only made-up routes answer 404. The endpoint is documented but not deployed for this
+  account (or not yet at all). Until Microsoft enables it the operation cannot succeed: its
+  description, the skill `msstore-update-listing` and its 404 hint say so and name the documented
+  ids to use instead. The demo still rehearses the documented response.
 - **No upload operation for flight or add-on submissions** in `msstore-mcp` (only
   `applications_submissions_uploadarchive`). In the demo a flight submission with
   `PendingUpload` packages therefore fails preprocessing, as it would for real.
