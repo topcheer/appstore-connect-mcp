@@ -108,18 +108,34 @@ enum CredentialStore {
     }
 
     /// Verify against Apple through the bundled helper: `asc-mcp --check` prints
-    /// `{"ok":true,"apps":N}` and exits 0, or `{"ok":false,"error":…}` and exits 1.
+    /// its report (pretty-printed) and exits 0, or `{"ok":false,"error":…}` and exits 1.
     static func check(_ key: APIKey) async throws -> KeyInfo {
         guard Helper.exists else { throw CredentialStoreError.helperMissing }
         try save(key)
         let out = try await runHelper(arguments: ["--check"], env: ["APP_STORE_CONNECT_CREDENTIALS_FILE": credentialsURL.path])
-        let line = out.split(separator: "\n").first.map(String.init) ?? ""
-        guard let data = line.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        return KeyInfo(keyId: key.keyId, apps: try checkReport(out), verifiedAt: Date())
+    }
+
+    /// The app count reported by `asc-mcp --check`. The helper pretty-prints the
+    /// report (its first line is only `{`), so the whole output is parsed; a
+    /// one-line report is still accepted. Reading only the first line made every
+    /// valid key fail with "Unexpected reply from the key check" in each build
+    /// packaged after the helper stopped printing on one line (2026-12-04).
+    static func checkReport(_ out: String) throws -> Int {
+        let trimmed = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        var report: [String: Any]?
+        for candidate in [trimmed, trimmed.split(separator: "\n").first.map(String.init) ?? ""] {
+            if let data = candidate.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                report = obj
+                break
+            }
+        }
+        guard let obj = report else {
             throw CredentialStoreError.badOutput(out.prefix(200).description)
         }
         if let ok = obj["ok"] as? Bool, ok, let apps = obj["apps"] as? Int {
-            return KeyInfo(keyId: key.keyId, apps: apps, verifiedAt: Date())
+            return apps
         }
         let message = (obj["error"] as? String) ?? "Apple rejected the key."
         throw CredentialStoreError.badOutput(message)

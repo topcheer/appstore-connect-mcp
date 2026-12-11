@@ -56,6 +56,44 @@ final class HelperSpawnTests: XCTestCase {
         try assertInAppEntitlements(of: inApp)
     }
 
+    // MARK: key check report
+
+    /// `asc-mcp --check` pretty-prints its report, so its first line is only `{`.
+    /// Reading that line alone made every valid key fail ("Unexpected reply from
+    /// the key check") in each build packaged since 2026-12-04.
+    func testKeyCheckReadsThePrettyPrintedAndTheOneLineReport() throws {
+        XCTAssertEqual(try CredentialStore.checkReport("{\n  \"apps\": 33,\n  \"ok\": true\n}\n"), 33)
+        XCTAssertEqual(try CredentialStore.checkReport("{\"ok\":true,\"apps\":4}"), 4)
+    }
+
+    func testKeyCheckReportsTheHelperErrorAndUnreadableOutput() {
+        XCTAssertThrowsError(try CredentialStore.checkReport(
+            "{\n  \"error\": \"Missing APP_STORE_CONNECT_ISSUER_ID. Set it via env or CLI flag.\",\n  \"ok\": false\n}\n"
+        )) { error in
+            XCTAssertEqual(
+                (error as? CredentialStoreError)?.errorDescription,
+                "Unexpected reply from the key check. (Missing APP_STORE_CONNECT_ISSUER_ID. Set it via env or CLI flag.)")
+        }
+        for junk in ["", "{", "not json\n"] {
+            XCTAssertThrowsError(try CredentialStore.checkReport(junk)) { error in
+                XCTAssertEqual(
+                    (error as? CredentialStoreError)?.errorDescription,
+                    "Unexpected reply from the key check. (\(junk))", junk)
+            }
+        }
+    }
+
+    /// The report the bundled helper actually prints must be the report the app
+    /// reads. `MCP_DEMO=1` answers from fixtures, so the run needs no key and no
+    /// network; the app count is read the way `saveKey` reads it.
+    func testTheBundledHelpersKeyCheckReportIsUnderstood() async throws {
+        let out = try await CredentialStore.runHelper(
+            arguments: ["--check"],
+            env: ["MCP_DEMO": "1"],
+            executable: Helper.url(.appStoreConnect))
+        XCTAssertGreaterThan(try CredentialStore.checkReport(out), 0)
+    }
+
     /// App Store validation wants `app-sandbox` on every executable, and only the
     /// `inherit` pair lets the sandboxed app start it: the copy needs both.
     private func assertInAppEntitlements(of helper: URL) throws {
