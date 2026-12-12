@@ -407,6 +407,58 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
+## Current state (2026-12-13): Play Console Hub iOS 1.0.3 and MS Store Hub 1.0.1 submitted
+
+Owner's go at 03:20 CST (ship the Play Console Hub iOS fix as 1.0.3, and the MS Store Hub
+updates on both platforms with it). Read back through the API at 03:57 CST - all three
+**WAITING_FOR_REVIEW**, release type AFTER_APPROVAL:
+
+| App | Version | Build | appStoreVersion | reviewSubmission |
+|---|---|---|---|---|
+| Play Console Hub (6843005182) | iOS 1.0.3 | 6 `e61f0c62-0068-4842-b074-a2c5649b85a7` | `3ff0315e-fb2e-4c5f-8a9f-cfd68671c49e` | `3570e60d-efe1-48a0-85e3-602ed0129659` |
+| MS Store Hub (6844009904) | iOS 1.0.1 | 3 `a3151bf6-9eb3-4542-b81c-d17df30a664e` | `6f39b5fb-b9a4-4ecb-91c2-6925781c04ca` | `dca5d920-0bad-42af-aed1-f14e0cbbe47f` |
+| MS Store Hub (6844009904) | macOS 1.0.1 | 4 `ed433e91-0962-4069-a3c0-647c0f7ea908` | `d996a85e-174f-498c-bb5c-cd3133762b14` | `a6e27697-4de8-4168-9271-9ec4d9d844aa` |
+
+- Play Console Hub iOS 1.0.3 is the fix the 1.0.2 note described: `AppModel.installGoogle`
+  now returns the app count and the warnings the core attaches, and the key screen stays open
+  with a warning (or, when there is none, the sentence the Mac hub shows about granting the
+  service account access) instead of closing when a verified key lists nothing. The Games
+  Services scope and the refused-call hint ride along (core).
+- MS Store Hub 1.0.1 (iOS and macOS) ships the two server fixes made after the 1.0 builds: in
+  demo mode a submission that failed preprocessing can be deleted (it was stuck), and
+  `priceTiers` says the route does not exist in production and where prices are read. Same
+  `whatsNew` on both platforms; review notes and contact were inherited from 1.0, screenshots
+  were delivered again for the new versions.
+- `3570e60d` is no longer the empty leftover: `submit` reused it for Play Console Hub iOS 1.0.3.
+
+What this pass taught (each cost a retry):
+
+- **A Mac marketing version is pinned in `project.yml`, not passed to the script.**
+  `archive-macos.sh` overrides only `CURRENT_PROJECT_VERSION`; a target without a
+  `MARKETING_VERSION` archives on the default. The MS Store Hub Mac target had none, so
+  `BUILD_NUMBER=4` produced `MSStoreHub-1.0.0-4.pkg` (validation failed, nothing was uploaded).
+  `MARKETING_VERSION` 1.0.1 is now pinned under `MSStoreHubMac`. After editing `project.yml`
+  run `xcodegen generate`: `archive-macos.sh` does not regenerate the project
+  (`archive-appstore.sh` does).
+- **`attach` takes the expected build number as a fifth argument** -
+  `asc-version.mjs attach <appId> <versionId> <preReleaseVersion> <platform> <buildNumber>`.
+  Without it the script lists the candidates and exits 4. It read the wrong `argv` slot until
+  2026-12-13 and therefore never attached; fixed.
+- **No credential entry on the simulator from automation:** idb cannot type into the SwiftUI
+  `TextEditor` of the key sheet (`ui text` and hardware `ui key` produce nothing there, and the
+  paste menu comes up with three items that carry no label). So *verify & save* with a real
+  key was **not** run on the simulator for 1.0.3. What was run: the Debug build on a fresh
+  dedicated simulator (onboarding, key sheet with the three prerequisites), the `warnings`
+  parser extracted from the source against the real `--check` report, and the Release archive.
+  The zero-app branch has no fixture (the test account sees 18 apps): its first real report
+  will come from a user.
+- The dedicated Play simulator was missing (`run-sim.sh --play` refuses to start then): created
+  a new one (iPhone 17 Pro, iOS 27.2) and wrote its UDID to `.simulator-udid-play`.
+- `asc-version.mjs` prints `uploadedDate` in US Pacific time without a zone suffix and
+  `submitted=` in UTC: copy neither into a record as CST.
+- `pkgutil --expand` does not list the `.app` (it stays inside `Payload`); use
+  `--expand-full`.
+
 ## Current state (2026-12-12): the key-check fix submitted on all four versions
 
 Owner's go at 01:00 CST ("ship now; Mac: rebind a new build"). Read back through the API at
@@ -454,16 +506,16 @@ claims a key-check fix, Play Console Hub iOS 1.0.2 claims the key screen now exp
 verified key lists no app - iOS does not show that reason yet (`installGoogle` discards the
 `warnings` the core returns). `whatsNew` cannot be edited once a version is in review or live
 (409 STATE_ERROR), so the notes stand until the next version; a Play Console Hub iOS 1.0.3
-that shows the warning would make the sentence true. Lesson: before calling a shipped defect
+that shows the warning would make the sentence true (done: submitted as 1.0.3 on
+2026-12-13). Lesson: before calling a shipped defect
 "affected" on a platform, name the code path there - the iOS and Mac hubs share no UI code.
 
 Known small items / pending decisions (as of 12:57 CST):
 
-- **Pending, owner's call:** (1) a Play Console Hub iOS 1.0.3 that shows, when a verified key
-  lists no app, the warning the core returns (`AppModel.installGoogle` drops it today) - it
-  would also make the published 1.0.2 note true; (2) the inaccurate What's New of ASC Hub iOS
-  1.0.2 - only a new version can replace it; recommendation: leave it, the note names a
-  failure iOS users never had.
+- **Pending, owner's call:** the inaccurate What's New of ASC Hub iOS 1.0.2 - only a new
+  version can replace it; recommendation: leave it, the note names a failure iOS users never
+  had. (The other item, a Play Console Hub iOS 1.0.3 that shows why a verified key lists no
+  app, was submitted on 2026-12-13.)
 - **To improve:** the Play Games Services operations (`achievementConfigurations_*`,
   `leaderboardConfigurations_*`, `applications_listHidden`, the resets) take a numeric Play
   Games `applicationId`; a package name answers 400 "Invalid applicationId", and neither the
@@ -474,12 +526,11 @@ Known small items / pending decisions (as of 12:57 CST):
   `applications_submissions_pricetiers` has no route in production.
 - **Not verified on purpose:** the 133 Play write operations were never run against the live
   account (read-only rule).
-- **Leftover record:** one empty IOS reviewSubmission on Play Console Hub (`3570e60d`),
-  harmless.
+- **Leftover record:** none - `3570e60d` was reused for the Play Console Hub iOS 1.0.3
+  submission of 2026-12-13.
 - **Temp dir:** `/tmp/e2e` (67 MB: helper copies, the verification scripts `asc-version.mjs` /
-  `asc-state.mjs`, logs; no key material) stays until the ASC Hub macOS review ends (Play Console
-  Hub macOS was approved on 2026-12-13) - a rejection
-  needs `asc-version.mjs` (cancel, whatsNew, attach) to fix metadata - then delete it.
+  `asc-state.mjs`, logs; no key material) stays until the ASC Hub macOS review and the three submissions of 2026-12-13 end (Play Console
+  Hub macOS was approved on 2026-12-13) - a rejection needs `asc-version.mjs` (cancel, whatsNew, attach) to fix metadata - then delete it.
 
 New pitfalls from this pass (each cost a failed request or a retry):
 
@@ -511,7 +562,7 @@ New pitfalls from this pass (each cost a failed request or a retry):
   Services APIs on 2026-12-12, so only the two legacy `inappproducts_*` reads stay closed. The
   Play Games APIs take a numeric `applicationId`, not the package name (400 otherwise).
 
-Still open: one empty IOS reviewSubmission on Play Console Hub (`3570e60d`), as before.
+No empty reviewSubmission is left any more (2026-12-13: `3570e60d` was reused for iOS 1.0.3).
 05:27 CST read-back: Play Console Hub macOS `15d37c2a-…` **IN_REVIEW**, the other three still
 WAITING_FOR_REVIEW. Since then both iOS 1.0.2 (2026-12-12) and Play Console Hub macOS 1.0.1
 (2026-12-13) went live (see "Closed" above); ggops now reports on ASC Hub macOS only.
@@ -638,7 +689,7 @@ WAITING_FOR_REVIEW. Since then both iOS 1.0.2 (2026-12-12) and Play Console Hub 
    empty submission can be neither cancelled nor deleted, so each failed `submit` that created
    one burned a slot (three leaked IOS ones: 4c28a6b6, 36afd666, 3570e60d - since reused:
    4c28a6b6 for iOS 1.0.1, 36afd666 and f4ba6423 for the iOS 1.0.2 releases of 2026-12-12;
-   only 3570e60d is still empty) - `submit` now
+   3570e60d for the iOS 1.0.3 release of 2026-12-13 - none is left) - `submit` now
    reuses an open empty submission before creating a new one.
    **Outcome (2026-12-05):** iOS 1.0 READY_FOR_SALE (on the App Store, submission 648cab6b
    COMPLETE); macOS 1.0 still IN_REVIEW (submission aa97f16a).
@@ -715,6 +766,8 @@ WAITING_FOR_REVIEW. Since then both iOS 1.0.2 (2026-12-12) and Play Console Hub 
   the Mac app already used 1 and 2 (see the `beta` pitfall).
 - MS Store Hub (both platforms on 1.0): no update needed - the shipped builds are the
   current code and the listing already has the corrected copy (checked 2026-12-08).
+  Superseded on 2026-12-13: the two server fixes made after those builds went out as 1.0.1 on
+  both platforms (see the 2026-12-13 state).
 - **Listing copy.** `d9fc4a3` removed, from all three listings and the Today card, the claim
   that the key is "only unsealed while a paired client has a session" - it stays installed
   regardless of pairing. Pushed on 2026-12-08 with the two iOS 1.0.1 submissions (ASC Hub,
@@ -731,8 +784,8 @@ WAITING_FOR_REVIEW. Since then both iOS 1.0.2 (2026-12-12) and Play Console Hub 
   corrected its description in place, it was rebound to build 5 and resubmitted
   (`15d37c2a-…`). Approved on 2026-12-13: 1.0.1 is live on build 5 and carries the corrected
   sentence, so macOS users see it after the update; no 1.0.2 was needed.
-- Leftover (updated 2026-12-12): one empty `READY_FOR_REVIEW` IOS reviewSubmission is left,
-  `3570e60d-efe1-48a0-85e3-602ed0129659` on Play Console Hub. The others were consumed:
+- Leftover (updated 2026-12-13): none. `3570e60d-efe1-48a0-85e3-602ed0129659` was reused
+  for Play Console Hub iOS 1.0.3. The others were consumed:
   `4c28a6b6-...` for iOS 1.0.1, `36afd666-32e3-4c87-825b-7408cd43e22e` for Play Console Hub
   iOS 1.0.2 and `f4ba6423-837b-41f1-b654-86825987882a` for ASC Hub iOS 1.0.2 (both COMPLETE on
   2026-12-12, nothing to poll); ASC Hub's Mac counterpart `029f3daf-...` was reused for the

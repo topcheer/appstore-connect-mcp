@@ -159,6 +159,15 @@ enum GoogleOnboarding {
                      url: URL(string: "https://play.google.com/console/")!),
     ]
 
+    /// The warnings the core attaches to a verified key (for example the Reporting
+    /// API not being usable), passed through so the key screen can show them.
+    static func warnings(in check: [String: Any]) -> [String] {
+        (check["warnings"] as? [Any] ?? []).compactMap { $0 as? String }
+    }
+    /// Why a verified key may still list nothing, and how to change that - the same
+    /// sentence the Mac hub shows.
+    static let noAppHint = "The service account can see no app: add its email under Play Console > Users and permissions with access to the app, then verify again. An app appears only after its first release."
+
     static func validate(_ json: String) throws -> GoogleKeySummary {
         let trimmed = json.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let data = trimmed.data(using: .utf8),

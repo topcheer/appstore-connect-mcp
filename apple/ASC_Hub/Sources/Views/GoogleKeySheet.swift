@@ -13,6 +13,8 @@ struct GoogleKeySheet: View {
     @State private var working = false
     @State private var error: String?
     @State private var showPrerequisites = true
+    @State private var notice: String?
+    @State private var savedWithNoApp = false
 
     var body: some View {
         NavigationStack {
@@ -43,10 +45,13 @@ struct GoogleKeySheet: View {
                 }
                 if working { ProgressView("Verifying with Google...") }
                 if let error { Text(error).foregroundStyle(Theme.failure).font(.caption) }
+                if let notice {
+                    Label(notice, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(Theme.warning)
+                }
             }
             .navigationTitle("Google Play key")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(savedWithNoApp ? "Close" : "Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Verify & save") { Task { await save() } }
                         .disabled(text.isEmpty || working)
@@ -76,7 +81,14 @@ struct GoogleKeySheet: View {
         working = true
         defer { working = false }
         do {
-            try await model.installGoogle(serviceAccountJson: text, remember: remember)
+            let result = try await model.installGoogle(serviceAccountJson: text, remember: remember)
+            if result.apps == 0 {
+                // Verified and saved, but nothing to list: say why and how to grant access
+                // instead of closing silently (the same hint the Mac hub shows).
+                savedWithNoApp = true
+                notice = result.warnings.first ?? GoogleOnboarding.noAppHint
+                return
+            }
             dismiss()
         } catch {
             self.error = error.localizedDescription

@@ -455,8 +455,10 @@ final class AppModel: ObservableObject {
 
     /// Play Console Hub onboarding (R-IOS-2): validate the service-account JSON
     /// locally, verify it through the core, remember the packages it can see and
-    /// pick the default package.
-    func installGoogle(serviceAccountJson: String, remember: Bool) async throws {
+    /// pick the default package. Returns how many apps the key can see and the core's
+    /// warnings, so the key screen can explain a verified key that sees none.
+    @discardableResult
+    func installGoogle(serviceAccountJson: String, remember: Bool) async throws -> (apps: Int, warnings: [String]) {
         // `validate` only checks the file and returns a summary; the trimmed JSON is
         // what the core receives and what the Keychain remembers.
         _ = try GoogleOnboarding.validate(serviceAccountJson)
@@ -464,12 +466,14 @@ final class AppModel: ObservableObject {
         let r = try await run { Rust.installGoogleCredentials(serviceAccountJson: text, remember: remember) }
         let checked = try Rust.checked(r)
         let packages = GoogleOnboarding.apps(in: checked)
+        let warnings = GoogleOnboarding.warnings(in: checked)
         GoogleOnboarding.storePackages(packages, defaults: UserDefaults.standard)
         if remember {
             try SecureStore.save(GoogleCredentialsHandoff(serviceAccountJson: text, remember: remember), service: store.keychainService)
         }
         refreshState()
         loadApps()
+        return (packages.count, warnings)
     }
 
     func restoreGoogle(_ saved: GoogleCredentialsHandoff) async {
