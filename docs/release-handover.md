@@ -402,16 +402,31 @@ Owner's go at 01:00 CST ("ship now; Mac: rebind a new build"). Read back through
 
 | App | Version | Build | reviewSubmission | What changed |
 |---|---|---|---|---|
-| ASC Hub iOS | **1.0.2** (`61ec1201-42e2-4579-97a3-3f8cb893b6b9`) | 6 | `f4ba6423-…` (the open empty IOS one) | the whole-report key check |
+| ASC Hub iOS | **1.0.2** (`61ec1201-42e2-4579-97a3-3f8cb893b6b9`) | 6 | `f4ba6423-…` (the open empty IOS one) | live by 12:57 CST - no user-visible change (see the correction) |
 | ASC Hub macOS | 1.0 (`f0916859-…`) | **7** (was 5) | `bc48857b-…` (new; `029f3daf-…` canceled) | same, build replaced before the review started |
-| Play Console Hub iOS | **1.0.2** (`18f507e2-93ce-4dcc-9717-8d84229e47d9`) | 4 | `36afd666-…` (the open empty IOS one) | prerequisites text, check warnings, helper with the `games` scope |
+| Play Console Hub iOS | **1.0.2** (`18f507e2-93ce-4dcc-9717-8d84229e47d9`) | 4 | `36afd666-…` (the open empty IOS one) | live by 12:57 CST - only the core changes are real (see the correction) |
 | Play Console Hub macOS | 1.0.1 (`9b6ac2d2-…`) | **5** (was 2) | `15d37c2a-…` (new; `e087a17c-…` canceled) | same, plus the corrected description sentence (run `text` in place - no 1.0.2 needed) |
 
 Build numbers are shared by both platforms of a universal app: ASC Hub has used 1-7,
 Play Console Hub 1-5. Store pointers updated: `aschub-metadata.mjs` (VERSION, APP_INFO),
 `play-console-hub.ids.json` (version, appInfo, macAppInfo), `listing.json` / `listing-play.json`
-(`whatsNew`). Live versions are untouched: ASC Hub iOS 1.0.1 (3), Play Console Hub iOS 1.0.1 (3)
-and macOS 1.0 (1).
+(`whatsNew`). At 01:48 the live versions were untouched (ASC Hub iOS 1.0.1 (3), Play Console Hub
+iOS 1.0.1 (3) and macOS 1.0 (1)); by 12:57 CST both iOS 1.0.2 had replaced them.
+
+**Correction (12:57 CST, same day).** The two iOS submissions rest on a wrong analysis and
+their What's New overstates them. The iOS targets (`ASC_Hub`, `PlayConsoleHub`, `MSStoreHub`)
+compile `Sources/` plus the Rust core only - no HubKit: the key check runs in process
+(`Rust.setCredentials` / `installGoogleCredentials` -> `asc_set_credentials`, JSON built in
+Rust), so iOS never had the "Unexpected reply from the key check" defect, and its Google key
+sheet (`Views/GoogleKeySheet.swift`) has always carried the three-step prerequisites checklist.
+What builds 6 and 4 really carry is the refreshed core (the `games` scope and the error hints
+for Google Play; nothing visible for ASC Hub). The published notes say more: ASC Hub iOS 1.0.2
+claims a key-check fix, Play Console Hub iOS 1.0.2 claims the key screen now explains why a
+verified key lists no app - iOS does not show that reason yet (`installGoogle` discards the
+`warnings` the core returns). `whatsNew` cannot be edited once a version is in review or live
+(409 STATE_ERROR), so the notes stand until the next version; a Play Console Hub iOS 1.0.3
+that shows the warning would make the sentence true. Lesson: before calling a shipped defect
+"affected" on a platform, name the code path there - the iOS and Mac hubs share no UI code.
 
 New pitfalls from this pass (each cost a failed request or a retry):
 
@@ -696,16 +711,19 @@ only `{`. `CredentialStore.check` read that first line only, so `HubModel.saveKe
 but `keyInfo` never was, so onboarding never completed. Reproduced with the helper embedded in
 the shipped builds (`apple/ASC_Hub/Prebuilt/asc-mcp` of 2026-12-09) and the HubKit parser
 verbatim. Not caught because the owner's devices were verified before 2026-12-04 and App
-Review uses the keyless demo mode. Affected: **ASC Hub iOS 1.0 and 1.0.1 (live since
-2026-12-09) and ASC Hub for Mac 1.0 build 5 (waiting for review)**. Play Console Hub and MS
-Store Hub parse the whole output and are not affected. Fix: `checkReport(_:)` reads the whole
+Review uses the keyless demo mode. Affected: **ASC Hub for Mac 1.0 build 5 only**. (Corrected 2026-12-12: this sentence first
+named ASC Hub iOS 1.0 and 1.0.1 as affected - wrong. The iOS targets do not compile HubKit;
+they verify in process through `asc_set_credentials`, which returns JSON built in Rust, so iOS
+never showed this error.) Play Console Hub and MS Store Hub (Mac) parse the whole output and
+are not affected. Fix: `checkReport(_:)` reads the whole
 report and still accepts a one-line one; tests in `HelperSpawnTests` (pretty and one-line
 report, helper error, unreadable output, and the bundled helper's own demo report).
 **Owner decision:** iOS needs 1.0.2; for macOS either let build 5 through and follow with a
 fix release, or replace the build before the review starts (costs the queue position).
 **Submitted on the owner's go (2026-12-12 01:32-01:47 CST):** iOS 1.0.2 (6) and macOS 1.0
-on build 7 - see "Current state (2026-12-12)" at the top of this chapter. Until Apple approves
-them the live ASC Hub iOS 1.0.1 (3) still rejects every valid key.
+on build 7 - see "Current state (2026-12-12)" at the top of this chapter. Only the Mac app
+needs it: iOS 1.0.2 (6) went live the same day with no user-visible change (see the
+correction there).
 
 ### Fixed in the same change (demo mode and `--check`)
 
