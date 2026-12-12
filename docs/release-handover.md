@@ -426,9 +426,15 @@ Owner's go at 01:00 CST ("ship now; Mac: rebind a new build"). Read back through
 - Play Console Hub iOS 1.0.2: `36afd666-32e3-4c87-825b-7408cd43e22e` COMPLETE, item APPROVED;
   version `18f507e2-93ce-4dcc-9717-8d84229e47d9` READY_FOR_SALE on build 4.
 
-Nobody polls these two any more. **Still open:** ASC Hub macOS `bc48857b-aa50-48bd-a68f-74ed41eceae4`
-(WAITING_FOR_REVIEW) and Play Console Hub macOS `15d37c2a-1487-414c-89cd-0d19879add35`
-(IN_REVIEW); ggops reports their approval / rejection only.
+Nobody polls these two any more.
+
+**Closed 2026-12-13 (ggops patrol 01:22 CST):** Play Console Hub macOS 1.0.1 -
+`15d37c2a-1487-414c-89cd-0d19879add35` COMPLETE, item APPROVED; version
+`9b6ac2d2-bb1e-4b3f-8cc2-7e2894e48c95` READY_FOR_SALE on build 5 (AFTER_APPROVAL). The
+corrected description sentence is live with it; no macOS 1.0.2 follow-up. Nobody polls it.
+
+**Still open:** ASC Hub macOS `bc48857b-aa50-48bd-a68f-74ed41eceae4` (WAITING_FOR_REVIEW) - the
+key-check fix for the Mac app; ggops reports its approval / rejection only.
 
 Build numbers are shared by both platforms of a universal app: ASC Hub has used 1-7,
 Play Console Hub 1-5. Store pointers updated: `aschub-metadata.mjs` (VERSION, APP_INFO),
@@ -471,7 +477,8 @@ Known small items / pending decisions (as of 12:57 CST):
 - **Leftover record:** one empty IOS reviewSubmission on Play Console Hub (`3570e60d`),
   harmless.
 - **Temp dir:** `/tmp/e2e` (67 MB: helper copies, the verification scripts `asc-version.mjs` /
-  `asc-state.mjs`, logs; no key material) stays until the two macOS reviews end - a rejection
+  `asc-state.mjs`, logs; no key material) stays until the ASC Hub macOS review ends (Play Console
+  Hub macOS was approved on 2026-12-13) - a rejection
   needs `asc-version.mjs` (cancel, whatsNew, attach) to fix metadata - then delete it.
 
 New pitfalls from this pass (each cost a failed request or a retry):
@@ -506,8 +513,8 @@ New pitfalls from this pass (each cost a failed request or a retry):
 
 Still open: one empty IOS reviewSubmission on Play Console Hub (`3570e60d`), as before.
 05:27 CST read-back: Play Console Hub macOS `15d37c2a-…` **IN_REVIEW**, the other three still
-WAITING_FOR_REVIEW. Since then both iOS 1.0.2 went live (see "Closed" above); ggops now
-reports on the two macOS submissions only.
+WAITING_FOR_REVIEW. Since then both iOS 1.0.2 (2026-12-12) and Play Console Hub macOS 1.0.1
+(2026-12-13) went live (see "Closed" above); ggops now reports on ASC Hub macOS only.
 
 ## Current state (2026-12-09)
 
@@ -722,8 +729,8 @@ reports on the two macOS submissions only.
   **Done on 2026-12-12, without a 1.0.2:** the in-review macOS 1.0.1 was withdrawn
   (`PATCH {canceled:true}` on `e087a17c-…`), which makes the version editable again; `text`
   corrected its description in place, it was rebound to build 5 and resubmitted
-  (`15d37c2a-…`, IN_REVIEW at 05:27 CST). The live macOS 1.0 shows the corrected sentence
-  once 1.0.1 is approved.
+  (`15d37c2a-…`). Approved on 2026-12-13: 1.0.1 is live on build 5 and carries the corrected
+  sentence, so macOS users see it after the update; no 1.0.2 was needed.
 - Leftover (updated 2026-12-12): one empty `READY_FOR_REVIEW` IOS reviewSubmission is left,
   `3570e60d-efe1-48a0-85e3-602ed0129659` on Play Console Hub. The others were consumed:
   `4c28a6b6-...` for iOS 1.0.1, `36afd666-32e3-4c87-825b-7408cd43e22e` for Play Console Hub
