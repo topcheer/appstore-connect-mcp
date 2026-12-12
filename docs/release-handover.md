@@ -211,7 +211,13 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
   helper (2026-12-09: an archive made right after a cli.rs change still held the 12-07 helper).
   Check the pkg, not the tree: `pkgutil --expand-full`, `strings` the bundled helper for a string
   the change added, and run a copy of it (re-signed ad hoc without the sandbox entitlement) through
-  the exact command the review notes give.
+  the exact command the review notes give. The user-level ggcode MCP server `google-play`
+  (2026-12-12) runs its own plain copy of the play helper, `~/.local/bin/play-mcp`, made with
+  `lipo -create` from `rust/target/{aarch64,x86_64}-apple-darwin/release/play-mcp` right after
+  that build (no sandbox entitlement, no proxy needed; credentials via
+  `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE` in `~/.ggcode/mcp_servers.yaml`) - re-make it after a Rust
+  change, or the server keeps the old code. `BIN=play-mcp bash install.sh` installs the released
+  build there instead.
 - Review notes must describe the platform's real UI and a path that works without credentials.
   ASC Hub for Mac 1.0 was rejected on 2026-12-09: its notes told the reviewer to open the iOS
   app's "Activity / Catalog screens" (the Mac app is a menu-bar popover) and to start the server
