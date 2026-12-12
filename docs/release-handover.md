@@ -419,6 +419,17 @@ Owner's go at 01:00 CST ("ship now; Mac: rebind a new build"). Read back through
 | Play Console Hub iOS | **1.0.2** (`18f507e2-93ce-4dcc-9717-8d84229e47d9`) | 4 | `36afd666-…` (the open empty IOS one) | live by 12:57 CST - only the core changes are real (see the correction) |
 | Play Console Hub macOS | 1.0.1 (`9b6ac2d2-…`) | **5** (was 2) | `15d37c2a-…` (new; `e087a17c-…` canceled) | same, plus the corrected description sentence (run `text` in place - no 1.0.2 needed) |
 
+**Closed 2026-12-12 (ggops patrol 21:24 CST; same result as the 12:57 CST read-back):**
+
+- ASC Hub iOS 1.0.2: `f4ba6423-837b-41f1-b654-86825987882a` COMPLETE, item APPROVED; version
+  `61ec1201-42e2-4579-97a3-3f8cb893b6b9` READY_FOR_SALE on build 6.
+- Play Console Hub iOS 1.0.2: `36afd666-32e3-4c87-825b-7408cd43e22e` COMPLETE, item APPROVED;
+  version `18f507e2-93ce-4dcc-9717-8d84229e47d9` READY_FOR_SALE on build 4.
+
+Nobody polls these two any more. **Still open:** ASC Hub macOS `bc48857b-aa50-48bd-a68f-74ed41eceae4`
+(WAITING_FOR_REVIEW) and Play Console Hub macOS `15d37c2a-1487-414c-89cd-0d19879add35`
+(IN_REVIEW); ggops reports their approval / rejection only.
+
 Build numbers are shared by both platforms of a universal app: ASC Hub has used 1-7,
 Play Console Hub 1-5. Store pointers updated: `aschub-metadata.mjs` (VERSION, APP_INFO),
 `play-console-hub.ids.json` (version, appInfo, macAppInfo), `listing.json` / `listing-play.json`
@@ -494,8 +505,9 @@ New pitfalls from this pass (each cost a failed request or a retry):
   Play Games APIs take a numeric `applicationId`, not the package name (400 otherwise).
 
 Still open: one empty IOS reviewSubmission on Play Console Hub (`3570e60d`), as before.
-05:27 CST read-back: Play Console Hub macOS `15d37c2a-…` is **IN_REVIEW**, the other three
-still WAITING_FOR_REVIEW. ggops tracks all four and reports approval / rejection only.
+05:27 CST read-back: Play Console Hub macOS `15d37c2a-…` **IN_REVIEW**, the other three still
+WAITING_FOR_REVIEW. Since then both iOS 1.0.2 went live (see "Closed" above); ggops now
+reports on the two macOS submissions only.
 
 ## Current state (2026-12-09)
 
@@ -617,7 +629,9 @@ still WAITING_FOR_REVIEW. ggops tracks all four and reports approval / rejection
    appStoreVersions) - `submit` sets DOES_NOT_USE_THIRD_PARTY_CONTENT when missing; (b) Apple
    caps concurrent submissions per app (CONCURRENT_REVIEW_SUBMISSION_LIMIT_EXCEEDED, 5) and an
    empty submission can be neither cancelled nor deleted, so each failed `submit` that created
-   one burned a slot (three leaked IOS ones: 4c28a6b6, 36afd666, 3570e60d) - `submit` now
+   one burned a slot (three leaked IOS ones: 4c28a6b6, 36afd666, 3570e60d - since reused:
+   4c28a6b6 for iOS 1.0.1, 36afd666 and f4ba6423 for the iOS 1.0.2 releases of 2026-12-12;
+   only 3570e60d is still empty) - `submit` now
    reuses an open empty submission before creating a new one.
    **Outcome (2026-12-05):** iOS 1.0 READY_FOR_SALE (on the App Store, submission 648cab6b
    COMPLETE); macOS 1.0 still IN_REVIEW (submission aa97f16a).
@@ -710,11 +724,13 @@ still WAITING_FOR_REVIEW. ggops tracks all four and reports approval / rejection
   corrected its description in place, it was rebound to build 5 and resubmitted
   (`15d37c2a-…`, IN_REVIEW at 05:27 CST). The live macOS 1.0 shows the corrected sentence
   once 1.0.1 is approved.
-- Leftover: two empty `READY_FOR_REVIEW` IOS reviewSubmissions on Play Console Hub
-  (`36afd666-...`, `3570e60d-...`) from 2026-12-04; a third one (`4c28a6b6-...`) was
-  reused for iOS 1.0.1. One on ASC Hub (`f4ba6423-...`); its Mac counterpart
-  (`029f3daf-...`) was reused for the 1.0 re-submission. Harmless (no items) and cannot be deleted through the API;
-  `submit` reuses one whenever it needs a submission.
+- Leftover (updated 2026-12-12): one empty `READY_FOR_REVIEW` IOS reviewSubmission is left,
+  `3570e60d-efe1-48a0-85e3-602ed0129659` on Play Console Hub. The others were consumed:
+  `4c28a6b6-...` for iOS 1.0.1, `36afd666-32e3-4c87-825b-7408cd43e22e` for Play Console Hub
+  iOS 1.0.2 and `f4ba6423-837b-41f1-b654-86825987882a` for ASC Hub iOS 1.0.2 (both COMPLETE on
+  2026-12-12, nothing to poll); ASC Hub's Mac counterpart `029f3daf-...` was reused for the
+  1.0 re-submission and then canceled on 2026-12-12. An empty submission is harmless (no
+  items) and cannot be deleted through the API; `submit` reuses it when it needs one.
 
 ## Verification pass 2026-12-11: Play and MS Store servers, and a shipped key-check defect
 
