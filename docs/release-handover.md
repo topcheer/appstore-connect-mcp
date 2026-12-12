@@ -428,6 +428,29 @@ verified key lists no app - iOS does not show that reason yet (`installGoogle` d
 that shows the warning would make the sentence true. Lesson: before calling a shipped defect
 "affected" on a platform, name the code path there - the iOS and Mac hubs share no UI code.
 
+Known small items / pending decisions (as of 12:57 CST):
+
+- **Pending, owner's call:** (1) a Play Console Hub iOS 1.0.3 that shows, when a verified key
+  lists no app, the warning the core returns (`AppModel.installGoogle` drops it today) - it
+  would also make the published 1.0.2 note true; (2) the inaccurate What's New of ASC Hub iOS
+  1.0.2 - only a new version can replace it; recommendation: leave it, the note names a
+  failure iOS users never had.
+- **To improve:** the Play Games Services operations (`achievementConfigurations_*`,
+  `leaderboardConfigurations_*`, `applications_listHidden`, the resets) take a numeric Play
+  Games `applicationId`; a package name answers 400 "Invalid applicationId", and neither the
+  parameter description nor the hint says so.
+- **Outside our control:** Google has closed the legacy `inappproducts_get` /
+  `inappproducts_list` for the account (the hint names the `monetization_onetimeproducts_*` /
+  `monetization_subscriptions_*` replacements); Microsoft's
+  `applications_submissions_pricetiers` has no route in production.
+- **Not verified on purpose:** the 133 Play write operations were never run against the live
+  account (read-only rule).
+- **Leftover record:** one empty IOS reviewSubmission on Play Console Hub (`3570e60d`),
+  harmless.
+- **Temp dir:** `/tmp/e2e` (67 MB: helper copies, the verification scripts `asc-version.mjs` /
+  `asc-state.mjs`, logs; no key material) stays until the two macOS reviews end - a rejection
+  needs `asc-version.mjs` (cancel, whatsNew, attach) to fix metadata - then delete it.
+
 New pitfalls from this pass (each cost a failed request or a retry):
 
 - **appInfo ids rotate.** The iOS appInfo recorded on 2026-12-8 (`f5e3758a` ASC Hub,
