@@ -217,7 +217,13 @@ success is the version state `WAITING_FOR_REVIEW`. Release type is `AFTER_APPROV
   that build (no sandbox entitlement, no proxy needed; credentials via
   `GOOGLE_PLAY_SERVICE_ACCOUNT_FILE` in `~/.ggcode/mcp_servers.yaml`) - re-make it after a Rust
   change, or the server keeps the old code. `BIN=play-mcp bash install.sh` installs the released
-  build there instead.
+  build there instead. `microsoft-store` is set up the same way: `~/.local/bin/msstore-mcp`
+  (from the `--ms` build) behind the launcher `~/.local/bin/msstore-mcp-ggcode`, which reads
+  the Entra app credentials from `~/.ggcode/secrets/msstore/entra-app.env` and maps them to
+  the `MICROSOFT_STORE_*` names, so the MCP config holds no secret. Its entry used to point
+  at the helper inside `/Volumes/new/XCode/Prod/Debug/MS Store Hub.app` (gone at the next
+  Xcode build) and carried no credentials at all: never point an MCP server at a build
+  product.
 - Review notes must describe the platform's real UI and a path that works without credentials.
   ASC Hub for Mac 1.0 was rejected on 2026-12-09: its notes told the reviewer to open the iOS
   app's "Activity / Catalog screens" (the Mac app is a menu-bar popover) and to start the server
