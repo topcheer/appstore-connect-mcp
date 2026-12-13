@@ -419,6 +419,12 @@ updates on both platforms with it). Read back through the API at 03:57 CST - all
 | MS Store Hub (6844009904) | iOS 1.0.1 | 3 `a3151bf6-9eb3-4542-b81c-d17df30a664e` | `6f39b5fb-b9a4-4ecb-91c2-6925781c04ca` | `dca5d920-0bad-42af-aed1-f14e0cbbe47f` |
 | MS Store Hub (6844009904) | macOS 1.0.1 | 4 `ed433e91-0962-4069-a3c0-647c0f7ea908` | `d996a85e-174f-498c-bb5c-cd3133762b14` | `a6e27697-4de8-4168-9271-9ec4d9d844aa` |
 
+**Approved since** (ggops, read at 14:27 CST; not read again from here): MS Store Hub
+iOS 1.0.1 - reviewSubmission `dca5d920-0bad-42af-aed1-f14e0cbbe47f` COMPLETE, item APPROVED,
+version `6f39b5fb-b9a4-4ecb-91c2-6925781c04ca` READY_FOR_SALE on build 3, released
+automatically. Still in review: MS Store Hub macOS 1.0.1 (`a6e27697-...`), Play Console Hub
+iOS 1.0.3 (`3570e60d-...`) and ASC Hub macOS (`bc48857b-...`).
+
 - Play Console Hub iOS 1.0.3 is the fix the 1.0.2 note described: `AppModel.installGoogle`
   now returns the app count and the warnings the core attaches, and the key screen stays open
   with a warning (or, when there is none, the sentence the Mac hub shows about granting the
@@ -486,7 +492,9 @@ Nobody polls these two any more.
 corrected description sentence is live with it; no macOS 1.0.2 follow-up. Nobody polls it.
 
 **Still open:** ASC Hub macOS `bc48857b-aa50-48bd-a68f-74ed41eceae4` (WAITING_FOR_REVIEW) - the
-key-check fix for the Mac app; ggops reports its approval / rejection only.
+key-check fix for the Mac app; ggops reports its approval / rejection only. Of the submissions
+of 2026-12-13 (section above) MS Store Hub iOS 1.0.1 was approved the same day; MS Store Hub
+macOS 1.0.1 and Play Console Hub iOS 1.0.3 are still in review.
 
 Build numbers are shared by both platforms of a universal app: ASC Hub has used 1-7,
 Play Console Hub 1-5. Store pointers updated: `aschub-metadata.mjs` (VERSION, APP_INFO),
@@ -529,8 +537,10 @@ Known small items / pending decisions (as of 12:57 CST):
 - **Leftover record:** none - `3570e60d` was reused for the Play Console Hub iOS 1.0.3
   submission of 2026-12-13.
 - **Temp dir:** `/tmp/e2e` (67 MB: helper copies, the verification scripts `asc-version.mjs` /
-  `asc-state.mjs`, logs; no key material) stays until the ASC Hub macOS review and the three submissions of 2026-12-13 end (Play Console
-  Hub macOS was approved on 2026-12-13) - a rejection needs `asc-version.mjs` (cancel, whatsNew, attach) to fix metadata - then delete it.
+  `asc-state.mjs`, logs; no key material) stays until the ASC Hub macOS review and the two
+  submissions of 2026-12-13 still in review end (MS Store Hub macOS 1.0.1, Play Console Hub iOS
+  1.0.3; MS Store Hub iOS 1.0.1 and Play Console Hub macOS were approved on 2026-12-13) - a
+  rejection needs `asc-version.mjs` (cancel, whatsNew, attach) to fix metadata - then delete it.
 
 New pitfalls from this pass (each cost a failed request or a retry):
 
