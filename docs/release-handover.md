@@ -422,7 +422,8 @@ updates on both platforms with it). Read back through the API at 03:57 CST - all
 **Approved since** (ggops, read at 14:27 CST): MS Store Hub
 iOS 1.0.1 - reviewSubmission `dca5d920-0bad-42af-aed1-f14e0cbbe47f` COMPLETE, item APPROVED,
 version `6f39b5fb-b9a4-4ecb-91c2-6925781c04ca` READY_FOR_SALE on build 3, released
-automatically. Play Console Hub iOS 1.0.3 - version `3ff0315e-fb2e-4c5f-8a9f-cfd68671c49e`
+automatically. Play Console Hub iOS 1.0.3 - reviewSubmission `3570e60d-efe1-48a0-85e3-602ed0129659`
+COMPLETE, item APPROVED (ggops, read at 15:27 CST); version `3ff0315e-fb2e-4c5f-8a9f-cfd68671c49e`
 READY_FOR_SALE on build 6 (read back through the API at 15:17 CST). Still in review, both
 WAITING_FOR_REVIEW: MS Store Hub macOS 1.0.1 (`a6e27697-...`, since 03:55 CST on 2026-12-13)
 and ASC Hub macOS (`bc48857b-...`, since 01:44 CST on 2026-12-12).
