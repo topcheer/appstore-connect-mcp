@@ -86,6 +86,13 @@ if (badFields.length) {
   process.exit(1);
 }
 
+// ── 2. Mirror into the Rust crate ──────────────────────────────────────────
+// The Rust crate embeds rust/recipes.json (knowledge.rs), so an edit in src/ is
+// invisible to the Rust server until this file is rewritten. (This write was
+// dropped on 2026-12-04 and went unnoticed because src/recipes.json did not
+// change until 2026-12-14; keep it right after validation.)
+writeFileSync(join(root, "rust/recipes.json"), JSON.stringify(knowledge, null, 2) + "\n");
+
 if (gplay) {
   // Same validation for the Google recipes: every backticked op and phrase op
   // must exist in rust/gplay-tools.json.

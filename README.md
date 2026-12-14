@@ -202,7 +202,7 @@ returns metadata only.
 
 Apple's OpenAPI spec ships with **zero descriptions**, and the generated summaries are derived from operationIds ("Create accessibility Declaration") — so a literal search cannot answer "how do I submit for review?". The server therefore carries curated task knowledge in `src/recipes.json`:
 
-- **18 recipes**, each the exact operation chain for one task (which operation, in which order, which id feeds where, which enums, plus pitfalls). Examples: `submit-for-review` (version → reviewSubmission → item → submitted), `testflight-distribute` (group → build → export compliance → beta review → testers), `change-app-price` (territory → price point → new schedule), `manage-screenshots` (set → reserve → upload → commit → reorder), `signing-cert-device-profile`.
+- **22 recipes**, each the exact operation chain for one task (which operation, in which order, which id feeds where, which enums, plus pitfalls). Examples: `submit-for-review` (version → reviewSubmission → item → submitted), `testflight-distribute` (group → build → export compliance → beta review → testers), `change-app-price` (territory → price point → new schedule), `manage-screenshots` (set → reserve → upload → commit → reorder), `signing-cert-device-profile`, `enable-app-capability` (bundle ID → capability, with the settings three types require → read back; the rules were established against the live API and are in `docs/app-id-capabilities.md`).
 - Exposed through the standard MCP **prompts** capability (`prompts/list`, `prompts/get` with arguments such as `app_id`), summarized in the server **instructions** handed to the model at `initialize`, and hinted from `search_apis` via `relatedRecipes`.
 - The same data is exported to **Agent Skills** (`skills/<id>/SKILL.md`, [agentskills.io](https://agentskills.io) format) for clients that load skills from disk, e.g. Claude Code: `/.mcp__appstore-connect__submit-for-review app_id=...` (prompts appear as slash commands) or point your client at the `skills/` directory.
 
@@ -589,7 +589,7 @@ npm start
 │   ├── tools.ts              # Tool schema builder + executor
 │   ├── search.ts             # Ranked, synonym-aware operation search
 │   ├── recipes.ts            # Task recipes: loader, prompt renderer, instructions
-│   ├── recipes.json          # Curated knowledge: synonyms, intent phrases, 18 recipes
+│   ├── recipes.json          # Curated knowledge: synonyms, intent phrases, 22 recipes
 │   ├── types.ts              # TypeScript type definitions
 │   └── tools.json            # Generated tool definitions (1,216 ops)
 ├── rust/src/                 # Rust port (same 4 tools, prompts, instructions, search)

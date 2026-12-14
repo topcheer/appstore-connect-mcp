@@ -55,6 +55,14 @@ test("relatedRecipes points at the task recipe for a query", () => {
   assert.ok(search.relatedRecipes("testflight external testers").includes("testflight-distribute"));
 });
 
+test("capability queries point at the capability recipe and operations", () => {
+  for (const q of ["sign in with apple", "enable app capability", "icloud", "push notifications", "app groups", "data protection", "bundle id capability"]) {
+    assert.ok(search.relatedRecipes(q).includes("enable-app-capability"), `${q} -> ${search.relatedRecipes(q).join(", ")}`);
+  }
+  assert.ok(top("sign in with apple", 5).includes("bundleIdCapabilities_createInstance"), top("sign in with apple", 5).join(", "));
+  assert.equal(top("enable capability", 5)[0], "bundleIdCapabilities_createInstance", top("enable capability", 5).join(", "));
+});
+
 test("single overloaded word no longer floods: 'app' ranks canonical ops first", () => {
   const hits = top("app", 8);
   assert.ok(hits[0].startsWith("apps_"), hits.join(", "));

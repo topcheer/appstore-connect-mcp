@@ -582,6 +582,7 @@ pub fn instructions_for(provider: &str, knowledge: &Knowledge, total_ops: usize)
     s.push_str("- One localization per locale per parent (appStoreVersionLocalizations, appInfoLocalizations, subscriptionGroupLocalizations, betaAppLocalizations): 'already exists. Try updating.' -> PATCH.\n");
     s.push_str("- ageRatingDeclarations_updateInstance must send the WHOLE questionnaire (incl. ageAssurance) - Apple reports one missing attribute at a time.\n");
     s.push_str("- certificates: CSR must be RSA 2048; APPLE_PAY types need merchantId ('merchant.' prefix), pass types passTypeId ('pass.').\n");
+    s.push_str("- bundleIdCapabilities (live-verified on IOS / MAC_OS / UNIVERSAL bundle ids): ICLOUD needs settings [{ key: 'ICLOUD_VERSION', options: [{ key: 'XCODE_6' }] }] (or XCODE_5) and APPLE_ID_AUTH (Sign in with Apple) needs [{ key: 'APPLE_ID_AUTH_APP_CONSENT', options: [{ key: 'PRIMARY_APP_CONSENT' }] }] - without them 409. DATA_PROTECTION without settings answers 201 but is NOT stored - always send [{ key: 'DATA_PROTECTION_PERMISSION_LEVEL', options: [{ key: 'COMPLETE_PROTECTION' }] }] (or PROTECTED_UNTIL_FIRST_USER_AUTH / PROTECTED_UNLESS_OPEN) and re-read. settings = [{ key, options: [{ key }] }]; 'enabled' belongs to the option (on the setting it is an unknown property). A single capability cannot be read (GET is 403): use bundleIds_bundleIdCapabilities_getToManyRelated (no limit) or bundleIds_getCollection with include=bundleIdCapabilities. The capability id is <bundleId id>_<TYPE>. IN_APP_PURCHASE and GAME_CENTER cannot be deleted (403). Bundle id names may not contain an underscore. See the enable-app-capability recipe.\n");
     s.push_str("- subscriptions: price territories must be inside the app's availability (UNSUPPORTED_TERRITORY); submission needs pricing + review image (MISSING_PRICING_DATA); group submission needs a pending group version. IAP submission needs a pending version (localization + price).\n");
     s.push_str("- reviewSubmissions: multiple EMPTY READY_FOR_REVIEW submissions can coexist; once submitted the app has one active review. An empty READY_FOR_REVIEW submission can neither be canceled (canceled=true -> 409 ENTITY_STATE_INVALID) nor deleted - never create one speculatively. Adding an incomplete version -> 409 'cannot be reviewed, check associated errors'. Release request only when PENDING_DEVELOPER_RELEASE; one phased release per version.\n");
     s.push_str("- Media (screenshots, previews, images): commit with uploaded:true (+ sourceFileChecksum MD5 except appEventScreenshots) only after every uploadOperation returned 2xx; appEventScreenshots also needs appEventAssetType.\n");
@@ -763,6 +764,41 @@ mod tests {
             s.related_recipes("submit for review")
                 .contains(&"submit-for-review".to_string())
         );
+    }
+
+    #[test]
+    fn capability_queries_point_at_the_capability_recipe() {
+        let (data, k) = setup();
+        let s = OpSearch::new(&data, &k);
+        for q in [
+            "sign in with apple",
+            "enable app capability",
+            "icloud",
+            "push notifications",
+            "app groups",
+            "data protection",
+            "bundle id capability",
+        ] {
+            assert!(
+                s.related_recipes(q)
+                    .contains(&"enable-app-capability".to_string()),
+                "{q} should point at enable-app-capability"
+            );
+        }
+        for q in ["sign in with apple", "enable capability"] {
+            let hits = s.search(q, None, None);
+            assert!(
+                hits.iter()
+                    .take(3)
+                    .any(|t| t.name == "bundleIdCapabilities_createInstance"),
+                "{q}: {}",
+                hits.iter()
+                    .take(5)
+                    .map(|t| t.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
     }
 
     #[test]

@@ -481,6 +481,19 @@ What this pass taught (each cost a retry):
 - `pkgutil --expand` does not list the `.app` (it stays inside `Payload`); use
   `--expand-full`.
 
+### App ID capabilities (2026-12-14): no recipe existed, the rules were established live
+
+- Owner's question: is there a recipe for configuring App ID capabilities such as Sign in with
+  Apple? No - none of the 21 recipes covered `bundleIdCapabilities`. Now `enable-app-capability`
+  (prompt + skill) does, plus a `bundleIdCapabilities` line in the server instructions. The
+  verified rules and the method: `docs/app-id-capabilities.md`.
+- The rule that matters: `settings` is mandatory for three capability types. `ICLOUD` and
+  `APPLE_ID_AUTH` fail with 409 without it; `DATA_PROTECTION` answers 201 and stores nothing.
+- Found on the way: `scripts/build-skills.mjs` had stopped mirroring `src/recipes.json` to
+  `rust/recipes.json` on 2026-12-04 (the write line was dropped together with the Google Play
+  server), so the Rust crate would have embedded stale recipes. Restored; nothing was lost
+  because the source had not changed in between.
+
 ## Current state (2026-12-12): the key-check fix submitted on all four versions
 
 Owner's go at 01:00 CST ("ship now; Mac: rebind a new build"). Read back through the API at
