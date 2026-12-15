@@ -306,6 +306,9 @@ targets:
     platform: macOS
     sources:
       - path: TestsMac
+      # Foundation-only skill/Markdown model shared with the iOS app; compiled into the
+      # test bundle so its tests run without pulling the UIKit views into the Mac app.
+      - path: Sources/Core/MarkdownDocument.swift
     dependencies:
       - target: ASC_HubMac
     settings:

@@ -177,7 +177,7 @@ Rust 在 `handle_single` 与 `client.rs::call_api` 两处埋点，写入 2000 �
 
 - 搜索：即时、模糊（容错拼写）、范围 All / Operations / Recipes / Rules / Tags；最近搜索；结果高亮命中片段。
 - **Operation 页**：`operationId` + 摘要；HTTP 方法徽标 + 路径；参数表（必填/可选、类型、默认值；8 个"Apple 实际必填"的过滤器单独标注）；响应类型；"Known quirks"（来自实测）；Related recipes；**代码页签 Swift / TypeScript / cURL / Python**；Copy / Share（分享面板含 AirDrop，Mac 上直接得到 `.swift` 文件）/ Favorite / **Try it**。
-- **Recipe 页**：步骤、实测徽标、参数表单 → 渲染后的步骤、整段多步代码、Copy/Share、"在 MCP 里这样用：`appstore-connect:create-iap`"。
+- **Recipe / Skill 页**：先展示该配方对应的 Agent Skill 文档（与仓库导出的 `skills/<id>/SKILL.md` 逐字节一致，由 `Sources/Core/MarkdownDocument.swift` 从 Rust core 的配方数据拼出），原生 SwiftUI Markdown 渲染（标题、段落、行内 `code`、列表、带编号的步骤，`MarkdownText`），可切换到 Markdown 源码；Copy / AirDrop 得到 `<id>-SKILL.md`，可直接丢给别的 agent 当 skill 加载。其下是参数表单 → 渲染后的步骤、整段多步代码、Copy/Share、"在 MCP 里这样用：`appstore-connect:create-iap`"。
 - **Rules 页**：Apple 隐藏规则卡片（错误码 → 原因 → 修法 → 关联操作/配方）。
 - **Try it**：JSON 参数编辑器（可从"当前 App"自动填 ID），直接在手机上执行；破坏性操作（delete / submit / 价格变更）二次确认并标红；demo 模式下走 fixtures。
 - "Insert my IDs" 开关：拷贝代码时把 `<APP_ID>` 等占位符替换为当前选中 App 的真实值（默认关，便于分享）。

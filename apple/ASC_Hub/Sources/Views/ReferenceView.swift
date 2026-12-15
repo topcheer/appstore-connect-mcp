@@ -19,7 +19,7 @@ struct ReferenceView: View {
             List {
                 if !query.isEmpty {
                     if !results.recipes.isEmpty {
-                        Section("Recipes") {
+                        Section("Skills") {
                             ForEach(results.recipes) { r in
                                 NavigationLink(value: r.id) {
                                     VStack(alignment: .leading, spacing: 2) {
@@ -53,18 +53,23 @@ struct ReferenceView: View {
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 } else {
-                    Section("Task recipes") {
+                    Section {
                         ForEach(recipes) { r in
                             NavigationLink(value: r.id) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.title).font(.subheadline.weight(.semibold))
                                     Text(r.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                    Text("\(r.stepCount) steps").font(.caption2).foregroundStyle(.tertiary)
                                 }
                             }
                         }
+                    } header: {
+                        Text("Skills")
+                    } footer: {
+                        Text("The server’s task recipes as Agent Skill documents: steps and pitfalls verified against the live API. Open one to read it rendered, or switch to Markdown to copy the file.")
                     }
                     Section {
-                        Text("\(operationCount.formatted()) \(model.store.apiName) operations · \(recipeCount) live-tested recipes. Search by task (\(model.store == .googlePlay ? "“upload build”, “staged rollout”" : model.store == .microsoftStore ? "“submit app”, “gradual rollout”" : "“upload build”, “create iap”")) or by operation id.")
+                        Text("\(operationCount.formatted()) \(model.store.apiName) operations · \(recipeCount) live-tested skills. Search by task (\(model.store == .googlePlay ? "“upload build”, “staged rollout”" : model.store == .microsoftStore ? "“submit app”, “gradual rollout”" : "“upload build”, “create iap”")) or by operation id.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -215,23 +220,96 @@ struct OperationDetailView: View {
 struct RecipeDetailView: View {
     let id: String
     var initialArgs: [String: String] = [:]
+    @EnvironmentObject var model: AppModel
     @State private var data: [String: Any]?
     @State private var args: [String: String]
-    @State private var tryIt = false
-    @State private var showSteps = false
+    /// false = rendered document, true = the Markdown source itself.
+    @State private var skillSource = false
+    @State private var skillFile: URL?
+
     init(id: String, initialArgs: [String: String] = [:]) {
         self.id = id
         self.initialArgs = initialArgs
         _args = State(initialValue: initialArgs)
     }
+
+    private var recipe: [String: Any]? { data?["recipe"] as? [String: Any] }
+    private var steps: [String] { data?["steps"] as? [String] ?? [] }
+    private var pitfalls: [String] { data?["pitfalls"] as? [String] ?? [] }
+    private var skillArgs: [SkillDocument.Arg] {
+        (recipe?["args"] as? [[String: Any]] ?? []).map {
+            SkillDocument.Arg(name: $0["name"] as? String ?? "", description: $0["description"] as? String ?? "", required: $0["required"] as? Bool == true)
+        }
+    }
+
+    private var catalog: SkillDocument.Catalog { SkillDocument.catalog(for: model.store) }
+
+    /// The skill body - what `skills/<id>/SKILL.md` contains after its frontmatter.
+    private var skillMarkdown: String {
+        SkillDocument.body(title: recipe?["title"] as? String ?? id, args: skillArgs, steps: steps, pitfalls: pitfalls, intro: catalog.intro)
+    }
+
+    /// The complete SKILL.md (frontmatter included) for copying and sharing.
+    private var skillFileText: String {
+        SkillDocument.document(
+            id: id,
+            title: recipe?["title"] as? String ?? id,
+            description: recipe?["description"] as? String ?? "",
+            args: skillArgs, steps: steps, pitfalls: pitfalls, catalog: catalog)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if let data {
-                    Text((data["recipe"] as? [String: Any])?["title"] as? String ?? id).font(.title3.weight(.bold))
-                    Text((data["recipe"] as? [String: Any])?["description"] as? String ?? "").font(.subheadline).foregroundStyle(.secondary)
-                    if let recipeArgs = (data["recipe"] as? [String: Any])?["args"] as? [[String: Any]], !recipeArgs.isEmpty {
-                        Text("Arguments").font(.subheadline.weight(.semibold))
+                if data != nil {
+                    Text(recipe?["title"] as? String ?? id).font(.title3.weight(.bold))
+                    Text(recipe?["description"] as? String ?? "").font(.subheadline).foregroundStyle(.secondary)
+
+                    // The skill document comes first: this screen is the knowledge base.
+                    // Code and arguments follow for people who want to run the task.
+                    HStack {
+                        Text("Skill").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Picker("Skill view", selection: $skillSource) {
+                            Text("Rendered").tag(false)
+                            Text("Markdown").tag(true)
+                        }
+                        .pickerStyle(.segmented).frame(width: 190)
+                    }
+                    if skillSource {
+                        Text(skillMarkdown)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                    } else {
+                        MarkdownText(skillMarkdown, hidingHeading: recipe?["title"] as? String ?? id)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    HStack(spacing: 8) {
+                        Menu {
+                            Button { copyToClipboard(skillFileText); model.showToast("Copied SKILL.md") } label: {
+                                Label("Copy SKILL.md", systemImage: "doc.on.doc")
+                            }
+                            if let rendered = data?["rendered"] as? String {
+                                Button { copyToClipboard(rendered); model.showToast("Copied prompt") } label: {
+                                    Label("Copy prompt with your arguments", systemImage: "doc.plaintext")
+                                }
+                            }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                        .disabled(skillMarkdown.isEmpty)
+                        ShareLink(item: skillFile ?? URL(fileURLWithPath: "/"), preview: SharePreview(SkillDocument.fileName(id: id))) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                        Spacer()
+                        Text("\(steps.count) steps · \(pitfalls.count) pitfalls").font(.caption2).foregroundStyle(.secondary)
+                    }
+
+                    if let recipeArgs = recipe?["args"] as? [[String: Any]], !recipeArgs.isEmpty {
+                        Text("Arguments").font(.subheadline.weight(.semibold)).padding(.top, 4)
                         ForEach(Array(recipeArgs.enumerated()), id: \.offset) { _, a in
                             let name = a["name"] as? String ?? ""
                             VStack(alignment: .leading, spacing: 2) {
@@ -241,35 +319,43 @@ struct RecipeDetailView: View {
                             }
                         }
                     }
-                    Text("Code").font(.subheadline.weight(.semibold))
+                    Text("Code").font(.subheadline.weight(.semibold)).padding(.top, 4)
                     CodePanel(targetId: id, args: args, fileStem: id)
-                    DisclosureGroup(isExpanded: $showSteps) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(Array((data["steps"] as? [String] ?? []).enumerated()), id: \.offset) { i, step in
-                                HStack(alignment: .top, spacing: 8) {
-                                    Text("\(i + 1)").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                                    Text(step).font(.caption)
-                                }
-                            }
-                            if let pitfalls = data["pitfalls"] as? [String], !pitfalls.isEmpty {
-                                Text("Known pitfalls").font(.subheadline.weight(.semibold))
-                                ForEach(pitfalls, id: \.self) { Text("• " + $0).font(.caption) }
-                            }
-                        }
-                        .padding(.top, 6)
-                    } label: {
-                        Text("Steps & pitfalls").font(.subheadline.weight(.semibold))
-                    }
                 } else { ProgressView().padding(.top, 40) }
             }
             .padding()
         }
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(id)
+        .navigationTitle(recipe?["title"] as? String ?? id)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(id)|\(args.hashValue)") {
             let r = await Task.detached(priority: .userInitiated) { Rust.recipe(id, args: args) }.value
             data = r
+            let markdown = skillFileText, name = SkillDocument.fileName(id: id)
+            skillFile = await Task.detached(priority: .utility) { Self.write(markdown, fileName: name) }.value
+        }
+    }
+
+    /// Share as a real file so AirDrop to a Mac lands as `<id>-SKILL.md`.
+    private static func write(_ markdown: String, fileName: String) -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+        do {
+            try Data(markdown.utf8).write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+}
+
+extension SkillDocument {
+    /// The catalog this build serves (scripts/build-skills.mjs writes one SKILL.md
+    /// format for all three).
+    static func catalog(for store: Store) -> Catalog {
+        switch store {
+        case .appStoreConnect: return appStoreCatalog
+        case .googlePlay: return googlePlayCatalog
+        case .microsoftStore: return microsoftStoreCatalog
         }
     }
 }
