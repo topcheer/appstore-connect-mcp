@@ -31,10 +31,14 @@ const MS = process.argv.includes("--ms");
 const idsFile = new URL(MS ? "./ms-store-hub.ids.json" : "./play-console-hub.ids.json", import.meta.url);
 const IDS = (PLAY || MS) && fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, "utf8")) : {};
 const APP = process.env.ASC_APP ?? IDS.app ?? (PLAY || MS ? null : "6840640117");
-// Default target = the current iOS version (1.0.1, build 3, submitted 2026-12-08). The
-// iOS 1.0 version was d375b62a-c482-462c-bee1-5a583887a975; the Mac app has its own version.
-const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "61ec1201-42e2-4579-97a3-3f8cb893b6b9");
-const APP_INFO = process.env.ASC_APP_INFO ?? IDS.appInfo ?? (PLAY || MS ? null : "e928c66b-9ef3-4087-9650-3195c28a7068");
+// Default target = the current iOS version (1.0.3, build 8, submitted 2026-12-15). Earlier iOS
+// versions: 1.0.2 (live until then) 61ec1201-42e2-4579-97a3-3f8cb893b6b9, 1.0.1
+// 4e8ed162-6f5a-4ead-886d-f84f509da4ac, 1.0 d375b62a-c482-462c-bee1-5a583887a975; the Mac app has its own version.
+const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "54efb210-fc4d-493c-b97a-a894e7b43f87");
+// The iOS appInfo id rotates when a version changes state: read it back with
+// GET /v1/apps/<app>/appInfos before `text` / `category` (2026-12-15: e928c66b was gone;
+// the live iOS record was 35003c4c-b680-4150-9c8a-9c19012ce104).
+const APP_INFO = process.env.ASC_APP_INFO ?? IDS.appInfo ?? (PLAY || MS ? null : "35003c4c-b680-4150-9c8a-9c19012ce104");
 if ((PLAY || MS) && !(APP && VERSION && APP_INFO)) {
   console.error("--play / --ms: set ASC_APP / ASC_VERSION / ASC_APP_INFO (or fill the store/*.ids.json file) once the app record exists");
   process.exit(1);
@@ -90,7 +94,7 @@ const NOTES = MS ? mdNotes("./ms-store-hub.md") : PLAY ? playNotes() : [
   "HOW TO REVIEW (no credentials needed)",
   "1. Launch the app: Today shows server status and 'Next steps'.",
   "2. Settings -> turn ON Demo Mode: fully offline fixtures of a fictional studio ('Orbit Labs' / 'Rocket Notes'); no key or network needed.",
-  "3. Activity lists API calls. Reference is the searchable catalog of all 1,216 operations and 20 recipes; tap one for parameters, the JSON:API body shape, verified pitfalls and generated Swift / TypeScript / cURL / Python code (Code tab, copy/share).",
+  "3. Activity lists API calls. Reference is the searchable catalog of all 1,216 operations and 23 recipes (the Skills section shows each recipe as a skill document rendered as Markdown); tap one for parameters, the JSON:API body shape, verified pitfalls and generated Swift / TypeScript / cURL / Python code (Code tab, copy/share).",
   "4. Optional live flow (not required): on a Mac on the same Wi-Fi run `npx @ggaiteam/appstore-connect-mcp --mobile`; it discovers the phone over Bonjour, does an encrypted pairing handshake the user approves on the phone, and the user's own .p8 key is sealed in the Secure Enclave. Calls then go from the phone directly to api.appstoreconnect.apple.com.",
   "The attached screen recording shows: launch from the Home Screen -> Today -> Settings (Demo Mode ON) -> Activity -> Reference -> search -> recipe detail -> Code.",
   RECORDING_NOTE,

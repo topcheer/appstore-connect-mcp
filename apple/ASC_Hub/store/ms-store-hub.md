@@ -29,7 +29,7 @@ settings screen states that the app is not affiliated with Microsoft.
   account.
 - Demo mode (Settings > Demo) works without any credentials and shows fixtures
   from a fictional publisher (Contoso). The demo covers the full UI: Today,
-  Recipes, Reference (32 operations), Code, Activity.
+  Skills (the 6 task recipes as Markdown skill documents), Reference (32 operations), Code, Activity.
 - To exercise live calls an Azure AD application associated with a Partner Center
   developer account is required; the reviewer does not need one.
 - Local Network permission is used only to advertise the server via Bonjour and

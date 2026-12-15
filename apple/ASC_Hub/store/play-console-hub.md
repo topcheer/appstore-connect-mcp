@@ -27,7 +27,7 @@ Name note: "Play Console Hub" avoids "Google" in the app name (brand guidelines)
   the user's behalf. There is no login and no account system of ours.
 - Demo mode (Settings > Demo) works without a Google service account and shows
   fixtures from a fictional studio (`fixtures/google-play.json`). The demo covers
-  the full UI: Today, Recipes, Reference (206 operations), Code, Activity.
+  the full UI: Today, Skills (the 27 task recipes as Markdown skill documents), Reference (206 operations), Code, Activity.
 - To exercise live calls a Google Cloud service account with Play Console
   permissions is required; the reviewer does not need one.
 - Local Network permission is used only to advertise the server via Bonjour and

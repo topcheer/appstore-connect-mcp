@@ -407,6 +407,62 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
+## Current state (2026-12-15): the Skills knowledge base submitted on all three iOS hubs
+
+Owner's go at 22:40 CST ("其他两个商店的app版本呢？全部弄好之后你可以都发一个版本" - bring the
+Skills feature to the Play Console Hub and MS Store Hub as well, then release every hub). Read
+back through the API at 23:35 CST - all three **WAITING_FOR_REVIEW**, release type AFTER_APPROVAL:
+
+| App | Version (appStoreVersion) | Build | reviewSubmission |
+|---|---|---|---|
+| ASC Hub (6840640117) | iOS **1.0.3** `54efb210-fc4d-493c-b97a-a894e7b43f87` | 8 `eb728672-be67-4576-886f-6d652c34f575` | `eecb8492-fa2a-4536-8d67-d2915619e6fa` |
+| Play Console Hub (6843005182) | iOS **1.0.4** `fe2516c2-912b-469a-bde7-2561a35a9f3b` | 7 `4fb0afc1-a088-47c5-8045-94264bdc6c45` | `4489b22c-c191-4787-a546-8c83a08874ae` |
+| MS Store Hub (6844009904) | iOS **1.0.2** `8282bb64-d3a6-4b57-988e-5f7d9976dc76` | 5 `2882af65-ed7d-4439-bb94-81364dfa9518` | `7950158f-0db0-4ebf-bc60-241da99188e0` |
+
+- **What changed for users** (commit `2d7737d`, Swift only): Reference > Skills. Every task
+  recipe opens as its Agent Skill document - the same file as `skills/<id>/SKILL.md`, rebuilt on
+  the phone from the Rust core's recipe data and rendered as Markdown (Inputs, numbered Steps,
+  Pitfalls, inline `code`), with a Rendered / Markdown switch, Copy SKILL.md and AirDrop as
+  `<id>-SKILL.md`. The section is called Skills and each row shows its step count. Arguments and
+  the Code panel follow below. The ASC Hub's bundled server also carries the two skills added on
+  12-14 (`enable-app-capability`, `portal-only-setup`) and the "No API for these" instructions.
+  `whatsNew` per app: `store/listing.json` / `listing-play.json` / `listing-ms.json`.
+- **Mac: nothing released, on purpose.** The Mac apps are menu-bar popovers without the
+  Reference screen, the Rust changes since their 12-12 helpers are ASC-only knowledge, and ASC Hub
+  macOS 1.0 (`f0916859-…`, build 7) is still WAITING_FOR_REVIEW since 2026-12-12 01:44 CST. Play
+  Console Hub macOS 1.0.1 and MS Store Hub macOS 1.0.1 stay live as they are.
+- **Verified before archiving**: Debug build + Demo walk on the simulators - `run-sim.sh` (ASC,
+  Deskora-iPhone), `run-sim.sh --play` (PlayHub-e2e), `run-sim.sh --ms` with `SIM_UDID` (its
+  `.simulator-udid-ms` names a deleted device): Reference > Skills > a skill in both views, each
+  hub showing its own catalog's intro (ASC `JSON:API`, Play `pageToken`/`confirm`, MS `PUT`/`sasUrl`).
+  The Swift document builder reproduces all 56 exported `SKILL.md` files byte for byte.
+- **Procedure**: `/tmp/e2e/release-one.sh <asc|play|ms> upload|attach|whatsnew|review|shots|text|audit|submit`
+  wrapping `scripts/upload-build.mjs`, `asc-version.mjs` and `aschub-metadata.mjs`; archives with
+  `archive-appstore.sh 1.0.3 8` / `--play 1.0.4 7` / `--ms 1.0.2 5` (6.8 MB each, 23:11-23:17);
+  `submit-all.sh` for the three submissions (each accepted on the first `submitted:true`).
+- What this pass taught:
+  - Build numbers were chosen unused by either platform of the universal record: ASC 8 (iOS had
+    6, Mac 7), Play 7 (iOS 6, Mac 5), MS 5 (iOS 3, Mac 4).
+  - **appInfo ids had rotated again**: the ASC Hub default `e928c66b` no longer resolved
+    (`audit` printed `APPINFO: undefined`). Read them back with `GET /v1/apps/<app>/appInfos`
+    and pass `ASC_APP_INFO`. Recorded now: ASC `35003c4c-b680-4150-9c8a-9c19012ce104` (the live
+    iOS record), Play `0edee684-1f6d-4c38-93e8-6315971ac3ec`, MS `e0077c97-225c-4e95-aec3-fae7ffe447b3`
+    (the PREPARE_FOR_SUBMISSION records of the new versions - expect another rotation on approval).
+  - `releaseType` is written by none of the script steps: PATCH `AFTER_APPROVAL` on the new
+    version (`asc-release-type.mjs <versionId>...`).
+  - `text` on the live ASC Hub record still ends in the documented 409 (subtitle /
+    privacyPolicyUrl locked) after the version localization is written; on the Play and MS
+    records (editable appInfo) it completed, privacy URL included.
+  - `api.appstoreconnect.apple.com` answered `UND_ERR_CONNECT_TIMEOUT` on roughly one call in
+    ten this evening (`review`, `audit`, the MS upload, one Play screenshot set). Every step is
+    idempotent - re-run only the failed one; the failed MS upload had consumed nothing (build 5
+    was accepted on the retry).
+  - From `store/`, `../screenshots*/0[1-4]-*-69.png` matches all three hubs' folders: pass the
+    hub's own directory.
+- Temp dir: `/tmp/e2e/release-one.sh`, `archive-all.sh`, `submit-all.sh`, `asc-env.sh`
+  (credentials read from `~/.ggcode/mcp_servers.yaml`, never printed), `asc-release-type.mjs`,
+  `asc-appinfo.mjs`.
+
 ## Current state (2026-12-13): Play Console Hub iOS 1.0.3 and MS Store Hub 1.0.1 submitted
 
 Owner's go at 03:20 CST (ship the Play Console Hub iOS fix as 1.0.3, and the MS Store Hub

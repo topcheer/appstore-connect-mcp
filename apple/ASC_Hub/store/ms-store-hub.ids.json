@@ -1,7 +1,7 @@
 {
-  "_comment": "MS Store Hub (gg.ai.msstorehub): one universal record with an iOS and a macOS appStoreVersion. Fill `app`, `version` (iOS) and `appInfo` once the owner created the record in App Store Connect; `macVersion` is the MAC_OS appStoreVersion id. Defaults below are the iOS version (1.0.1, submitted 2026-12-13; iOS 1.0, live, was 43a89b04-9a82-407f-98f6-16c44ccbac19; macOS 1.0.1 is the macVersion below, macOS 1.0, live, was b695dfcd-9c88-4983-aeca-a837c876dd8a); for the Mac listing run the same commands with ASC_VERSION=<macVersion> ASC_PLATFORM=MAC_OS.",
+  "_comment": "MS Store Hub (gg.ai.msstorehub): one universal record with an iOS and a macOS appStoreVersion. Fill `app`, `version` (iOS) and `appInfo` once the owner created the record in App Store Connect; `macVersion` is the MAC_OS appStoreVersion id. Defaults below are the iOS version (1.0.2, build 5, submitted 2026-12-15 - the Skills knowledge base; iOS 1.0.1, live, was 6f39b5fb-b9a4-4ecb-91c2-6925781c04ca; iOS 1.0 was 43a89b04-9a82-407f-98f6-16c44ccbac19; macOS 1.0.1 is the macVersion below, macOS 1.0, live, was b695dfcd-9c88-4983-aeca-a837c876dd8a). `appInfo` rotates with the version state: 2026-12-15 it is the PREPARE_FOR_SUBMISSION record of iOS 1.0.2 (c99b3c43 no longer resolves) - read it back with GET /v1/apps/<app>/appInfos before relying on it; for the Mac listing run the same commands with ASC_VERSION=<macVersion> ASC_PLATFORM=MAC_OS.",
   "app": "6844009904",
-  "version": "6f39b5fb-b9a4-4ecb-91c2-6925781c04ca",
-  "appInfo": "c99b3c43-c92a-4359-92e7-04f8888de74b",
+  "version": "8282bb64-d3a6-4b57-988e-5f7d9976dc76",
+  "appInfo": "e0077c97-225c-4e95-aec3-fae7ffe447b3",
   "macVersion": "d996a85e-174f-498c-bb5c-cd3133762b14"
 }
