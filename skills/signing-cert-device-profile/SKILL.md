@@ -24,5 +24,5 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 ## Pitfalls
 
 - certificateContent and profileContent are returned only in the create/get responses; save them immediately.
-- Apple limits certificates per type; delete expired ones with certificates_deleteInstance first (create + delete verified live for IOS_DEVELOPMENT). certificateType decides required relationships: APPLE_PAY_* types need merchantId (identifiers must start with 'merchant.'), pass types need passTypeId ('pass.' prefix).
+- Apple limits certificates per type; delete expired ones with certificates_deleteInstance first (create + delete verified live for IOS_DEVELOPMENT). Developer ID Installer and cloud-managed certificates, and Developer ID / DriverKit profiles, have no API type - portal only (see portal-only-setup); Individual API keys cannot call the Provisioning endpoints. certificateType decides required relationships: APPLE_PAY_* types need merchantId (identifiers must start with 'merchant.'), pass types need passTypeId ('pass.' prefix).
 - Bundle ids are registered with `bundleIds_createInstance` (attributes name, platform, identifier) if missing.

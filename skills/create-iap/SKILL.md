@@ -33,3 +33,4 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 - Checklist before READY_TO_SUBMIT: >=1 localization, a price schedule, availability, a 640x920 review screenshot with delivery COMPLETE, app privacyPolicyUrl set.
 - meta.associatedErrors in a 409 names the exact resources and fields to fix - always print it.
 - Offer codes / win-back offers attach to an existing subscription or IAP; see create-offer-codes.
+- Needs an active Paid Apps Agreement (Account Holder, App Store Connect -> Business -> Agreements), plus banking and tax for the first paid app - none of that exists in the API (see portal-only-setup).

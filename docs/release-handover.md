@@ -493,6 +493,18 @@ What this pass taught (each cost a retry):
   `rust/recipes.json` on 2026-12-04 (the write line was dropped together with the Google Play
   server), so the Rust crate would have embedded stale recipes. Restored; nothing was lost
   because the source had not changed in between.
+- Follow-up from the owner (same day): list ALL resources the API cannot create, not only the
+  capability-related ones. Done as `portal-only-setup` (prompt + skill, first recipe in the list),
+  a "No API for these" section in the server instructions (Rust + TS), cross-references from
+  submit-for-review / signing-cert-device-profile / create-iap / create-subscription /
+  enable-app-capability, and `docs/portal-only-resources.md` with the audit (catalog 4.4 checked
+  against Apple's API reference and Help pages).
+- Finding worth knowing: `apps` has no create and no delete operation - a new App record always
+  starts in App Store Connect - and keys, agreements, App Privacy and App Review messages have
+  no API at all. Do not promise these through `call_api`.
+- Search lesson: a phrase such as "create app" is too greedy (it also matches "create in app
+  purchase" and re-pinned that query to `apps_getCollection`, caught by an existing Rust test);
+  pin specific phrases only ("create app record").
 
 ## Current state (2026-12-12): the key-check fix submitted on all four versions
 

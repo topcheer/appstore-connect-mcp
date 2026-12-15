@@ -590,6 +590,10 @@ pub fn instructions_for(provider: &str, knowledge: &Knowledge, total_ops: usize)
     s.push_str("- TestFlight state machine: read builds_buildBetaDetail_getToOneRelated (internalBuildState/externalBuildState) after every step. Export compliance must be linked FROM the declaration (appEncryptionDeclarations_builds_createToManyRelationship) - the build-side link returns 204 but has no effect. Internal groups with hasAccessToAllBuilds=true reject explicit build assignment (422). External review needs beta app description (betaAppLocalizations.description) and a non-beta SDK build (BUILD_SDK_NOT_ALLOWED_FOR_EXTERNAL_TESTING).\n");
     s.push_str("- IAP & subscriptions (live-verified): first product of each type cannot be submitted standalone (FIRST_*_MUST_BE_SUBMITTED_ON_VERSION) - READY_TO_SUBMIT is the terminal state; required before that: localizations, price for every available territory, a 640x920 review screenshot (inAppPurchaseAppStoreReviewScreenshots / subscriptionAppStoreReviewScreenshots), and for IAP the app privacyPolicyUrl. IAP price schedule is a compound create (included + ${local-id} ids); subscription equalizations need include=territory to map territories; availability relationships cannot be replaced. On 409 always print meta.associatedErrors - it names the exact field to fix.\n");
     s.push_str("- Collections that reject GET although in the spec: subscriptions, inAppPurchases (list via groups). appEncryptionDeclarations/{id}/builds is CREATE-only. Device/profile/certificate deletes need a Developer+ key role.\n");
+    s.push_str(
+        "\n## No API for these - use App Store Connect or the developer portal, then come back\n",
+    );
+    s.push_str("- apps is list / read / update only: no creating, deleting or transferring an App record (no POST /v1/apps). No resource at all for App Groups, iCloud containers, Associated Domains, Services IDs, any key (App Store Connect API key, In-App Purchase key, APNs, DeviceCheck / App Attest, Sign in with Apple), agreements / banking / tax / tax category, App Privacy, shared secrets, App Review messages, subscription retention messages. Readable but not creatable: sandboxTestersV2, ciProducts, scmProviders, scmRepositories. Type limits: certificates_createInstance takes only the certificateType enum (no Developer ID Installer, no cloud-managed certificates), profiles_createInstance only IOS / MAC / TVOS / MAC_CATALYST x DEVELOPMENT / APP_STORE / ADHOC / DIRECT / INHOUSE (no Developer ID, no DriverKit). If search_apis finds no create operation for a resource, say it is web-only and name the place - the portal-only-setup prompt has the locations. Do not send users to the portal for things that DO exist (routing app coverage, nominations, alternative distribution keys, custom product pages, merchant IDs, pass type IDs, user invitations).\n");
     s
 }
 
@@ -799,6 +803,53 @@ mod tests {
                     .join(", ")
             );
         }
+    }
+
+    #[test]
+    fn portal_only_queries_point_at_the_portal_only_recipe() {
+        let (data, k) = setup();
+        let s = OpSearch::new(&data, &k);
+        for q in [
+            "create app record",
+            "delete app record",
+            "delete app",
+            "transfer app",
+            "app privacy",
+            "api key",
+            "paid apps agreement",
+            "sandbox tester",
+            "services id",
+            "reply to app review",
+            "retention messages",
+            "shared secret",
+            "developer id installer",
+        ] {
+            assert!(
+                s.related_recipes(q)
+                    .contains(&"portal-only-setup".to_string()),
+                "{q} should point at portal-only-setup: {:?}",
+                s.related_recipes(q)
+            );
+        }
+        assert_eq!(
+            s.related_recipes("create app record")
+                .first()
+                .map(String::as_str),
+            Some("portal-only-setup")
+        );
+        let hits = s.search("create app record", None, None);
+        assert_eq!(
+            hits.first().map(|t| t.name.as_str()),
+            Some("apps_getCollection"),
+            "{:?}",
+            hits.iter()
+                .take(5)
+                .map(|t| t.name.as_str())
+                .collect::<Vec<_>>()
+        );
+        let text = instructions(&k, 1216);
+        assert!(text.contains("No API for these"));
+        assert!(text.contains("portal-only-setup"));
     }
 
     #[test]

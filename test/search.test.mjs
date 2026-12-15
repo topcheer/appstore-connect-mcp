@@ -63,6 +63,17 @@ test("capability queries point at the capability recipe and operations", () => {
   assert.equal(top("enable capability", 5)[0], "bundleIdCapabilities_createInstance", top("enable capability", 5).join(", "));
 });
 
+test("portal-only queries point at the portal-only recipe", () => {
+  for (const q of ["create app record", "delete app record", "transfer app", "app privacy", "api key", "paid apps agreement", "sandbox tester", "services id", "reply to app review", "retention messages", "shared secret", "developer id installer"]) {
+    assert.ok(search.relatedRecipes(q).includes("portal-only-setup"), `${q} -> ${search.relatedRecipes(q).join(", ")}`);
+  }
+  assert.equal(search.relatedRecipes("create app record")[0], "portal-only-setup", search.relatedRecipes("create app record").join(", "));
+  assert.equal(top("create app record", 5)[0], "apps_getCollection", top("create app record", 5).join(", "));
+  assert.equal(top("create in app purchase", 5)[0], "inAppPurchasesV2_createInstance", top("create in app purchase", 5).join(", "));
+  // Same tie-break as the Rust port: most hits first, then id order.
+  assert.equal(search.relatedRecipes("create in app purchase")[0], "create-iap", search.relatedRecipes("create in app purchase").join(", "));
+});
+
 test("single overloaded word no longer floods: 'app' ranks canonical ops first", () => {
   const hits = top("app", 8);
   assert.ok(hits[0].startsWith("apps_"), hits.join(", "));

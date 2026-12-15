@@ -32,3 +32,4 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 - Checklist Apple enforces before READY_TO_SUBMIT (each missing item is reported in meta.associatedErrors of the submission attempt): >=1 localization, a price for every available territory, a 640x920 review screenshot.
 - The subscription price territory must be in the app's availability; a freshly created app has NO appAvailabilitiesV2 record (apps/{id}/appAvailabilityV2 -> 404 live) which behaves as 'available everywhere' for pricing.
 - Collection GET on /v1/subscriptions is forbidden (403) although in the spec - list via subscriptionGroups_subscriptions_getToManyRelated.
+- Needs an active Paid Apps Agreement (Account Holder, App Store Connect -> Business -> Agreements), plus banking and tax for the first paid app; retention messages are web-only too - none of that exists in the API (see portal-only-setup).

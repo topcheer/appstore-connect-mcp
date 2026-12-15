@@ -89,6 +89,9 @@ exactly one key and a closed set of option keys:
   relationship between a bundle ID and a merchant ID / pass type ID: `APPLE_PAY` and `WALLET`
   are switched on without one.
 
+The complete list of resources the API cannot create, with the place to do it instead, is the
+`portal-only-setup` recipe - see `docs/portal-only-resources.md`.
+
 ## 7. Bundle IDs
 
 - The name may not contain an underscore: 409 "The attribute 'name' is invalid" (a hyphen or a

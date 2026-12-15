@@ -155,7 +155,9 @@ export class OpSearch {
         hits: tokens.reduce((n, t) => n + (r.tokens.has(norm(t)) ? 1 : 0), 0),
       }))
       .filter((r) => r.hits >= (tokens.length === 1 ? 1 : 2) || (tokens.includes(r.id) ? true : false))
-      .sort((a, b) => b.hits - a.hits)
+      // Ties break by id, the same rule as the Rust port (knowledge.rs related_recipes), so both
+      // servers hint the same recipes for the same query.
+      .sort((a, b) => b.hits - a.hits || a.id.localeCompare(b.id))
       .slice(0, 3)
       .map((r) => r.id);
   }
