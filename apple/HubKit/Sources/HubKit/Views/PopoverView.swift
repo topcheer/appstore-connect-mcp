@@ -3,24 +3,44 @@ import SwiftUI
 /// The whole UI of the running app: one menu bar popover.
 struct PopoverView: View {
     @ObservedObject var model: HubModel
+    /// Guided tour inside the popover, once after setup.
+    @StateObject private var tour: CoachMarksController
+    @State private var tourDone = false
+
+    init(model: HubModel) {
+        self.model = model
+        _tour = StateObject(wrappedValue: CoachMarksController(steps: PopoverTour.steps(server: model.server)))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+                .coachAnchor("tour.status")
             Divider()
             activitySection
             Divider()
             toolsSection
+                .coachAnchor("tour.tools")
             Divider()
             keySection
+                .coachAnchor("tour.key")
             Divider()
             footer
+                .coachAnchor("tour.launch")
         }
         .frame(width: 372)
         .background(Color(nsColor: .windowBackgroundColor))
+        .coachMarks(tour) {
+            tourDone = true
+            model.defaults.set(true, forKey: PopoverTour.doneKey)
+        }
         .onAppear {
             model.refresh()
             model.startActivityPolling()
+            tourDone = model.defaults.bool(forKey: PopoverTour.doneKey)
+            if model.didSetup, !tourDone, !PopoverTour.isSuppressed {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { tour.start() }
+            }
         }
         .onDisappear { model.stopActivityPolling() }
     }

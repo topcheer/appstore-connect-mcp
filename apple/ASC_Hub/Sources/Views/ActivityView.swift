@@ -27,6 +27,7 @@ struct ActivityView: View {
                     Text("Errors").tag(2)
                 }
                 .pickerStyle(.segmented)
+                .coachAnchor("activity.filter")
                 .padding(.horizontal).padding(.vertical, 8)
 
                 if filtered.isEmpty {

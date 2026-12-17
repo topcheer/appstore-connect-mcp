@@ -25,12 +25,13 @@ struct SettingsRootView: View {
 /// Owns the model, the menu bar status item + popover, and the one-time setup
 /// window. Runs without a Dock icon (LSUIElement).
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let model = HubModel(server: .googlePlay)
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var host: NSHostingController<PopoverView>!
     private var setupWindow: NSWindow?
+    private var welcomeWindow: NSWindow?
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -40,7 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in self?.updateStatusIcon() }
             .store(in: &cancellables)
         NSApp.activate(ignoringOtherApps: true)
-        if !model.didSetup { showSetup() }
+        if !model.didSetup {
+            // First launch: the welcome (what the Hub does), then the setup window.
+            if model.defaults.bool(forKey: "didWelcome") { showSetup() } else { showWelcome() }
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -88,6 +92,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.rootView = PopoverView(model: model)
         host.view.layoutSubtreeIfNeeded()
         popover.contentSize = NSSize(width: 372, height: max(host.view.fittingSize.height, 200))
+    }
+
+    // MARK: welcome (first launch only)
+
+    func showWelcome() {
+        let facts = WelcomeFacts.forProvider(model.server.rawValue, appName: model.displayName)
+        let view = MacWelcomeView(facts: facts) { [weak self] in
+            self?.welcomeWindow?.close()
+        }
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                              styleMask: [.titled, .closable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.title = model.displayName
+        window.titlebarAppearsTransparent = true
+        window.contentView = host
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        welcomeWindow = window
+    }
+
+    /// Closing the welcome (button or red button) leads straight into setup.
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === welcomeWindow else { return }
+        model.defaults.set(true, forKey: "didWelcome")
+        welcomeWindow = nil
+        if !model.didSetup { showSetup() }
     }
 
     // MARK: setup window

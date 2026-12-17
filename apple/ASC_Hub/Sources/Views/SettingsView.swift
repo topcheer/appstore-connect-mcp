@@ -60,6 +60,15 @@ struct SettingsView: View {
                         case .appStoreConnect: Label("Add key manually", systemImage: "plus")
                         }
                     }
+                    .coachAnchor("settings.key")
+                }
+                Section("Guide") {
+                    Button {
+                        UserDefaults.standard.set(false, forKey: HubTour.doneKey)
+                        model.needsOnboarding = true
+                    } label: {
+                        Label("Replay the intro tour", systemImage: "rectangle.on.rectangle.angled")
+                    }
                 }
                 Section("Trusted clients") {
                     if model.clients.isEmpty {

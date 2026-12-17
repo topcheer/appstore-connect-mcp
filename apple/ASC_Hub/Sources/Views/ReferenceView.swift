@@ -64,7 +64,7 @@ struct ReferenceView: View {
                             }
                         }
                     } header: {
-                        Text("Skills")
+                        Text("Skills").coachAnchor("reference.skills")
                     } footer: {
                         Text("The server’s task recipes as Agent Skill documents: steps and pitfalls verified against the live API. Open one to read it rendered, or switch to Markdown to copy the file.")
                     }

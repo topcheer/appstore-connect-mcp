@@ -51,6 +51,7 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 16) {
                     PowerButton(running: model.running, busy: model.busy) { model.toggleServer() }
+                        .coachAnchor("power")
                     VStack(alignment: .leading, spacing: 4) {
                         Text(model.running ? "Server running" : "Server stopped")
                             .font(.headline)
@@ -93,6 +94,7 @@ struct TodayView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.accent)
+                .coachAnchor("pair")
             }
         }
     }
