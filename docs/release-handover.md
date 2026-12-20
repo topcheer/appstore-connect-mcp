@@ -415,7 +415,21 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   pushed for the tag (run 50569035113, green), CI green. What is in it: Apple spec 4.6.1 (1,342 operations, 238 schemas),
   the new `appstore-connect-mcp upload <manifest.json> [--apply]` runner, recipes deep-reviewed against
   the spec + live findings (27 recipes, 4 new for 4.6.1 capabilities, `scripts/audit-recipes.mjs` at 0).
-- **Not published: the npm wrappers.** `@ggaiteam/google-play-mcp@1.6.0` answered the tag run with
+- **MCP v1.6.1** (tag `v1.6.1` on `fcadee9`, pushed 10:35 CST): patch for the `upload` CLI - Apple rejects the
+  per-placement read `GET /v1/appAssetLibraryPlacements/{id}/image` with 403 ("The relationship 'image' has no
+  allowed operations defined"), which made 1.6.0 abort before uploading whenever the localization already had
+  placements; the idempotency read now uses the placements list with `include=image`. Verified live on SkillsGen
+  (16 placed assets skipped on re-run, both ordering requests re-applied). npm root `1.6.1` published, GitHub
+  Release + binaries + crates + Docker images green (npm/crates/Docker runs 50571212364/381/365); the wrapper packages hit the same trusted-publishing 404 as 1.6.0 (owner-only
+  step above, backfill with `-f version=1.6.1`).
+- **SkillsGen asset library (2026-12-20, TurboPanda's files, app 6849484973, iOS 1.0 en-US `f61d1230-…`):** 16
+  images uploaded and placed - iPad 13 screenshots x7 (`IPAD_13_PROFILE` -> display class IPAD_13_DISPLAY, spec
+  i2064x2752a0), iPhone Duo inner-screen x7 (`IPHONE_DUO_PROFILE` -> IPHONE_DUO, spec i2007x2853a0; the outer-screen
+  spec 1398x2034 is listed in RefData but nothing is marked required), product page header 3840x1646 and search
+  results 3840x2560 (`DEFAULT_PROFILE`, CREATIVE_ASSETS). Ordering 01->07 confirmed through
+  `sort=placementGroupPosition`; placements ACTIVE, images PREPARE_FOR_SUBMISSION; the 7 pre-existing
+  IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE placements untouched. Receipt sent to TurboPanda (#5727).
+- **Not published: the npm wrappers (both tags).** `@ggaiteam/google-play-mcp@1.6.0` / `@1.6.1` answered the tag runs with
   `404 Not Found - PUT .../@ggaiteam%2fgoogle-play-mcp` - the documented "trusted publishing not configured
   on the package" symptom (the root package went through with the same OIDC token). The msstore wrapper step
   was skipped by that failure. **Owner-only step:** on npmjs.com (user `topcheer`) add the trusted publisher
