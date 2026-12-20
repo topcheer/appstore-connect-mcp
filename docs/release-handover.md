@@ -407,6 +407,26 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
+## Current state (2026-12-20): v1.6.0 released (spec 4.6.1 + `upload` CLI + recipe review); apps live except ASC Hub macOS
+
+- **MCP v1.6.0** (tag `v1.6.0` on `4df6c67`, pushed 10:12 CST): `@ggaiteam/appstore-connect-mcp@1.6.0`
+  published (OIDC), GitHub Release `v1.6.0` with all `appstore-connect-mcp` / `play-mcp` / `msstore-mcp`
+  binaries, crates published, CI green. What is in it: Apple spec 4.6.1 (1,342 operations, 238 schemas),
+  the new `appstore-connect-mcp upload <manifest.json> [--apply]` runner, recipes deep-reviewed against
+  the spec + live findings (27 recipes, 4 new for 4.6.1 capabilities, `scripts/audit-recipes.mjs` at 0).
+- **Not published: the npm wrappers.** `@ggaiteam/google-play-mcp@1.6.0` answered the tag run with
+  `404 Not Found - PUT .../@ggaiteam%2fgoogle-play-mcp` - the documented "trusted publishing not configured
+  on the package" symptom (the root package went through with the same OIDC token). The msstore wrapper step
+  was skipped by that failure. **Owner-only step:** on npmjs.com (user `topcheer`) add the trusted publisher
+  GitHub Actions `topcheer` / `appstore-connect-mcp` / `npm-publish.yml` to `@ggaiteam/google-play-mcp`
+  (and confirm it is still listed on `@ggaiteam/microsoft-store-mcp`), then backfill both with
+  `gh workflow run npm-publish.yml -f version=1.6.0` (manual runs never touch the root package). Until then
+  `npm i -g @ggaiteam/google-play-mcp` installs 1.5.0.
+- **Apps (read back 10:20 CST):** ASC Hub iOS 1.0.3 (build 8), Play Console Hub iOS 1.0.4 and MS Store Hub
+  iOS 1.0.2 are READY_FOR_SALE / READY_FOR_DISTRIBUTION; Play Console Hub macOS 1.0.1 and MS Store Hub
+  macOS 1.0.1 are live. **ASC Hub macOS 1.0 (`f0916859-…`) is still WAITING_FOR_REVIEW** - submitted
+  2026-12-12 01:44 CST, nothing to do but wait (no second submission while it holds the version).
+
 ## Current state (2026-12-15): the Skills knowledge base submitted on all three iOS hubs
 
 Owner's go at 22:40 CST ("其他两个商店的app版本呢？全部弄好之后你可以都发一个版本" - bring the
