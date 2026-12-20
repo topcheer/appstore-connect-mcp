@@ -80,8 +80,8 @@ async function withRetry<T>(fn: () => Promise<T>, label: string, log: (s: string
   throw last;
 }
 
-/** GET all pages of a JSON:API collection (follows `next` links, 200 per page). */
-async function getAll(creds: ASCCredentials, path: string, queryParams: Record<string, string> = {}): Promise<Json[]> {
+/** GET all pages of a JSON:API collection (follows `next` links, 200 per page). Pass `included` to collect the compound documents' included resources. */
+async function getAll(creds: ASCCredentials, path: string, queryParams: Record<string, string> = {}, included?: Json[]): Promise<Json[]> {
   const out: Json[] = [];
   let url: string | null = null;
   for (let page = 0; page < 50; page++) {
@@ -89,6 +89,7 @@ async function getAll(creds: ASCCredentials, path: string, queryParams: Record<s
       ? { method: "GET", path: url.replace("https://api.appstoreconnect.apple.com", ""), credentials: creds }
       : { method: "GET", path, queryParams: { limit: "200", ...queryParams }, credentials: creds })) as Json;
     if (Array.isArray(res?.data)) out.push(...res.data);
+    if (included && Array.isArray(res?.included)) included.push(...res.included);
     url = res?.links?.next ?? null;
     if (!url) break;
   }
@@ -315,10 +316,16 @@ async function uploadAssetLibrary(creds: ASCCredentials, manifest: Json, opts: U
   if (!opts.apply) { log("DRY: asset library files match the official specs; use --apply to upload"); return; }
   const libraryId = ((await callApi({ method: "GET", path: `/v1/apps/${appId}/assetLibrary`, credentials: creds })) as Json).data.id as string;
   for (const loc of manifest.assetLibrary.localizations ?? []) {
-    const existing = await getAll(creds, `/v1/appStoreVersionLocalizations/${loc.appStoreVersionLocalizationId}/placements`);
+    // Live 2026-12-20: Apple answers GET /v1/appAssetLibraryPlacements/{id}/image with 403 FORBIDDEN_ERROR "The
+    // relationship 'image' has no allowed operations defined" - read the placements with include=image instead
+    // (one compound list, N+1 -> 1 call).
+    const included: Json[] = [];
+    const existing = await getAll(creds, `/v1/appStoreVersionLocalizations/${loc.appStoreVersionLocalizationId}/placements`, { include: "image", "fields[appAssetLibraryImages]": "referenceName,state" }, included);
+    const imageById = new Map<string, Json>(included.filter((r) => r?.type === "appAssetLibraryImages").map((r) => [r.id as string, r]));
     const placed = new Map<string, Json>();
     for (const pl of existing) {
-      const img = ((await callApi({ method: "GET", path: `/v1/appAssetLibraryPlacements/${pl.id}/image`, queryParams: { "fields[appAssetLibraryImages]": "referenceName,state" }, credentials: creds })) as Json).data;
+      const imgId = pl.relationships?.image?.data?.id as string | undefined;
+      const img = imgId ? imageById.get(imgId) : undefined;
       if (img?.attributes) placed.set(`${pl.attributes.placementType}|${pl.attributes.placementGroup ?? ""}|${img.attributes.referenceName}`, pl);
     }
     for (const group of loc.assets ?? []) {

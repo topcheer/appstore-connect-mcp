@@ -89,6 +89,9 @@ Every section is optional. Paths are absolute (or relative to the current direct
 | Asset library `APP_STORE_SEARCH_RESULTS_ASSET` | 3:2, 1920x1280 … 3840x2560, JPG/PNG, no alpha |
 | IAP review screenshot | 640x920 PNG |
 
+Re-runs recognise already placed files through the placements list (`include=image`); Apple rejects the
+per-placement relationship read `GET /v1/appAssetLibraryPlacements/{id}/image` with 403 (live 2026-12-20).
+
 Processing takes minutes (screenshots) to ~10 minutes (previews); the command polls `assetDeliveryState`
 until it leaves the processing states or its budget (10 minutes per asset) ends, then prints the state of
 every asset. The MCP server itself is unchanged: still 4 tools.
