@@ -2,8 +2,9 @@
 // aschub-metadata.mjs - write the ASC Hub App Store listing through the API.
 // Usage: node aschub-metadata.mjs <step> [...args]
 //   text        → en-US localization (description, keywords, promo, URLs) + privacy policy URL
+//   whatsnew    → en-US "What's New" from listing.json (a new version inherits the old text)
 //   category    → primary/secondary categories + age rating questionnaire
-//   review      → review notes + demo hint + attach build 1.0.0 (1)
+//   review      → review notes + demo hint + attach the newest build of ASC_PRERELEASE_VERSION (default 1.0.0)
 //   shots <lang> <displayType> <files...> → screenshot set + uploads
 //   audit       → print submission readiness (version, build, price, localization, shots, review)
 //   submit      → reviewSubmission + item + submitted:true (run audit first)
@@ -31,14 +32,15 @@ const MS = process.argv.includes("--ms");
 const idsFile = new URL(MS ? "./ms-store-hub.ids.json" : "./play-console-hub.ids.json", import.meta.url);
 const IDS = (PLAY || MS) && fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, "utf8")) : {};
 const APP = process.env.ASC_APP ?? IDS.app ?? (PLAY || MS ? null : "6840640117");
-// Default target = the current iOS version (1.0.3, build 8, submitted 2026-12-15). Earlier iOS
-// versions: 1.0.2 (live until then) 61ec1201-42e2-4579-97a3-3f8cb893b6b9, 1.0.1
-// 4e8ed162-6f5a-4ead-886d-f84f509da4ac, 1.0 d375b62a-c482-462c-bee1-5a583887a975; the Mac app has its own version.
-const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "54efb210-fc4d-493c-b97a-a894e7b43f87");
+// Default target = the current iOS version (1.0.4, build 9, submitted 2026-12-20). Earlier iOS
+// versions: 1.0.3 (live) 54efb210-fc4d-493c-b97a-a894e7b43f87, 1.0.2 61ec1201-42e2-4579-97a3-3f8cb893b6b9,
+// 1.0.1 4e8ed162-6f5a-4ead-886d-f84f509da4ac, 1.0 d375b62a-c482-462c-bee1-5a583887a975; the Mac app has its own version.
+const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "c620e67a-20a0-4dbe-b892-4ff8ba149117");
 // The iOS appInfo id rotates when a version changes state: read it back with
 // GET /v1/apps/<app>/appInfos before `text` / `category` (2026-12-15: e928c66b was gone;
-// the live iOS record was 35003c4c-b680-4150-9c8a-9c19012ce104).
-const APP_INFO = process.env.ASC_APP_INFO ?? IDS.appInfo ?? (PLAY || MS ? null : "35003c4c-b680-4150-9c8a-9c19012ce104");
+// 2026-12-20 after 1.0.3 was approved the live iOS record is 1fb5783d-f0d1-47f9-8277-8b226253ff7a;
+// the 1.0.4 version has no appInfo of its own yet - expect another rotation on approval).
+const APP_INFO = process.env.ASC_APP_INFO ?? IDS.appInfo ?? (PLAY || MS ? null : "1fb5783d-f0d1-47f9-8277-8b226253ff7a");
 if ((PLAY || MS) && !(APP && VERSION && APP_INFO)) {
   console.error("--play / --ms: set ASC_APP / ASC_VERSION / ASC_APP_INFO (or fill the store/*.ids.json file) once the app record exists");
   process.exit(1);
@@ -186,6 +188,7 @@ async function upsertLocalization() {
     },
   });
   console.log("version localization", locId, "written");
+  // whatsNew is left to `whatsnew`: a new version inherits the previous text and must replace it.
 
   // Privacy policy URL lives on the appInfo localization.
   const infos = await api("GET", `/v1/appInfos/${APP_INFO}/appInfoLocalizations`);
@@ -201,6 +204,18 @@ async function upsertLocalization() {
     });
     console.log("appInfo localization created with privacy policy URL");
   }
+}
+
+async function whatsNewStep() {
+  const meta = JSON.parse(fs.readFileSync(new URL(MS ? "./listing-ms.json" : PLAY ? "./listing-play.json" : "./listing.json", import.meta.url), "utf8"));
+  if (!meta.whatsNew) throw new Error("listing*.json has no whatsNew");
+  const locs = await api("GET", `/v1/appStoreVersions/${VERSION}/appStoreVersionLocalizations`);
+  const en = locs.data.find((l) => l.attributes.locale === "en-US");
+  if (!en) throw new Error("no en-US version localization; run `text` first");
+  await api("PATCH", `/v1/appStoreVersionLocalizations/${en.id}`, {
+    data: { type: "appStoreVersionLocalizations", id: en.id, attributes: { whatsNew: meta.whatsNew } },
+  });
+  console.log("whatsNew written on", en.id, `(${meta.whatsNew.length} chars)`);
 }
 
 async function category() {
@@ -255,7 +270,9 @@ async function review() {
 
   // Attach the processed build of THIS platform (a universal app has an iOS and a macOS
   // build with the same marketing version; without the platform filter the newest one won).
-  const buildVersion = process.env.ASC_BUILD_VERSION ?? "1.0.0";
+  // ASC_PRERELEASE_VERSION is the marketing version (1.0.4), not the build number: the newest
+  // processed build of that version on this platform is attached. ASC_BUILD_VERSION is the old name.
+  const buildVersion = process.env.ASC_PRERELEASE_VERSION ?? process.env.ASC_BUILD_VERSION ?? "1.0.0";
   const builds = await api("GET", `/v1/builds?filter[app]=${APP}&filter[preReleaseVersion.version]=${buildVersion}&filter[preReleaseVersion.platform]=${PLATFORM}&sort=-uploadedDate&limit=1`);
   const build = builds.data[0];
   await api("PATCH", `/v1/appStoreVersions/${VERSION}`, { data: { type: "appStoreVersions", id: VERSION, relationships: { build: { data: { type: "builds", id: build.id } } } } });
@@ -554,7 +571,7 @@ async function submit() {
 // strip them before dispatch: otherwise `--play shots ...` makes step="--play" and the
 // optional chaining below exits 0 silently without uploading anything.
 const [step, ...args] = process.argv.slice(2).filter((a) => a !== "--play" && a !== "--ms");
-const steps = { text: upsertLocalization, category, review, shots, audit, submit, beta, attach };
+const steps = { text: upsertLocalization, whatsnew: whatsNewStep, category, review, shots, audit, submit, beta, attach };
 if (!steps[step]) {
   console.error(`unknown step ${JSON.stringify(step)}; expected one of: ${Object.keys(steps).join(", ")}`);
   process.exit(2);

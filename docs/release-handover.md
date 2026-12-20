@@ -109,9 +109,11 @@ rust/build-ios.sh                       # from repo root; rebuild the xcframewor
 
 # one-time per new version: update VERSION (and APP_INFO if it changes) at the top of
 # store/aschub-metadata.mjs, and the copy in store/listing.json (whatsNew is allowed from 1.0.1 on).
-asc-hub-metadata text                   # localization + subtitle + privacy URL + copyright
+# The asc-hub-metadata snippet no longer authenticates; source ~/.ggcode/asc-e2e/asc-env.sh instead.
+asc-hub-metadata text                   # localization + subtitle + privacy URL + copyright (409 on the live appInfo is expected)
+asc-hub-metadata whatsnew               # listing.json whatsNew - a new version inherits the previous text
 asc-hub-metadata category               # DEVELOPER_TOOLS + PRODUCTIVITY, age rating 4+
-asc-hub-metadata review                 # reviewDetail (contact + notes) + attach latest build
+ASC_PRERELEASE_VERSION=1.0.4 asc-hub-metadata review   # reviewDetail (contact + notes) + attach the newest build of that marketing version
 asc-hub-metadata shots en-US APP_IPHONE_67 ../screenshots/0[1-4]-*.png        # 1320x2868
 asc-hub-metadata shots en-US APP_IPAD_PRO_3GEN_129 ../screenshots/0[5-7]-*.png # 2064x2752
 asc-hub-metadata audit                  # must show: build VALID attached, price, shots counts, review contact
@@ -407,7 +409,7 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
-## Current state (2026-12-20): v1.6.0 released (spec 4.6.1 + `upload` CLI + recipe review); apps live except ASC Hub macOS
+## Current state (2026-12-20): v1.6.0/1.6.1 released (spec 4.6.1 + `upload` CLI + recipe review); ASC Hub iOS 1.0.4 submitted; apps live except ASC Hub macOS
 
 - **MCP v1.6.0** (tag `v1.6.0` on `4df6c67`, pushed 10:12 CST): `@ggaiteam/appstore-connect-mcp@1.6.0`
   published (OIDC), GitHub Release `v1.6.0` with all `appstore-connect-mcp` / `play-mcp` / `msstore-mcp`
@@ -441,6 +443,27 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   iOS 1.0.2 are READY_FOR_SALE / READY_FOR_DISTRIBUTION; Play Console Hub macOS 1.0.1 and MS Store Hub
   macOS 1.0.1 are live. **ASC Hub macOS 1.0 (`f0916859-…`) is still WAITING_FOR_REVIEW** - submitted
   2026-12-12 01:44 CST, nothing to do but wait (no second submission while it holds the version).
+- **ASC Hub iOS 1.0.4 (build 9) submitted 2026-12-20 10:58 CST - WAITING_FOR_REVIEW, release type AFTER_APPROVAL.**
+  Owner's question "iOS版本的不需要更新提交新版审核么？" - right, 1.0.3 (built 12-15 from `2d7737d`) predates the
+  first-launch onboarding (`151de88`, 12-17) and the spec 4.6.1 catalog + 27 recipes (`4df6c67`, 12-20), both
+  of which live inside the app (the Rust core embeds `tools.json` / `recipes.json`, `strings` on the archived
+  binary: 8 hits for the new recipe ids, 14 for `4.6.1`). Version `c620e67a-20a0-4dbe-b892-4ff8ba149117`, build
+  `1f19ae48-246e-42dc-b0d6-7266a25c2467`, review submission `1d994290-a041-4987-b2fe-82cd452cd9e0` (accepted
+  on the first `submitted:true`). Steps: `rust/build-ios.sh` (xcframework rebuilt, 98 MB per slice),
+  `POST /v1/appStoreVersions` (IOS 1.0.4 - the record inherits en-US description, both screenshot sets, price
+  and categories; no appInfo of its own yet, so `ASC_APP_INFO` stays the live iOS record `1fb5783d-f0d1-47f9-8277-8b226253ff7a`,
+  rotated again since 12-15), `archive-appstore.sh 1.0.4 9` (7.0 MB, 1m31s), `scripts/upload-build.mjs`
+  (VALID on the first poll), `text` (version localization written, then the documented 409 on
+  `privacyPolicyUrl`), the new `whatsnew` step, `review` with `ASC_PRERELEASE_VERSION=1.0.4`, `audit`, `submit`.
+  `whatsNew` (649 chars) names the onboarding, the 4.6.1 catalog and the four new skills.
+  **What this pass taught:** `aschub-metadata.mjs text` never writes `whatsNew` and a new version inherits the
+  previous text, so `whatsnew` is now a step of its own; `review` filters `preReleaseVersion.version`, so its
+  env is the marketing version (`ASC_PRERELEASE_VERSION`, old name `ASC_BUILD_VERSION`) - passing the build
+  number attaches nothing (`Cannot read properties of undefined`). The `asc-hub-metadata` cmd snippet no
+  longer authenticates (`NOT_AUTHORIZED`); `. ~/.ggcode/asc-e2e/asc-env.sh` does. No TestFlight pass and no
+  simulator Demo walk this time (the owner's call; the onboarding commit was theirs).
+- **Not released, on purpose:** Play Console Hub / MS Store Hub - their catalogs did not change in 1.6.x;
+  ASC Hub macOS - 1.0 (`f0916859-…`) still holds the version in review.
 
 ## Current state (2026-12-15): the Skills knowledge base submitted on all three iOS hubs
 
