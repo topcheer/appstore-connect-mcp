@@ -773,6 +773,30 @@ mod tests {
     }
 
     #[test]
+    fn growth_queries_point_at_the_growth_recipes() {
+        let (data, k) = setup();
+        let s = OpSearch::new(&data, &k);
+        for (q, id) in [
+            ("promoted purchase", "promoted-purchases"),
+            ("promote in-app purchase product page", "promoted-purchases"),
+            ("introductory offer", "subscription-offers"),
+            ("promotional offer", "subscription-offers"),
+            ("win-back offer", "subscription-offers"),
+            ("custom product page", "custom-product-pages"),
+            ("product page optimization", "product-page-optimization"),
+            ("treatment test", "product-page-optimization"),
+            ("nominate app featuring", "nominate-for-featuring"),
+            ("promo codes", "promo-codes"),
+        ] {
+            assert!(
+                s.related_recipes(q).contains(&id.to_string()),
+                "{q} should point at {id}: {:?}",
+                s.related_recipes(q)
+            );
+        }
+    }
+
+    #[test]
     fn retention_message_queries_point_at_the_retention_recipe() {
         let (data, k) = setup();
         let s = OpSearch::new(&data, &k);

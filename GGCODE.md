@@ -85,6 +85,10 @@ Diff the catalog before committing (`node -e` over the old/new `tools[].name`): 
 
 The generator (`scripts/generate-tools.py`) is pure-Python stdlib (no deps). It: slugifies operationIds, merges path/operation params, derives summaries from operationId suffixes, simplifies schemas, sorts tools by (category, name), and writes compact JSON (no whitespace).
 
+### Adding recipes for a product surface (how the 2026-12-20 Growth & Marketing set was done)
+
+Research one surface per sub-agent with a fixed contract (spec `openapi.oas.json` + `rust/tools.json` + Apple DocC/help pages + live GETs; writes only on the SkillsGen test app `6849484973`, deletable, cleaned up; never LanFriends `6846474772` or ASC Hub `6840640117`), output `{api_vs_portal, findings, proposals[]}` in the exact recipe schema, validated against the catalog BEFORE merging; tell them to write the output file early (three runs were cancelled mid-flight and lost everything they had not written). Merge with a script that replaces by id, run `audit-recipes.mjs` (0 findings) and `build-skills.mjs`, add a `related_recipes` routing test per new recipe in `rust/src/knowledge.rs`, and record the surface-by-surface map in `docs/growth-and-marketing.md` (API capability vs portal-only vs skill, plus the verification status table). Six skills came out of it: `product-page-optimization`, `custom-product-pages`, `promoted-purchases`, `subscription-offers`, `nominate-for-featuring`, `promo-codes`.
+
 ## Environment variables & credentials
 
 Required at runtime:

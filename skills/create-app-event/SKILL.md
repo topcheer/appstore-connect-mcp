@@ -27,3 +27,8 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 - URL fields (deepLink) must be valid RFC 3986 URIs (409 ATTRIBUTE.TYPE otherwise).
 - Priority/purpose enums are validated server-side; use exactly the values from get_tool_details.
+- Edit a localization after create: `appEventLocalizations_updateInstance` patches name, shortDescription and longDescription (locale is immutable); list them first with `appEvents_localizations_getToManyRelated` (spec).
+- Clean up drafts: `appEvents_deleteInstance`, `appEventLocalizations_deleteInstance`, `appEventScreenshots_deleteInstance`, `appEventVideoClips_deleteInstance` remove a draft event, a wrong localization or a stray asset before submission (spec).
+- App Asset Library placements (4.6.1): `appEventLocalizations_createInstance` accepts relationships.placements (appAssetLibraryPlacements ids) so shared-library assets can be attached at creation; the update request has no placements relationship, so they cannot be changed afterwards - read them with `appEventLocalizations_placements_getToManyRelated` (filter[placementType]) (spec).
+- Video clips: attributes.previewFrameTimeCode can also be set on `appEventVideoClips_updateInstance`; after committing, poll `appEventVideoClips_getInstance` attributes.videoDeliveryState (AWAITING_UPLOAD, UPLOAD_COMPLETE, PROCESSING, COMPLETE, FAILED) and treat the clip as ready only on COMPLETE (spec).
+- Listing: `apps_appEvents_getToManyRelated` supports filter[eventState] and filter[id] (spec) - poll only the states that matter (for example WAITING_FOR_REVIEW to PUBLISHED); there is no top-level GET /v1/appEvents collection - POST is the only method on /v1/appEvents (spec).

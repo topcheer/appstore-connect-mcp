@@ -1182,7 +1182,12 @@
       ],
       "pitfalls": [
         "URL fields (deepLink) must be valid RFC 3986 URIs (409 ATTRIBUTE.TYPE otherwise).",
-        "Priority/purpose enums are validated server-side; use exactly the values from get_tool_details."
+        "Priority/purpose enums are validated server-side; use exactly the values from get_tool_details.",
+        "Edit a localization after create: `appEventLocalizations_updateInstance` patches name, shortDescription and longDescription (locale is immutable); list them first with `appEvents_localizations_getToManyRelated` (spec).",
+        "Clean up drafts: `appEvents_deleteInstance`, `appEventLocalizations_deleteInstance`, `appEventScreenshots_deleteInstance`, `appEventVideoClips_deleteInstance` remove a draft event, a wrong localization or a stray asset before submission (spec).",
+        "App Asset Library placements (4.6.1): `appEventLocalizations_createInstance` accepts relationships.placements (appAssetLibraryPlacements ids) so shared-library assets can be attached at creation; the update request has no placements relationship, so they cannot be changed afterwards - read them with `appEventLocalizations_placements_getToManyRelated` (filter[placementType]) (spec).",
+        "Video clips: attributes.previewFrameTimeCode can also be set on `appEventVideoClips_updateInstance`; after committing, poll `appEventVideoClips_getInstance` attributes.videoDeliveryState (AWAITING_UPLOAD, UPLOAD_COMPLETE, PROCESSING, COMPLETE, FAILED) and treat the clip as ready only on COMPLETE (spec).",
+        "Listing: `apps_appEvents_getToManyRelated` supports filter[eventState] and filter[id] (spec) - poll only the states that matter (for example WAITING_FOR_REVIEW to PUBLISHED); there is no top-level GET /v1/appEvents collection - POST is the only method on /v1/appEvents (spec)."
       ]
     },
     {
@@ -1398,6 +1403,294 @@
         "Every additionalPriceTiers item needs BOTH minQuantity and subscriptionPricePointId (verified required): minQuantity is the quantity break of tiered pricing, not a price.",
         "A change preview needs one proposedChanges entry per territory, each with its own startDate (format date) - there is no bulk all-territories shortcut (verified from the request schema).",
         "Nothing in this recipe has been live-tested (unverified); the only live-verified pricing facts are the ones in create-subscription step 5. Verify the two compute endpoints with a read-only subscription before relying on them."
+      ]
+    },
+    {
+      "id": "promoted-purchases",
+      "title": "Promote an in-app purchase or subscription on the App Store product page (create, order, toggle, delete)",
+      "description": "Use when the user wants to feature, promote, or highlight an in-app purchase or subscription on the App Store product page (and search / Today, Games, Apps tabs), set the display order of promoted purchases, toggle their visibility, or remove a promotion.",
+      "args": [
+        {
+          "name": "app_id",
+          "description": "App resource id.",
+          "required": true
+        },
+        {
+          "name": "product_id",
+          "description": "inAppPurchases (v2) or subscriptions resource id to promote.",
+          "required": true
+        },
+        {
+          "name": "kind",
+          "description": "subscription | iap - which product relationship to use.",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Current state: `apps_promotedPurchases_getToManyRelated` (GET /v1/apps/{id}/promotedPurchases, path id={{app_id}}) - this GET declares no filter parameter, only limit / include / fields (verified); include=inAppPurchaseV2,subscription returns the promoted products inline. Read the current display ORDER with `apps_promotedPurchases_getToManyRelationship` (GET /v1/apps/{id}/relationships/promotedPurchases) - the array order is the product-page order (live-verified 2026-12-20: meta.paging.total counts them).",
+        "2. Create: `promotedPurchases_createInstance` (POST /v1/promotedPurchases) with attributes { visibleForAllUsers (required, boolean), enabled (optional, nullable) } and relationships { app (required), inAppPurchaseV2: { data: { type: 'inAppPurchases', id: '{{product_id}}' } } OR subscription: { data: { type: 'subscriptions', id: '{{product_id}}' } } } - exactly one product relationship (spec). Live-verified 2026-12-20 on a SkillsGen consumable IAP: 201, id is a UUID, attributes { visibleForAllUsers, enabled: false, state: 'PREPARE_FOR_SUBMISSION' } - enabled defaults to false.",
+        "3. Review: attributes.state is the enum APPROVED | IN_REVIEW | PREPARE_FOR_SUBMISSION | REJECTED (spec) and starts PREPARE_FOR_SUBMISSION (live-verified 2026-12-20); there is no promotedPurchases submission endpoint and reviewSubmissionItems has no promotedPurchase relationship (spec), so the promotion rides the app version's review - the state transitions themselves are (unverified). Apple doc: up to 20 Apple In-App Purchases can be promoted at a time; promoted purchases show on the product page, in search results (never consumables), and may be featured on the Today, Games, Apps tabs.",
+        "4. Order: `apps_promotedPurchases_replaceToManyRelationship` (PATCH /v1/apps/{id}/relationships/promotedPurchases) with _body data: [{ type: 'promotedPurchases', id }] in the desired order - it REPLACES the whole list, so include every promoted purchase id, not just the new one (live-verified 2026-12-20: 204; the linkage GET then shows the ordered array).",
+        "5. Toggle: `promotedPurchases_updateInstance` (PATCH /v1/promotedPurchases/{id}) with attributes.enabled true or false - the instant storefront override (live-verified 2026-12-20: PATCH enabled=true -> 200, state unchanged) - and/or attributes.visibleForAllUsers: true shows the promoted purchase to everyone, false only to users who have not purchased it yet (Apple doc semantics, unverified live).",
+        "6. Read and remove: `promotedPurchases_getInstance` (include=inAppPurchaseV2,subscription) for one; from the product side `subscriptions_promotedPurchase_getToOneRelated` (path id=subscriptionId) or `inAppPurchasesV2_promotedPurchase_getToOneRelated` (path /v2/inAppPurchases/{id}/promotedPurchase) - a to-one relationship answers 200 with data null when nothing is promoted (live-verified 2026-12-20). Remove with `promotedPurchases_deleteInstance` (live-verified 2026-12-20: 204, subsequent GET 404, and the app's order linkage drops the id automatically).",
+        "7. Promotional image (Apple doc: each promoted purchase needs a unique 1024x1024 PNG/JPEG image): for an IAP `inAppPurchaseImages_createInstance` with attributes { fileName, fileSize } and relationships.inAppPurchase (not V2 - see create-iap step 6); for a subscription `subscriptionImages_createInstance` with attributes { fileName, fileSize } and relationships.subscription, or the versioned `subscriptionImagesV2_createInstance` with relationships.version - reserve, PUT bytes, commit, like review screenshots (spec).",
+        "8. Do not confuse with `appStoreVersionPromotions_createInstance` (POST /v1/appStoreVersionPromotions, relationships appStoreVersion + appStoreVersionExperimentTreatment, POST-only, no read): that is a feature badge highlighting an app VERSION as new or updated (Apple doc), not a product promotion. Per-device show/hide of promoted purchases is SKProductStorePromotionController in the app (Apple doc) - outside this API."
+      ],
+      "pitfalls": [
+        "No collection GET on /v1/promotedPurchases (spec: the collection path only has POST) - list via apps_promotedPurchases_getToManyRelated; a to-one promotedPurchase GET answers 200 with data null, not 404, when nothing is promoted (live-verified 2026-12-20).",
+        "enabled defaults to false on create (live-verified 2026-12-20); visibleForAllUsers is the only required create attribute (spec). visibleForAllUsers=false means the promoted purchase is only shown to users who have not purchased it (Apple doc semantics, unverified live).",
+        "The order linkage is a REPLACE, not an append: send the complete ordered list every time (live-verified 2026-12-20: PATCH returns 204 and re-reads show exactly what you sent; deleting a promoted purchase removes it from the linkage automatically).",
+        "A promoted purchase sits in PREPARE_FOR_SUBMISSION until it rides an app version review - there is no standalone submission op in the spec (verified); nothing here submits an app version by itself.",
+        "Apple doc limits: 20 promoted purchases at a time; consumable IAPs never appear in search results; every promoted purchase needs its own 1024x1024 promotional image (inAppPurchaseImages for IAPs, subscriptionImages for subscriptions) or it renders poorly on the page and tabs.",
+        "This recipe's write path is fully live-verified (2026-12-20, create/patch/order/delete restored to a clean state). The subscription side of the same endpoints is (spec)-verified only - the test app had no subscriptions."
+      ]
+    },
+    {
+      "id": "subscription-offers",
+      "title": "Create and manage introductory and promotional offers for a subscription (per-territory pricing, limits, win-back management)",
+      "description": "Use when the user wants to add an introductory offer (free trial, pay as you go, pay up front) or a promotional offer (discounted price for existing or former subscribers) to an auto-renewable subscription, or to read, update, or delete those offers. Win-back offer and offer-code CREATION live in create-offer-codes; this recipe covers the two offer types that recipe does not, plus win-back/offer-code management beyond create.",
+      "args": [
+        {
+          "name": "subscription_id",
+          "description": "Subscription resource id.",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. Introductory offer (new subscribers): `subscriptionIntroductoryOffers_createInstance` (POST /v1/subscriptionIntroductoryOffers) with attributes { duration (required: 'THREE_DAYS' | 'ONE_WEEK' | 'TWO_WEEKS' | 'ONE_MONTH' | 'TWO_MONTHS' | 'THREE_MONTHS' | 'SIX_MONTHS' | 'ONE_YEAR'), numberOfPeriods (required, integer), offerMode (required: 'FREE_TRIAL' | 'PAY_AS_YOU_GO' | 'PAY_UP_FRONT'), startDate?, endDate?, targetSubscriptionPlanType? ('MONTHLY' | 'UPFRONT') } and relationships { subscription (required), territory?, subscriptionPricePoint? } (spec). For PAY_AS_YOU_GO or PAY_UP_FRONT attach the territory's discounted price point: either relationships.subscriptionPricePoint (existing id from `subscriptions_pricePoints_getToManyRelated` with filter[territory]) or a top-level included array of { type: 'subscriptionPricePoints', id } entries (spec). FREE_TRIAL needs no price point. Note: the attribute is numberOfPeriods - there is no numberOfTimeUnits and no ISO-period attribute in the spec (verified).",
+        "2. Intro rules (Apple doc): ONE introductory offer per subscription per territory, and a customer can redeem only ONE introductory offer per subscription GROUP - eligibility is automatic (new-subscriber detection by Apple; there is no eligibility attribute to set). The intro price surfaces on the App Store itself when the subscription is also a promoted purchase (see promoted-purchases) and in-app via StoreKit.",
+        "3. Intro read/update/delete (spec): list with `subscriptions_introductoryOffers_getToManyRelated` (path id={{subscription_id}}; filter[territory] optional; include=subscription,territory,subscriptionPricePoint; fields[subscriptionIntroductoryOffers]=startDate,endDate,duration,offerMode,numberOfPeriods) - there is NO instance GET under /v1/subscriptionIntroductoryOffers/{id} (only PATCH and DELETE). Update is endDate-only: `subscriptionIntroductoryOffers_updateInstance` with attributes.endDate. Remove with `subscriptionIntroductoryOffers_deleteInstance`, or detach several at once with `subscriptions_introductoryOffers_deleteToManyRelationship` (DELETE /v1/subscriptions/{id}/relationships/introductoryOffers, _body data: [{ type: 'subscriptionIntroductoryOffers', id }]).",
+        "4. Promotional offer (existing or lapsed subscribers) is a COMPOUND create: `subscriptionPromotionalOffers_createInstance` (POST /v1/subscriptionPromotionalOffers) with attributes { name (required), offerCode (required - YOUR identifier string for StoreKit redemption, not customer-facing), duration (required, same enum as step 1), numberOfPeriods (required), offerMode (required, same enum), targetSubscriptionPlanType? } plus relationships { subscription (required), prices (required): data: [{ type: 'subscriptionPromotionalOfferPrices', id: '${p1}' }] } and a top-level included array: [{ type: 'subscriptionPromotionalOfferPrices', id: '${p1}', relationships: { territory: { data: { type: 'territories', id: 'USA' } }, subscriptionPricePoint: { data: { type: 'subscriptionPricePoints', id } } } }] - one entry per territory, price point ids from `subscriptions_pricePoints_getToManyRelated` with filter[territory] (spec). There is NO separate create endpoint for the prices: they exist only inline in the POST (spec 4.6.1 - the old two-step flow is gone).",
+        "5. Promo rules (Apple doc): up to 10 promotional offers per subscription; eligibility and display are decided by YOUR app (check subscriber status with StoreKit or the App Store Server API) and redemption requires a signed offer generated in-app (StoreKit 2) or server-side with your private key - signing is NOT part of the ASC API. Read back with `subscriptions_promotionalOffers_getToManyRelated` (path id={{subscription_id}}; include=subscription,prices) or `subscriptionPromotionalOffers_getInstance` (include=subscription,prices, limit[prices] to page them); per-territory prices with `subscriptionPromotionalOffers_prices_getToManyRelated` (filter[territory], include=territory,subscriptionPricePoint). Replace the price list with `subscriptionPromotionalOffers_updateInstance` (same included inline structure, spec) and delete the offer with `subscriptionPromotionalOffers_deleteInstance` (spec: full CRUD exists here, unlike intro offers).",
+        "6. Win-back offers (lapsed subscribers): CREATE is in create-offer-codes step 4 - do not duplicate it here. Management beyond create (spec): list with `subscriptions_winBackOffers_getToManyRelated` (include=prices), read one with `winBackOffers_getInstance` (include=prices), per-territory prices with `winBackOffers_prices_getToManyRelated` (filter[territory], include=territory,subscriptionPricePoint), retune with `winBackOffers_updateInstance` (attributes: endDate, priority 'HIGH' | 'NORMAL', promotionIntent 'NOT_PROMOTED' | 'USE_AUTO_GENERATED_ASSETS', customerEligibilityPaidSubscriptionDurationInMonths, customerEligibilityTimeSinceLastSubscribedInMonths, customerEligibilityWaitBetweenOffersInMonths, startDate - all optional), remove with `winBackOffers_deleteInstance`. Apple doc: Apple merchandises win-back offers automatically (product page, in-app offer sheet, Subscription settings, direct link); showing one on the App Store needs an approved subscription image (see promoted-purchases step 7) and promotionIntent 'USE_AUTO_GENERATED_ASSETS'.",
+        "7. In-app purchase offer codes are ALSO in create-offer-codes step 2; differences from subscription offer codes (spec): the create takes only name + customerEligibilities ('NON_SPENDER' | 'ACTIVE_SPENDER' | 'CHURNED_SPENDER') - no duration, offerMode, or numberOfPeriods because an IAP has no billing periods; included inAppPurchaseOfferPrices bind a territory to an inAppPurchasePricePoint (the discounted price of the IAP itself); one-time-use code creation takes an optional environment ('PRODUCTION' | 'SANDBOX') and the code resources report productionCodeCount/sandboxCodeCount. Neither family has a DELETE - deactivate a code family with active=false on `subscriptionOfferCodes_updateInstance` / `inAppPurchaseOfferCodes_updateInstance`."
+      ],
+      "pitfalls": [
+        "Everything in this recipe except the shared price-point lookups is (spec)-verified only: the test app had no subscription, so the intro/promo/win-back request bodies were never POSTed live (live read attempted 2026-12-20, zero subscription groups). Verify on a deletable promotional offer first - promotional and win-back offers have DELETE, introductory offers effectively do not in practice.",
+        "Intro and promo offers share the duration and offerMode enums but not the shape: intro is per-territory (territory + subscriptionPricePoint relationships on the offer itself); promo stores multi-territory prices INLINE in the create (no subscriptionPromotionalOfferPrices endpoint exists) (spec).",
+        "One introductory offer per subscription per territory and ONE redemption per subscription group (Apple doc); a second intro offer for the same territory is rejected (unverified error shape).",
+        "Promotional offer offerCode is your own identifier string (it appears in StoreKit transactions) - Apple does not generate it, it is not a redeemable code, and it is immutable once created (Apple doc semantics, unverified live). Redemption additionally requires an offer signature your app or server generates - outside the ASC API.",
+        "subscriptionIntroductoryOffers has no instance GET and its PATCH only changes endDate (spec); winBackOffers and subscriptionPromotionalOffers have full CRUD including DELETE (spec).",
+        "offerMode is required on every offer create - FREE_TRIAL needs no price, PAY_AS_YOU_GO and PAY_UP_FRONT need a subscriptionPricePoint per territory (spec + Apple doc)."
+      ]
+    },
+    {
+      "id": "product-page-optimization",
+      "title": "Run a Product Page Optimization test (A/B test of app icon, screenshots and previews on the product page): create, add treatments, start, stop, apply, delete",
+      "description": "Use when the user wants to create or manage a product page optimization test (PPO / product page A/B test): alternate app icons, screenshots, app previews or header assets shown to a percentage of App Store visitors, start or stop the test, read its results, apply the winning treatment to the product page, or delete the test.",
+      "args": [
+        {
+          "name": "app_id",
+          "description": "App resource id. The app must have a Ready for Distribution version and be live on the App Store (409 otherwise).",
+          "required": true
+        },
+        {
+          "name": "platform",
+          "description": "IOS | MAC_OS | TV_OS | VISION_OS - required in the create body; defaults to IOS.",
+          "required": false
+        },
+        {
+          "name": "experiment_name",
+          "description": "Reference name (up to 64 chars) that identifies the test in App Analytics.",
+          "required": false
+        },
+        {
+          "name": "traffic_proportion",
+          "description": "Integer percent of product-page visitors shown a treatment instead of the original page, split evenly across treatments (Apple examples 30 / 40).",
+          "required": false
+        },
+        {
+          "name": "treatments",
+          "description": "Up to 3 treatments: names plus an optional appIconName (an alternate icon compiled into the current binary).",
+          "required": false
+        },
+        {
+          "name": "locales",
+          "description": "Locale codes to include in the test (default: all the app supports); users in other locales are excluded from the test.",
+          "required": false
+        },
+        {
+          "name": "assets",
+          "description": "Screenshots / previews per locale (appScreenshotSets path) or header / search-results assets (App Asset Library path) - file paths for the upload CLI.",
+          "required": false
+        },
+        {
+          "name": "experiment_id",
+          "description": "Existing appStoreVersionExperiments id for read / start / stop / delete flows.",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. Eligibility and current state: `apps_appStoreVersionExperimentsV2_getToManyRelated` (GET /v1/apps/{id}/appStoreVersionExperimentsV2, path id={{app_id}}; filter[state] = PREPARE_FOR_SUBMISSION | READY_FOR_REVIEW | WAITING_FOR_REVIEW | IN_REVIEW | ACCEPTED | APPROVED | REJECTED | COMPLETED | STOPPED; include=appStoreVersionExperimentTreatments,latestControlVersion,controlVersions) - live-verified 2026-12-20: 200 with data [] and included [] when the app has no test. Check the app is distributed with `apps_appStoreVersions_getToManyRelated` (path id={{app_id}}, filter[platform]={{platform}}): Apple doc requires a Ready for Distribution (or pre-order ready) version and the app live on the App Store - live-verified 2026-12-20: on an undistributed app the create answers 409 STATE_ERROR.PPO_CREATE_ONLY_ALLOWED_WITH_APP_STORE_DISTRIBUTION and creates nothing. Apple doc: one test at a time, up to 3 treatments, 90 days maximum, not for custom product pages or Apple Watch / iMessage product pages; required role Account Holder, Admin, App Manager or Marketing.",
+        "2. Create the experiment: `appStoreVersionExperimentsV2_createInstance` (POST /v2/appStoreVersionExperiments) with `_body` = { data: { type: 'appStoreVersionExperiments', attributes: { name: '{{experiment_name}}', platform: '{{platform}}', trafficProportion: {{traffic_proportion}} }, relationships: { app: { data: { type: 'apps', id: '{{app_id}}' } } } } } - attributes name, platform and trafficProportion plus relationships.app are all required; there is no state, no started and no appStoreVersion relationship on create (spec). Apple doc: name up to 64 chars (the label used in App Analytics); trafficProportion is the percentage of visitors shown a treatment instead of the original page, split evenly across treatments (40 with two treatments = 20 each, original page 60); visitors keep seeing the same treatment. Record experiment_id = data.id and read it back with `appStoreVersionExperimentsV2_getInstance` (GET /v2/appStoreVersionExperiments/{id}, include=latestControlVersion,controlVersions,appStoreVersionExperimentTreatments): attributes.state starts in the draft (PREPARE_FOR_SUBMISSION expected, unverified), attributes.reviewRequired flags whether App Review is needed (inferred), latestControlVersion / controlVersions are the appStoreVersions serving as the baseline.",
+        "3. Treatments (up to 3, Apple doc): `appStoreVersionExperimentTreatments_createInstance` (POST /v1/appStoreVersionExperimentTreatments) with `_body` = { data: { type: 'appStoreVersionExperimentTreatments', attributes: { name: '{{treatment_name}}', appIconName: '{{app_icon_name}}' (optional) }, relationships: { appStoreVersionExperimentV2: { data: { type: 'appStoreVersionExperiments', id: '{{experiment_id}}' } } } } } - attributes.name is the only required attribute; the relationship key is appStoreVersionExperimentV2 but the data type stays appStoreVersionExperiments (spec). Portal default names are Treatment A, Treatment B, Treatment C (Apple doc). Rename or set the icon later with `appStoreVersionExperimentTreatments_updateInstance` (PATCH /v1/appStoreVersionExperimentTreatments/{id}; attributes name and appIconName, both nullable). In the response attributes.appIcon (ImageAsset) and attributes.promotedDate are read-only - promotedDate is presumably set when the treatment is applied to the product page (inferred).",
+        "4. App icon (optional): appIconName must be an alternate icon compiled into the CURRENT App Store version's binary - Xcode 13 or later with alternate icons in an asset catalog, 1024x1024 (Apple doc); icons are not uploaded through the API and there is NO appIconAssetTemplates operation in 4.6.1 (verified). List the candidates from the build: `builds_icons_getToManyRelated` (GET /v1/builds/{id}/icons, path id = the build of the live version; fields[buildIcons]=name,iconType,masked,iconAsset) - buildIcons whose iconType is ALTERNATE_EXPERIMENT are the test icons and their attributes.name is the appIconName value (inferred from the enum; unverified - find the build with `builds_getCollection`, GET /v1/builds?filter[app]={{app_id}}&filter[expired]=false&sort=-uploadedDate). Icon-only tests need no App Review (Apple doc).",
+        "5. Localizations: `appStoreVersionExperimentTreatmentLocalizations_createInstance` (POST /v1/appStoreVersionExperimentTreatmentLocalizations) with `_body` = { data: { type: 'appStoreVersionExperimentTreatmentLocalizations', attributes: { locale: '{{locale}}' }, relationships: { appStoreVersionExperimentTreatment: { data: { type: 'appStoreVersionExperimentTreatments', id: '{{treatment_id}}' } } } } } per locale per treatment - attributes.locale and relationships.appStoreVersionExperimentTreatment are required; an optional relationships.placements = [{ type: 'appAssetLibraryPlacements', id }] attaches existing placements (spec). There is no PATCH (verified): to change a locale, `appStoreVersionExperimentTreatmentLocalizations_deleteInstance` and recreate. Apple doc: users whose locale is not in the test are excluded from it, all the app's locales are included by default, and anything a treatment does not override falls back to the original product page.",
+        "6. Screenshots and previews - path A, preferred for the classic product-page slots: `appScreenshotSets_createInstance` (POST /v1/appScreenshotSets) with `_body` = { data: { type: 'appScreenshotSets', attributes: { screenshotDisplayType: 'APP_IPHONE_67' }, relationships: { appStoreVersionExperimentTreatmentLocalization: { data: { type: 'appStoreVersionExperimentTreatmentLocalizations', id: '{{treatment_localization_id}}' } } } } } (the request accepts appStoreVersionLocalization, appCustomProductPageLocalization or appStoreVersionExperimentTreatmentLocalization as parent - spec) -> `appScreenshots_createInstance` (attributes { fileName, fileSize }, relationships { appScreenshotSet }) -> PUT the uploadOperations slices -> `appScreenshots_updateInstance` (attributes { uploaded: true, sourceFileChecksum } = lowercase MD5 of the file) -> poll `appScreenshots_getInstance` until assetDeliveryState.state is COMPLETE -> order with `appScreenshotSets_appScreenshots_replaceToManyRelationship` (the full ordered list). Previews: `appPreviewSets_createInstance` (attributes { previewType }, relationships { appStoreVersionExperimentTreatmentLocalization }) then appPreviews_createInstance / appPreviews_updateInstance exactly as in manage-screenshots - same resources, same dimensions, checksum and H.264 rules, and `appstore-connect-mcp upload <manifest.json> --apply` runs the whole flow. Read back with `appStoreVersionExperimentTreatmentLocalizations_appScreenshotSets_getToManyRelated` (path id={{treatment_localization_id}}, filter[screenshotDisplayType], include=appScreenshots) and `appStoreVersionExperimentTreatmentLocalizations_appPreviewSets_getToManyRelated` (filter[previewType], include=appPreviews).",
+        "7. Path B - App Asset Library placements, for the header / search-results assets, the iPhone Duo / iPad 13 display classes (no ScreenshotDisplayType exists) or reusing an approved asset: `appAssetLibraryImages_createInstance` (POST /v1/appAssetLibraryImages; attributes { category: 'APP_SCREENSHOTS_AND_PREVIEWS', fileName, fileSize, referenceName }, relationships { assetLibrary: { data: { type: 'appAssetLibraries', id: '{{app_id}}' } } } - the library id is the app id) -> PUT slices -> `appAssetLibraryImages_updateInstance` (attributes { uploaded: true }, no checksum) -> poll `appAssetLibraryImages_getInstance` until attributes.state is COMPLETE -> `appAssetLibraryPlacements_createInstance` (POST /v1/appAssetLibraryPlacements) with `_body` = { data: { type: 'appAssetLibraryPlacements', attributes: { placementType: 'APP_SCREENSHOT', placementGroup: '{{placementGroup}}' }, relationships: { image: { data: { type: 'appAssetLibraryImages', id } }, appStoreVersionExperimentTreatmentLocalization: { data: { type: 'appStoreVersionExperimentTreatmentLocalizations', id: '{{treatment_localization_id}}' } } } } } (exactly one media relationship, image or video, plus the treatment localization parent - spec) -> order with `appAssetLibraryPlacementOrderingRequests_createInstance` (POST /v1/appAssetLibraryPlacementOrderingRequests; attributes { placementGroup }, relationships { orderedPlacements: [...], appStoreVersionExperimentTreatmentLocalization }). placementType for PPO: APP_SCREENSHOT | APP_PREVIEW | PRODUCT_PAGE_HEADER_ASSET | APP_STORE_SEARCH_RESULTS_ASSET; placementGroup and sizes come from `appAssetLibraryRefData_getCollection` (e.g. IPHONE_DUO_PROFILE). Reuse instead of re-uploading with `appAssetLibraries_images_getToManyRelated` (filter[category], filter[state], include=placements). Read back with `appStoreVersionExperimentTreatmentLocalizations_placements_getToManyRelated` (filter[placementType], filter[placementGroup], filter[state], include=image, sort=placementGroupPosition); placement state is ASSET_PROCESSING | FAILED | PARENT_PREPARE_FOR_SUBMISSION | PARENT_READY_FOR_REVIEW | PARENT_WAITING_FOR_REVIEW | PARENT_IN_REVIEW | PARENT_APPROVED - it mirrors the parent's review state (see app-asset-library).",
+        "8. App Review (Apple doc + spec): any NEW metadata in the treatments must be approved before the test can run - without a new app version; tests that only reorder existing screenshots / previews or only swap the icon are already approved. Submit the experiment itself as a review item: `reviewSubmissionItems_createInstance` with relationships { reviewSubmission, appStoreVersionExperimentV2: { data: { type: 'appStoreVersionExperiments', id: '{{experiment_id}}' } } } inside a submission from `reviewSubmissions_createInstance` (attributes.platform = {{platform}}, relationships.app) and submit with `reviewSubmissions_updateInstance` (attributes.submitted: true) - the submit-for-review chain; only one open submission per platform, so reuse an empty one. Track it with `reviewSubmissions_items_getToManyRelated` (include=appStoreVersionExperimentV2); item states READY_FOR_REVIEW | ACCEPTED | APPROVED | REJECTED | REMOVED.",
+        "9. Start / stop: `appStoreVersionExperimentsV2_updateInstance` (PATCH /v2/appStoreVersionExperiments/{id}) with attributes { started: true } - the update takes only name, trafficProportion and started (all nullable); attributes.state is read-only and the enum has no paused value, so there is no pause: started: false stops (inferred, unverified live; Apple doc: a started test cannot be changed, runs up to 90 days, and applying a treatment stops it). Poll `appStoreVersionExperimentsV2_getInstance` (include=latestControlVersion,controlVersions) and read attributes.state, attributes.startDate, attributes.endDate - expected sequence draft -> review states -> APPROVED (running) -> COMPLETED or STOPPED (inferred, unverified). Rename or retune the split before starting with the same PATCH (attributes.name, attributes.trafficProportion).",
+        "10. Read everything: `apps_appStoreVersionExperimentsV2_getToManyRelated` (filter[state], include=appStoreVersionExperimentTreatments,latestControlVersion,controlVersions) or per control version `appStoreVersions_appStoreVersionExperimentsV2_getToManyRelated` (path id = the appStoreVersion); `appStoreVersionExperimentsV2_appStoreVersionExperimentTreatments_getToManyRelated` (GET /v2/appStoreVersionExperiments/{id}/appStoreVersionExperimentTreatments); `appStoreVersionExperimentTreatments_getInstance` (include=appStoreVersionExperimentV2,appStoreVersionExperimentTreatmentLocalizations); `appStoreVersionExperimentTreatments_appStoreVersionExperimentTreatmentLocalizations_getToManyRelated` (filter[locale], include=appScreenshotSets,appPreviewSets,placements); `appStoreVersionExperimentTreatmentLocalizations_getInstance` (include=appStoreVersionExperimentTreatment,appScreenshotSets,appPreviewSets,placements). Live-verified 2026-12-20: the list routes answer 200 with empty data on an app without tests.",
+        "11. Results: no API operation returns experiment results - spec 4.6.1 has no experiment / treatment metrics endpoint (verified across all 1,342 operations; the metrics ops are betaTesterUsages, publicLinkUsages, betaBuildUsages, Game Center matchmaking and perfPowerMetrics, plus the generic analyticsReports family). Apple doc: results are in App Analytics in App Store Connect (portal) under the test's reference name - per treatment against the baseline: impressions, conversion rate, percent improvement and confidence level, plus a needs-more-data / better / worse indicator; wait for at least 90% confidence before applying or stopping. `analyticsReportRequests_createInstance` (download-reports step 4) exports App Store engagement data, but PPO breakdowns in it are (unverified).",
+        "12. Apply the winner - portal-only: App Store Connect > Product Page Optimization > test > Apply Treatment to Current Product Page (no operation in the spec, verified; attributes.promotedDate on the treatment is read-only and is presumably set by that action - inferred). Apple doc: one treatment per test, irreversible, only screenshots and previews are applied (an alternate icon must become the default icon of the next app version), allowed at any time on the original page and on versions in Ready for Distribution / Prepare for Submission, and applying while the test runs stops it automatically. Confirm afterwards with `appStoreVersionExperimentsV2_getInstance` (attributes.state, attributes.endDate) and `appStoreVersionExperimentTreatments_getInstance` (attributes.promotedDate).",
+        "13. Delete from the leaves up: `appAssetLibraryPlacements_deleteInstance` (placements only - keep reusable library images), `appScreenshotSets_deleteInstance` / `appPreviewSets_deleteInstance`, `appStoreVersionExperimentTreatmentLocalizations_deleteInstance`, `appStoreVersionExperimentTreatments_deleteInstance`, then `appStoreVersionExperimentsV2_deleteInstance` (DELETE /v2/appStoreVersionExperiments/{id}); confirm with 404 NOT_FOUND on `appStoreVersionExperimentsV2_getInstance` (live-verified 2026-12-20: the V2 instance route answers 404 NOT_FOUND for an unknown id). Whether a running or approved test can be deleted is (unverified)."
+      ],
+      "pitfalls": [
+        "V2 is the current model: `appStoreVersionExperimentsV2_createInstance` (POST /v2/appStoreVersionExperiments; attributes.platform required; relationships.app). The V1 ops on /v1/appStoreVersionExperiments are deprecated in the spec and hang off the appStoreVersion, not the app (live-verified 2026-12-20: GET /v1/apps/{id}/appStoreVersionExperiments -> 404 PATH_ERROR). Treatments, localizations, sets and placements are shared by both - a treatment carries appStoreVersionExperiment AND appStoreVersionExperimentV2 relationships; always link with appStoreVersionExperimentV2 and type appStoreVersionExperiments.",
+        "Eligibility: the app needs a Ready for Distribution version and must be live on the App Store - live-verified 2026-12-20: POST on an undistributed app answers 409 STATE_ERROR.PPO_CREATE_ONLY_ALLOWED_WITH_APP_STORE_DISTRIBUTION and creates nothing.",
+        "No paused state, and state is read-only: the enum is PREPARE_FOR_SUBMISSION | READY_FOR_REVIEW | WAITING_FOR_REVIEW | IN_REVIEW | ACCEPTED | APPROVED | REJECTED | COMPLETED | STOPPED; the PATCH takes only name, trafficProportion and started. Pause = stop (started: false) and is final (Apple doc: a started test cannot be changed).",
+        "No results through the API: App Analytics in the portal is the only place for impressions, conversion rate, percent improvement and confidence (verified: no metrics operation for experiments in 4.6.1). Applying the winner is portal-only too; only screenshots and previews are applied, icons must ship in the next version.",
+        "Apple doc limits: up to 3 treatments, one test at a time, 90 days maximum, name up to 64 chars, trafficProportion split evenly across treatments (the original page gets the rest); not for custom product pages or Apple Watch / iMessage product pages; shown on iOS and iPadOS 15 or later.",
+        "Alternate icons cannot be uploaded through the API: appIconName must name an icon compiled into the current binary (Xcode 13+, asset catalog, 1024x1024); there is no appIconAssetTemplates operation in 4.6.1 (verified) - list candidates with builds_icons_getToManyRelated (iconType ALTERNATE_EXPERIMENT; the name mapping is unverified).",
+        "Treatment localizations have no PATCH (verified): delete and recreate to change a locale, and create one per locale you want measured - users in other locales are excluded from the test (Apple doc).",
+        "The 201 shapes, the started semantics and the review trigger (review item vs started: true) are (unverified): the only writable test app is not distributed. Re-verify on a live app before relying on them.",
+        "Legacy appScreenshotSets have no iPhone Duo / iPad 13 display type - those classes and the header / search-results assets exist only as App Asset Library placements (placementType APP_SCREENSHOT with placementGroup IPHONE_DUO_PROFILE / IPAD_13_PROFILE, PRODUCT_PAGE_HEADER_ASSET, APP_STORE_SEARCH_RESULTS_ASSET)."
+      ]
+    },
+    {
+      "id": "custom-product-pages",
+      "title": "Create and manage Custom Product Pages (alternate product pages with unique URLs)",
+      "description": "Use when the user wants to create, list, read, update, hide/show, or delete App Store custom product pages - alternate product pages with their own screenshots, app previews, promotional text, search keywords, deep link and unique shareable URL.",
+      "args": [
+        {
+          "name": "app_id",
+          "description": "App resource id. The app must have Ready for Distribution status in at least one country to create a page.",
+          "required": true
+        },
+        {
+          "name": "name",
+          "description": "Internal reference name for the page (not customer-facing; shows in App Analytics).",
+          "required": true
+        },
+        {
+          "name": "locale",
+          "description": "Locale tag for the first localization, e.g. en-US. Defaults to the app's primaryLocale.",
+          "required": false
+        },
+        {
+          "name": "promotional_text",
+          "description": "Optional promotionalText for the first localization (<=170 chars like the default page).",
+          "required": false
+        },
+        {
+          "name": "deep_link",
+          "description": "Optional deep link URL (universal link or custom URL; iOS 18 / iPadOS 18+; must pass review before functioning).",
+          "required": false
+        },
+        {
+          "name": "copy_from_version_id",
+          "description": "Optional appStoreVersion id to copy the default page from (Ready for Distribution or Prepare for Submission state) instead of starting blank.",
+          "required": false
+        },
+        {
+          "name": "screenshot_display_type",
+          "description": "Optional screenshotDisplayType for the first screenshot set, e.g. APP_IPHONE_67, APP_IPAD_PRO_3GEN_129.",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. List what exists: `apps_appCustomProductPages_getToManyRelated` with path id={{app_id}}, `limit`, `filter[visible]`, `include`=appCustomProductPageVersions, `fields[appCustomProductPages]`=name,url,visible - live-verified 200; a fresh app returns meta.paging.total=0. Up to 70 pages per app (Apple doc). Do not pass filter[platform] here - it is not a parameter of this op and the live API rejects it with 400 (live-verified).",
+        "2. Create the page with the version AND localization INLINE (mandatory): `appCustomProductPages_createInstance` with `_body` = { data: { type: 'appCustomProductPages', attributes: { name: '{{name}}' }, relationships: { app: { data: { type: 'apps', id: '{{app_id}}' } }, appCustomProductPageVersions: { data: [{ type: 'appCustomProductPageVersions', id: 'v1' }] } } }, included: [ { type: 'appCustomProductPageVersions', id: 'v1', attributes: { deepLink: '{{deep_link}}' } (omit if none), relationships: { appCustomProductPageLocalizations: { data: [{ type: 'appCustomProductPageLocalizations', id: 'l1' }] } } }, { type: 'appCustomProductPageLocalizations', id: 'l1', attributes: { locale: '{{locale}}', promotionalText: '{{promotional_text}}' } } ] }. A minimal body (only relationships.app) is rejected with 409 ENTITY_ERROR.RELATIONSHIP.REQUIRED (live-verified). To copy instead of starting blank: add relationships.appStoreVersionTemplate = { data: { type: 'appStoreVersions', id: '{{copy_from_version_id}}' } } (copies that version's product page for the primary localization, Apple doc) or relationships.customProductPageTemplate (type appCustomProductPages) to duplicate another custom page. Record pageId and the unique URL in attributes.url.",
+        "3. Find the localization id if you did not keep it: `appCustomProductPages_appCustomProductPageVersions_getToManyRelated` (path id=pageId, `filter[state]`, `include`=appCustomProductPageLocalizations) or `appCustomProductPageVersions_appCustomProductPageLocalizations_getToManyRelated` with path id=versionId and `filter[locale]`={{locale}}.",
+        "4. Screenshots (same machinery as store listings): check existing sets with `appCustomProductPageLocalizations_appScreenshotSets_getToManyRelated` (path id=localizationId, `filter[screenshotDisplayType]`, `include`=appScreenshots); create one per display type with `appScreenshotSets_createInstance` - attributes { screenshotDisplayType: '{{screenshot_display_type}}' } and relationships.appCustomProductPageLocalization = { data: { type: 'appCustomProductPageLocalizations', id: localizationId } }; then `appScreenshots_createInstance` (attributes fileName, fileSize, sourceFileChecksum; relationships.appScreenshotSet), PUT the bytes to the returned uploadOperations, and commit with `appScreenshots_updateInstance` attributes { uploaded: true }. App previews: `appCustomProductPageLocalizations_appPreviewSets_getToManyRelated` + `appPreviewSets_createInstance` with relationship appCustomProductPageLocalization + `appPreviews_createInstance` / `appPreviews_updateInstance` (uploaded: true). Asset-library images/videos can also be placed on a CPP via `appAssetLibraryPlacements_createInstance` with relationship appCustomProductPageLocalization - see the app-asset-library recipe.",
+        "5. Keywords (make the page searchable): link AppKeyword ids from your latest approved app version with `appCustomProductPageLocalizations_searchKeywords_createToManyRelationship` (path id=localizationId, body lists the keyword ids); list with `appCustomProductPageLocalizations_searchKeywords_getToManyRelated` (path id=localizationId, `filter[locale]`, `filter[platform]`); unlink with `appCustomProductPageLocalizations_searchKeywords_deleteToManyRelationship`. Give each page a unique keyword set so the most relevant page wins the search (Apple doc).",
+        "6. Update while in draft: `appCustomProductPageLocalizations_updateInstance` (attributes promotionalText ONLY), `appCustomProductPageVersions_updateInstance` (attributes deepLink ONLY), `appCustomProductPages_updateInstance` (attributes name, visible). There are no other writable attributes (spec).",
+        "7. Edit an APPROVED page without touching its URL: create a new version with `appCustomProductPageVersions_createInstance` (relationships.appCustomProductPage = { data: { type: 'appCustomProductPages', id: pageId } }, optional attributes.deepLink), then add localizations with `appCustomProductPageLocalizations_createInstance` (attributes { locale, promotionalText }, relationships.appCustomProductPageVersion = { data: { type: 'appCustomProductPageVersions', id: newVersionId } }). The old version becomes REPLACED_WITH_NEW_VERSION once the new one is approved (Apple doc).",
+        "8. Submit for review (independent of an app update): `reviewSubmissions_createInstance` with relationships.app and attributes.platform (e.g. IOS), then `reviewSubmissionItems_createInstance` with relationships { reviewSubmission: { data: { type: 'reviewSubmissions', id } }, appCustomProductPageVersion: { data: { type: 'appCustomProductPageVersions', id: versionId } } } (spec; this item relationship exists for CPPs - end-to-end flow not live-tested). Changes publish automatically upon App Review approval; deep links also need approval (Apple doc).",
+        "9. Verify / read back the URL: `appCustomProductPages_getInstance` with path id=pageId and `fields[appCustomProductPages]`=name,url,visible - attributes.url is the unique shareable URL. Version states via `appCustomProductPages_appCustomProductPageVersions_getToManyRelated` with `filter[state]` (PREPARE_FOR_SUBMISSION, READY_FOR_REVIEW, WAITING_FOR_REVIEW, IN_REVIEW, ACCEPTED, APPROVED, REPLACED_WITH_NEW_VERSION, REJECTED).",
+        "10. Disable vs delete: `appCustomProductPages_updateInstance` attributes { visible: false } hides the page - its URL then redirects to the default product page (portal: Disable Link); `appCustomProductPages_deleteInstance` (path id=pageId) removes it permanently (URL still redirects to the default page). Localizations can be removed individually with `appCustomProductPageLocalizations_deleteInstance`."
+      ],
+      "pitfalls": [
+        "The create 409: POST /v1/appCustomProductPages with only relationships.app is rejected 409 ENTITY_ERROR.RELATIONSHIP.REQUIRED - the version AND at least one localization must be inline in included (live-verified); a page cannot be created empty and populated later.",
+        "Custom page localizations have ONLY locale and promotionalText attributes (spec): no name/subtitle/description/keywords attributes. Description, subtitle and app icon always come from the default product page - screenshots, app previews and promotionalText carry the differences; keywords are relationships (AppKeyword linkage ops), not text.",
+        "The unique URL attribute is `url` (fields[appCustomProductPages]=name,url,visible) - not appCustomProductPageUrl; it is auto-generated at create, read-only, and unchanged by edits.",
+        "Prerequisites: the app needs Ready for Distribution status in at least one country (Apple doc) - a create on a never-released app is refused; roles allowed: Account Holder, Admin, App Manager, Marketing.",
+        "Approved pages publish through a NEW version + review: state flows PREPARE_FOR_SUBMISSION -> READY_FOR_REVIEW -> WAITING_FOR_REVIEW -> IN_REVIEW -> APPROVED (or REJECTED) and the previous version becomes REPLACED_WITH_NEW_VERSION - changes go live upon approval, not when you PATCH (Apple doc).",
+        "A page is reachable only via its unique URL, or via search when it is approved AND visible with assigned keywords (Apple doc); visible=false simply redirects the URL to the default product page.",
+        "filter[platform] is NOT supported by `apps_appCustomProductPages_getToManyRelated` (live-verified 400 'platform is not a valid filter type') - use `filter[visible]` there; locale filtering belongs to `appCustomProductPageVersions_appCustomProductPageLocalizations_getToManyRelated` (`filter[locale]`).",
+        "Hard limits: up to 70 custom product pages per app (Apple doc; older docs said 35); deletion is permanent; per-page analytics (impressions, downloads, conversion - visible after 5 first-time downloads) exist only in App Analytics in the portal, and PPO tests cannot run on custom product pages at all (Apple doc).",
+        "Screenshot sets ride the store-listing machinery: one appScreenshotSets per screenshotDisplayType per localization (duplicates 409), and upload commit needs appScreenshots attributes uploaded=true after PUTting all uploadOperations slices; for new display classes use the asset-library placement path with relationship appCustomProductPageLocalization instead.",
+        "deepLink is an RFC 3986 URI (409 ATTRIBUTE.TYPE on bad URLs), lives on the VERSION (AppCustomProductPageVersion.deepLink / inline version create), and requires iOS 18 / iPadOS 18+ plus review approval before it functions (spec + Apple doc)."
+      ]
+    },
+    {
+      "id": "nominate-for-featuring",
+      "title": "Nominate an app for App Store featuring",
+      "description": "Use when the user wants to submit an App Store featuring nomination (app launch, app enhancement, or new content), check or edit an existing nomination, or asks how to get featured on the App Store.",
+      "args": [
+        {
+          "name": "app_id",
+          "description": "App resource id to nominate (goes into relationships.relatedApps).",
+          "required": true
+        },
+        {
+          "name": "type",
+          "description": "APP_LAUNCH | APP_ENHANCEMENTS | NEW_CONTENT - what is being nominated.",
+          "required": true
+        },
+        {
+          "name": "name",
+          "description": "One-line headline the editorial team scans (the nomination NAME field).",
+          "required": true
+        },
+        {
+          "name": "description",
+          "description": "The pitch to the editorial team, under 250 words: what it is, what is new, why now, who it is for, Apple technologies used.",
+          "required": true
+        },
+        {
+          "name": "publish_start",
+          "description": "Planned publish/feature start date, ISO 8601 (at least three weeks before the release date per the form guidance).",
+          "required": true
+        }
+      ],
+      "steps": [
+        "1. Find the app: `apps_getCollection` with filter[bundleId] (or filter[name]) and record the id (live-verified pattern).",
+        "2. Check what is already open: `nominations_getCollection` with filter[state] - REQUIRED: the live API answers 400 PARAMETER_ERROR.REQUIRED without it even though the spec marks it optional - plus filter[relatedApps] with the app id. States are DRAFT | SUBMITTED | ARCHIVED. There is no /v1/apps/{id}/nominations path; the collection is the only entry point (spec, live-verified).",
+        "3. Create: `nominations_createInstance` with attributes { name, type: 'APP_LAUNCH' | 'APP_ENHANCEMENTS' | 'NEW_CONTENT', description, submitted: true to submit now or false to save as DRAFT, publishStartDate, publishEndDate?, deviceFamilies?: any of IPHONE | IPAD | APPLE_TV | APPLE_WATCH | MAC | VISION, locales?, supplementalMaterialsUris?: up to 5 URLs that let editors understand the app without installing it, notes? (Helpful Details: accessibility, privacy, who it is for), hasInAppEvents?, launchInSelectMarketsFirst?, preOrderEnabled? } and relationships { relatedApps (required): [{ type: 'apps', id }], inAppEvents?: [{ type: 'appEvents', id }], supportedTerritories?: [{ type: 'territories', id }] }. Required attributes: submitted, publishStartDate, name, description, type (spec). The whole form content - text and URLs - rides in this request; nominations have no asset uploads (spec; live-verified: a real DRAFT nomination carries the complete pitch text). Record nominationId.",
+        "4. Verify: `nominations_getInstance` with fields[nominations]=name,state,type or include=relatedApps - attributes.submittedDate fills in on submit; state is DRAFT | SUBMITTED | ARCHIVED (spec, live-verified).",
+        "5. Edit when plans change: `nominations_updateInstance` (PATCH /v1/nominations/{id}) takes the same attributes plus archived (true moves the nomination to ARCHIVED) and the same three relationships - fix publishStartDate if the release slips; an expired date is worse than a tentative one (Apple doc, form guidance). Delete a draft with `nominations_deleteInstance` (DELETE /v1/nominations/{id}) (spec).",
+        "6. After submitting: Apple does not reply to nominations and there is no review-status resource - appNominationUpdateRequests does not exist in API 4.6.1. Measure the outcome in App Analytics under Sources -> App Store Browse in the portal (Apple doc)."
+      ],
+      "pitfalls": [
+        "nominations_getCollection without filter[state] answers 400 PARAMETER_ERROR.REQUIRED - the parameter is listed as optional in the spec and tools.json, so do not trust the catalog alone (live-verified).",
+        "There is no per-app nominations sub-resource: use filter[relatedApps] on the collection (spec; live-verified: it returns only that app's nominations).",
+        "A nomination targets the app and a publish window, not a version: there is no nominatedVersionString or nominatedPlatform attribute and no relationship to an appStoreVersions resource - the version story belongs in the description text (spec).",
+        "Submit at least three weeks before the release date; dates can be edited afterwards with `nominations_updateInstance`, but never leave an expired date on a submitted nomination (Apple doc, nomination form guidance).",
+        "Whether only one open nomination per app is allowed is not documented in the spec or Apple's help - list existing nominations first instead of assuming (unverified).",
+        "type NEW_CONTENT pairs with hasInAppEvents and relationships.inAppEvents - create the in-app event first (see create-app-event); APP_ENHANCEMENTS is the right type for a major update or a new platform."
+      ]
+    },
+    {
+      "id": "promo-codes",
+      "title": "App promo codes (free app copies): portal-only; offer codes are the API path",
+      "description": "Use when the user wants promo codes that give people a free copy of a paid app, or wonders why the API has no operation for promo codes; covers the portal-only generation flow, the exact limits, and the API boundary.",
+      "args": [
+        {
+          "name": "app_id",
+          "description": "App resource id (to confirm the app and its versions through the API before the portal steps).",
+          "required": true
+        },
+        {
+          "name": "quantity",
+          "description": "Number of codes to request - up to 100 per version of each platform (Apple doc).",
+          "required": false
+        }
+      ],
+      "steps": [
+        "1. (API, read-only prep) Confirm the app and version: `apps_getCollection` with filter[bundleId], then `apps_appStoreVersions_getToManyRelated` with fields[appStoreVersions]=versionString,platform - promo codes are requested per version of each platform (Apple doc).",
+        "2. (portal-only) Generate: App Store Connect -> Apps -> select the app -> Promo Codes in the sidebar -> Generate tab -> under App Promo Codes enter the number of version promo codes -> Generate Code -> read and agree to the contract terms for Apple to distribute free versions of the app -> OK. Role needed: Account Holder, Admin, App Manager, or Marketing (Apple doc).",
+        "3. (portal-only) Collect the codes: Promo Codes -> History tab -> View Codes -> copy them or download the .txt file. Each code is valid for four weeks (28 days) from the generation date shown in History and can be redeemed only once, on any storefront where the app is available (Apple doc).",
+        "4. (portal-only rules) A redeemed code behaves like a purchase (the customer can update to new versions) but the customer cannot rate or review the app; unreleased versions can be redeemed; tvOS and multi-platform codes must be redeemed on an iOS device; codes cannot be generated for apps available only on Apple Business or Apple School Manager or removed from sale on all storefronts; purchases made with the codes are indicated in Sales and Trends reports (Apple doc).",
+        "5. (API boundary) There is no promoCodes resource in App Store Connect API 4.6.1 - a scan of all 1342 operations, paths and schemas finds no match; the only promo-sounding families are appStoreVersionPromotions (feature badge), promotedPurchases (product page placement) and subscriptionPromotionalOffers (subscription offers), all unrelated. Free app copies are portal-only (spec, path scan).",
+        "6. (API alternative) Codes for content inside the app DO have an API: subscription and in-app purchase offer codes via `subscriptionOfferCodeOneTimeUseCodes_createInstance` / `subscriptionOfferCodeCustomCodes_createInstance` (see the create-offer-codes recipe) - but those discount or unlock a purchase, they are not free app copies. Download the Sales and Trends reports that show promo-code purchases with the download-reports recipe."
+      ],
+      "pitfalls": [
+        "Three code families, do not mix them: app promo codes (this recipe; portal-only; free app copies; four-week single-use validity; up to 100 per version of each platform), offer codes (API; subscription/IAP discounts - create-offer-codes recipe) and promotional offers (subscriptionPromotionalOffers plus win-back offers; API; retain offers).",
+        "search_apis finding nothing for promo codes is the answer, not a failure: the resource does not exist in 4.6.1 (spec scan).",
+        "Generate codes right before handing them out: the four-week clock starts at the generation date, not at redemption (Apple doc).",
+        "Press and reviewer copies redeemed through promo codes cannot leave an App Store rating or review (Apple doc).",
+        "The 100-code allowance is per version of each platform, so a new app version resets it (Apple doc)."
       ]
     }
   ]

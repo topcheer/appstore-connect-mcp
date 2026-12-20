@@ -462,6 +462,14 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   number attaches nothing (`Cannot read properties of undefined`). The `asc-hub-metadata` cmd snippet no
   longer authenticates (`NOT_AUTHORIZED`); `. ~/.ggcode/asc-e2e/asc-env.sh` does. No TestFlight pass and no
   simulator Demo walk this time (the owner's call; the onboarding commit was theirs).
+- **Growth & Marketing research (2026-12-20, owner: "这应该才是比较重要的卖点"):** mapped the six ASC surfaces (In-App Events, Custom
+  Product Pages, Asset Library, Product Page Optimization, Promo Codes, Game Center) plus the adjacent levers (promoted purchases, subscription
+  offers / win-back, nominations, retention) against spec 4.6.1 - `docs/growth-and-marketing.md`. Six new recipes shipped (`product-page-optimization`,
+  `custom-product-pages`, `promoted-purchases`, `subscription-offers`, `nominate-for-featuring`, `promo-codes`), `create-app-event` gained five
+  spec-verified notes, recipes 27 -> 33, audit 0 findings, npm tests 24/24, cargo 154/154. Live-verified on SkillsGen: promoted purchases full CRUD
+  (restored), the custom-page empty-create 409, all PPO routes, the nominations `filter[state]` requirement. Portal-only by API design: app promo codes,
+  PPO results / Apply Treatment, custom-page analytics. The Hub apps pick the recipes up through the Rust core on their next release (ASC Hub 1.0.4 is
+  in review with the 27-recipe set; Play / MS hubs unchanged).
 - **Not released, on purpose:** Play Console Hub / MS Store Hub - their catalogs did not change in 1.6.x;
   ASC Hub macOS - 1.0 (`f0916859-…`) still holds the version in review.
 
