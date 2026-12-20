@@ -482,6 +482,13 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   the root package step before it succeeded and the msstore wrapper step was skipped. Local MCP binaries
   upgraded to 1.7.0 (`install.sh v1.7.0` x3, all 90 ggcode stdio children respawned on the new binaries;
   `prompts/list` shows the six new skills).
+- **Game Center drill (2026-12-20, owner's request "让 guandan_dev 按最新的技能和 API 实际操练一把"):** the XiYou Guandan team
+  (app `6846644932`, Game Center detail `dc8609c7-…`) used `setup-game-center` on the v1.7.0 server to inventory its config (0.2.0 IOS
+  enabled only, no group, 0 leaderboards, 0 achievements), then created 3 leaderboards (`wins.total` default, `streak.best`,
+  `level.best_gain`) and 5 achievements (80 points) with zh-Hans + en-US localizations - created only, releases left for the version
+  that ships the Swift reporting code (their commit `31ed6fc`). Their read-back findings went back into the skill (commits `2e2fef7`
+  and the follow-up: no collection GET for leaderboards / achievements, no `isEnabled` on the detail, groups via the detail, default
+  leaderboard needs `include=defaultLeaderboard`). Unreleased on main - rides the next MCP version.
 - **Not released, on purpose:** Play Console Hub / MS Store Hub - their catalogs did not change in 1.6.x;
   ASC Hub macOS - 1.0 (`f0916859-…`) still holds the version in review.
 
