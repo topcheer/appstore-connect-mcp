@@ -4,7 +4,7 @@
 //! user's .p8, speak JSON:API, surface Apple's `errors[]` and follow
 //! `links.next`. Operation snippets are derived from the tool definition
 //! (path/query parameters and the resolved body schema), never hand-written,
-//! so they stay in sync with the 1,216-operation catalog.
+//! so they stay in sync with the 1,342-operation catalog.
 //!
 //! "Real code" is enforced by tests: generated Swift is type-checked with
 //! `swiftc`, TypeScript with `tsc`, Python with `py_compile` (when available).

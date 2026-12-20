@@ -4,7 +4,7 @@
 
 ## What this project is
 
-A [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes the entire **Apple App Store Connect API** (1,216 operations) via only **4 MCP tools**. Query apps, manage builds, handle submissions, read analytics, manage users, and more — all from an AI assistant.
+A [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes the entire **Apple App Store Connect API** (1,342 operations) via only **4 MCP tools**. Query apps, manage builds, handle submissions, read analytics, manage users, and more — all from an AI assistant.
 
 - **Package**: `@ggaiteam/appstore-connect-mcp` (npm, scoped, public)
 - **Repo**: `topcheer/appstore-connect-mcp` on GitHub
@@ -14,7 +14,7 @@ A [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes
 
 ### Why only 4 tools?
 
-Registering 1,216 tools would consume ~140K tokens of LLM context. Instead, the LLM uses a discovery workflow:
+Registering 1,342 tools would consume ~140K tokens of LLM context. Instead, the LLM uses a discovery workflow:
 `search_apis` → `get_tool_details` → `call_api` (+ `list_categories`). Full API coverage with tiny context.
 
 ## Architecture
@@ -24,11 +24,12 @@ src/
 ├── index.ts       # Entry point + CLI arg parsing + config loading
 ├── server.ts      # MCP Server (low-level SDK Server class) — registers exactly 4 tools
 ├── tools.ts       # Loads tools.json, builds JSON schemas, dispatches call_api → client
+├── upload.ts      # `upload` CLI subcommand: manifest-driven screenshots / previews / App Asset Library / IAP review shots (reserve→PUT→commit→poll→order)
 ├── client.ts      # HTTP client for api.appstoreconnect.apple.com (JWT auth, JSON:API)
 ├── auth.ts        # ES256 JWT generation + 20-min in-memory token cache
 ├── transport.ts   # StdioServerTransport (local) + StreamableHTTPServerTransport (remote)
 ├── types.ts       # Shared interfaces (ToolDef, ToolsData, ASCCredentials, ServerConfig)
-└── tools.json     # GENERATED — 1,216 operations + deduped bodySchemas/resourceSchemas from Apple's spec
+└── tools.json     # GENERATED — 1,342 operations + deduped bodySchemas/resourceSchemas from Apple's spec
 ```
 
 ### Data flow (data-driven design)
@@ -41,7 +42,7 @@ src/
 
 - **MCP SDK**: `@modelcontextprotocol/sdk` (package.json declares `^1.12.1`, lock file resolves to **1.29.0**) — uses the **low-level `Server` class** (not `McpServer`), with `ListToolsRequestSchema` / `CallToolRequestSchema` request handlers. Always use the latest version (`npm install @modelcontextprotocol/sdk@latest`).
 - **Path params are at PATH-ITEM level** in Apple's OpenAPI spec (not operation level) — `generate-tools.py` merges path-level + operation-level params per location (`merge_params`).
-- **Summaries are derived** from `operationId` suffix patterns (`getCollection` → "List Xs", `createInstance` → "Create X", etc.) in `derive_summary()` because the spec lacks them.
+- **Summaries are derived** from `operationId` patterns in `derive_summary()`: plain `<resource>_<action>` ("List apps", "Create app Screenshot Set") and the relationship form `<resource>_<relation>_<action>` (~700 ops: "List Items of Review Submissions", "Get Asset Library of Apps", "Add Retention Message Offers to Subscriptions"). When Apple introduces a new action suffix, add it to `RELATION_ACTIONS` - unknown suffixes fall back to the raw title-cased operationId.
 - **JWT**: ES256 via `jsonwebtoken`, 20-min TTL (Apple max), cached in memory, refreshed when <60s life remains.
 - **HTTP transport**: each session needs its own `Server` instance (SDK `Server` supports only one transport). `index.ts` passes a `createServer` factory; `transport.ts` stores sessions in a `Map` keyed by `mcp-session-id`. Endpoints: `POST /mcp` (initialize + requests), `GET /mcp` (SSE stream), `DELETE /mcp` (terminate), `GET /health`.
 - **HTTP client gotcha**: MCP clients connecting to `/mcp` must send `Accept: application/json, text/event-stream` — the SDK's `StreamableHTTPServerTransport` rejects requests without it. This is a consumer requirement, not something our code enforces.
@@ -49,6 +50,7 @@ src/
 - **Request/response schemas**: `tools.json` carries `bodySchemas` (deduped by Apple spec schema name) and `resourceSchemas` (deduped resource payloads). `get_tool_details` joins `bodySchemaRef` / `responseSchema.resourceRef` against these maps so the LLM gets the exact JSON:API body structure (attributes, relationships with target resource types) and the response shape (`data[]` fields, `included` types). The generator resolves `$ref`s (JSON:API-aware extractor in `generate-tools.py`); props/params are capped at 40 properties / 40 enum values, param descriptions at 500 chars, and the payload is emitted as compact JSON.
 - **`_body` examples are schema-derived**: `buildExample()` in `server.ts` generates realistic examples from the resolved body schema (real `data.type`, attribute names, relationship targets) instead of a generic `{type: "resourceType"}` stub.
 - **JSON:API convention**: POST/PATCH bodies go under the `_body` key in tool arguments; path params are top-level keys; query params (including bracketed ones like `filter[app]`) are top-level keys.
+- **`upload` subcommand (`src/upload.ts`, v1.6.0)**: the one place where multi-step asset uploads live (manifest format: docs/upload-manifest.md). It reuses `client.ts`'s `callApi` for JSON:API calls but PUTs bytes itself (Apple's uploadOperations carry their own headers; drop `Host`). Design rule: the MCP surface stays at 4 tools; anything that needs file bytes, slicing or polling goes into this CLI, not into new MCP tools. PNGs with an opaque alpha channel are re-encoded (`pngWithoutAlpha`) for App Asset Library specs with `alphaAllowed: false`. Relationship path gotcha: a localization's asset placements are `/v1/appStoreVersionLocalizations/{id}/placements` (not `.../appAssetLibraryPlacements`).
 
 ## Build & validation commands
 
@@ -66,14 +68,20 @@ CI (`ci.yml`) runs: `npm ci` → `typecheck` → `build` → verify `dist/tools.
 
 ## Regenerating tools.json
 
-When Apple updates their API spec:
+When Apple updates their API spec (last done 2026-12-20: 4.4 → **4.6.1**, 2026-11-19 spec, 1,216 → 1,342 operations, +126: App Asset Library, retention messages, IAP/subscription V2 images + localizations + versions, subscription price tiers):
 
 ```bash
-# Replace openapi.oas.json with the latest spec from Apple
-python3 scripts/generate-tools.py openapi.oas.json src/tools.json
-npm run build
-git add src/tools.json
+# Replace openapi.oas.json (and the zip copy) with the latest spec from Apple
+# https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip
+python3 scripts/generate-tools.py openapi.oas.json src/tools.json   # also mirrors rust/tools.json
+node scripts/build-skills.mjs                                         # validates recipes against the new catalog, regenerates skills/
+node scripts/audit-recipes.mjs                                        # every op / path / filter / include / enum quoted in recipes must exist in the spec (exit prints findings; keep it at 0)
+npm run typecheck && npm run build && npm test
+cd rust && cargo test && cargo clippy
+# then update the hardcoded operation count (README, GGCODE.md, docs, rust/src/knowledge.rs tests)
 ```
+
+Diff the catalog before committing (`node -e` over the old/new `tools[].name`): Apple so far only adds operations, but a renamed operationId breaks recipes that reference it (build-skills fails loudly). Then deep-review the recipes against the new spec + live findings: group the added operations by capability, decide per capability (new recipe / step in an existing recipe / single call not worth a recipe), and re-verify enum values, required attributes and relationship names - `scripts/audit-recipes.mjs` catches stale tokens and wrong filter/include names mechanically, but not wrong required lists or live behaviour (write those as 'live-verified <date>' with the memory note they come from).
 
 The generator (`scripts/generate-tools.py`) is pure-Python stdlib (no deps). It: slugifies operationIds, merges path/operation params, derives summaries from operationId suffixes, simplifies schemas, sorts tools by (category, name), and writes compact JSON (no whitespace).
 

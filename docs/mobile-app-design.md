@@ -10,7 +10,7 @@
 | 事实 | 来源 |
 |---|---|
 | Rust core 已是传输无关的：`Mcp::new(creds)` + `handle_message(&Value) -> Option<Value>`；`http.rs` 已实现 Streamable HTTP（`POST /mcp`、`mcp-session-id`、`DELETE /mcp`、通知 202） | `rust/src/mcp.rs`, `rust/src/http.rs` |
-| 工具目录 1216 个操作（`tools.json` 1.86 MB），21 个实测配方（`recipes.json` 66 KB），~25 条 Apple 隐藏规则 | 本仓库 |
+| 工具目录 1,342 个操作（`tools.json` 1.86 MB），21 个实测配方（`recipes.json` 66 KB），~25 条 Apple 隐藏规则 | 本仓库 |
 | 本机：Xcode 27.2 / iOS 27.2 SDK；模拟器 iOS 26.5、27.0、27.1；iPhone 17e、iPad Pro 11"/13" 可用 | `xcodebuild -version`, `simctl` |
 | Team `EGZFS7M525`（Junjun Zhang），25 个 app，主流 Bundle ID 前缀 `gg.ai.*`（15 个） | `GET /v1/apps` |
 | npm 包：`@ggaiteam/appstore-connect-mcp` v1.2.1 | `package.json` |
@@ -51,7 +51,7 @@ iOS 工程内**不重写任何 ASC 逻辑**：Rust core 以静态库形式嵌入
 
 | 决策 | 理由 |
 |---|---|
-| Rust core 嵌入而非 Swift 重写 | 1216 工具目录、21 配方、JWT、Apple 规则、MCP 协议全部复用；TS/Rust/App 三端行为一致 |
+| Rust core 嵌入而非 Swift 重写 | 1,342 工具目录、21 配方、JWT、Apple 规则、MCP 协议全部复用；TS/Rust/App 三端行为一致 |
 | HTTP 服务器放在 Rust（axum）而不是 Swift | `http.rs` 已存在且经 TS SDK 握手验证；Swift 零第三方依赖 |
 | 桥接（bridge）复用现有 npm 包，加 `--mobile` | 用户配置只改一个参数；Claude Desktop/Cursor 这类只会跑 stdio 命令的客户端也能用 |
 | 配对加密用 P-256 + HKDF + AES-256-GCM（NIST 标准算法） | 出口合规属于豁免范围；不引入 ChaCha20/X25519 的合规灰区 |
@@ -219,7 +219,7 @@ Rust `codegen.rs`，模板与 OpenAPI 一一对应，覆盖：路径参数、必
 | Python | `asc.py` 助手（`httpx` + PyJWT[cryptography]）+ 每操作一行 | 2（主流） |
 
 - 配方 → 多步代码，ID 链式传递（`let app = …; let version = …(app.id)`）。
-- **验证流水线（CI）**：全部 1216 操作生成 → Swift `swiftc -typecheck`（分批）、TS `tsc --noEmit`、Python `py_compile`；21 个配方的代码对 `ASCMCP Test` 实跑第一步；生成结果含所有必填参数的断言测试。
+- **验证流水线（CI）**：全部 1,342 操作生成 → Swift `swiftc -typecheck`（分批）、TS `tsc --noEmit`、Python `py_compile`；21 个配方的代码对 `ASCMCP Test` 实跑第一步；生成结果含所有必填参数的断言测试。
 - 模板改动必须通过上述检查才能合并——这是"真实可用"的定义。
 
 ---
@@ -262,7 +262,7 @@ Rust `codegen.rs`，模板与 OpenAPI 一一对应，覆盖：路径参数、必
 - **Promotional text（≤170）**：`Your iPhone becomes a secure App Store Connect MCP server. Pair your Mac in seconds, watch every AI call live, copy production-ready Swift/TS code.`
 - **Description**（要点，en 为主要语言，zh-Hans 本地化）：
   1. 钩子：你的 AI agent 在 Mac 上干活，ASC 密钥散在各处——ASC Hub 让 iPhone 成为密钥的"家"，也是唯一出口。
-  2. 三大功能：Pair & serve（局域网、Bonjour、E2E 握手、Face ID 审批、随时吊销）· Live activity（每次调用成功/失败、Apple 错误原文、已知规则解释）· Reference（1216 个 API 模糊搜索 + 智能推荐 + Swift/TS/cURL/Python 真实代码，一键拷贝/AirDrop）。
+  2. 三大功能：Pair & serve（局域网、Bonjour、E2E 握手、Face ID 审批、随时吊销）· Live activity（每次调用成功/失败、Apple 错误原文、已知规则解释）· Reference（1,342 个 API 模糊搜索 + 智能推荐 + Swift/TS/cURL/Python 真实代码，一键拷贝/AirDrop）。
   3. 安全：无账号、无云、不收集数据；密钥 Keychain + Secure Enclave 包裹；凭据只在受信客户端会话期间使用。
   4. 要求：App Store Connect API key（Admin/App Manager）、与 Mac 同一 Wi-Fi、服务时 app 保持前台（iOS 限制）。
   5. 非苹果官方，与 Apple 无关。
@@ -280,7 +280,7 @@ Rust `codegen.rs`，模板与 OpenAPI 一一对应，覆盖：路径参数、必
 | **M1 core 扩展** | `ffi.rs`（C ABI）、Bearer 鉴权、`/v1/pair/*`、`telemetry.rs`、`codegen.rs`、`suggest.rs`、`demo.rs` | TS SDK 客户端完成握手；单测覆盖配对/遥测/代码生成/推荐 | ✅ Rust 59 测试，clippy -D warnings 干净 |
 | **M2 app 外壳** | XcodeGen 工程、xcframework、启动服务器、Bonjour、Today/Activity/Reference/Settings | `dns-sd -B _mcp._tcp` 可见；Activity 实时出现事件 | ✅ 专用模拟器 `ASC-Hub-Test` 上验证 |
 | **M3 配对闭环** | bridge `--mobile`、E2E、吊销、重连、Secure Enclave 存储 | 真实 Apple 数据端到端；重启后免重新配对；401 自动忘记 token | ✅ Mac ⇄ 模拟器真实闭环（25 apps），9 个 bridge 测试对独立 fake phone |
-| **M4 Reference** | 搜索、操作/配方页、代码页签（Swift/TS/cURL/Python）、Try it、推荐规则 | 1216 操作搜索 < 50ms；生成代码通过 `swiftc -typecheck` / `tsc --strict` / `py_compile`；推荐规则对真实账号验证 | ✅ |
+| **M4 Reference** | 搜索、操作/配方页、代码页签（Swift/TS/cURL/Python）、Try it、推荐规则 | 1,342 操作搜索 < 50ms；生成代码通过 `swiftc -typecheck` / `tsc --strict` / `py_compile`；推荐规则对真实账号验证 | ✅ |
 | **M5 打磨 + 上架** | Onboarding、图标、截图、元数据、隐私页 | TestFlight 构建上传；元数据经 API 写入；提交审核 | 🟡 图标/截图/元数据稿就绪（`apple/ASC_Hub/store/`、`screenshots/`）；Bundle ID `gg.ai.aschub` 已注册；**待你在 ASC 网页端建 app 记录**（API 不允许创建 app） |
 
 **风险表**

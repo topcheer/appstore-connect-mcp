@@ -15,6 +15,11 @@
  *   appstore-connect-mcp --mobile
  *   appstore-connect-mcp --mobile --mobile-url http://192.168.1.5:47470
  *
+ *   # One-shot asset uploads (screenshots, app previews, App Asset Library, IAP review screenshots)
+ *   # from a manifest - the multi-step reserve/PUT/commit/poll/order dance call_api cannot do alone
+ *   appstore-connect-mcp upload manifest.json           # dry run: validate + plan
+ *   appstore-connect-mcp upload manifest.json --apply   # upload
+ *
  * Environment variables:
  *   APP_STORE_CONNECT_ISSUER_ID    Your App Store Connect issuer ID
  *   APP_STORE_CONNECT_KEY_ID       Your API key ID
@@ -31,6 +36,7 @@ import { createMcpServer } from "./server.js";
 import { startStdio, startHttp } from "./transport.js";
 import { getToken, parsePrivateKey, validateCredentials } from "./auth.js";
 import { runMobileBridge } from "./mobile.js";
+import { runUpload } from "./upload.js";
 import type { ServerConfig } from "./types.js";
 
 function parseArgs(argv: string[]): Record<string, string | boolean> {
@@ -121,6 +127,23 @@ async function main(): Promise<void> {
       await runMobileBridge(args);
     } catch (err) {
       process.stderr.write(`Error: ${(err as Error).message}\n`);
+      process.exit(1);
+    }
+    return;
+  }
+
+  if (process.argv[2] === "upload") {
+    const manifestPath = process.argv.slice(3).find((a) => !a.startsWith("--"));
+    if (!manifestPath) {
+      console.error("Usage: appstore-connect-mcp upload <manifest.json> [--apply]");
+      process.exit(1);
+    }
+    const config = loadConfig();
+    try {
+      validateCredentials(config.credentials);
+      await runUpload(manifestPath, config.credentials, { apply: args.apply === true });
+    } catch (err) {
+      console.error(`Error: ${(err as Error).message}`);
       process.exit(1);
     }
     return;

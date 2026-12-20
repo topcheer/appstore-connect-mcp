@@ -64,9 +64,11 @@ test("capability queries point at the capability recipe and operations", () => {
 });
 
 test("portal-only queries point at the portal-only recipe", () => {
-  for (const q of ["create app record", "delete app record", "transfer app", "app privacy", "api key", "paid apps agreement", "sandbox tester", "services id", "reply to app review", "retention messages", "shared secret", "developer id installer"]) {
+  for (const q of ["create app record", "delete app record", "transfer app", "app privacy", "api key", "paid apps agreement", "sandbox tester", "services id", "reply to app review", "shared secret", "developer id installer"]) {
     assert.ok(search.relatedRecipes(q).includes("portal-only-setup"), `${q} -> ${search.relatedRecipes(q).join(", ")}`);
   }
+  // Retention messages left the portal-only list with API 4.6.1 (34 retention operations) - they route to their own recipe now.
+  assert.ok(search.relatedRecipes("retention messages").includes("retention-messaging"), `retention messages -> ${search.relatedRecipes("retention messages").join(", ")}`);
   assert.equal(search.relatedRecipes("create app record")[0], "portal-only-setup", search.relatedRecipes("create app record").join(", "));
   assert.equal(top("create app record", 5)[0], "apps_getCollection", top("create app record", 5).join(", "));
   assert.equal(top("create in app purchase", 5)[0], "inAppPurchasesV2_createInstance", top("create in app purchase", 5).join(", "));

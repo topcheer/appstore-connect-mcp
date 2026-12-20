@@ -32,19 +32,24 @@ def humanize(resource: str) -> str:
     return s
 
 
+def cap(label: str) -> str:
+    """Capitalise the first letter of a humanized label ('asset Library' -> 'Asset Library')."""
+    return label[:1].upper() + label[1:] if label else label
+
+
 def derive_summary(operation_id: str, method: str, path: str) -> str:
-    """Produce a human-readable summary from the operationId pattern."""
-    m = re.match(
-        r"^(.+?)_(getCollection|getInstance|createInstance|updateInstance|"
-        r"deleteInstance|getRelatedCollection|getRelatedInstance|"
-        r"getToManyRelationship|getToOneRelationship|"
-        r"addToRelationship|replaceRelationship|removeFromRelationship|"
-        r"create$_|customAction|delete$_)(.*)$",
-        operation_id,
-    )
-    resource = operation_id.split("_")[0]
+    """Produce a human-readable summary from the operationId pattern.
+
+    Apple names operations `<resource>_<action>` (apps_getCollection) or, for relationships,
+    `<resource>_<relation>_<action>` (apps_builds_getToManyRelated,
+    subscriptions_retentionMessageOffers_createToManyRelationship). The relationship form covers ~700 of the
+    1,342 operations, so the relation name is part of the summary.
+    """
+    parts = operation_id.split("_")
+    action = parts[-1]
+    relation = parts[-2] if len(parts) >= 3 and action in RELATION_ACTIONS else None
+    resource = parts[0]
     resource_label = humanize(resource)
-    suffix = operation_id.split("_", 1)[1] if "_" in operation_id else ""
 
     singular = resource_label
     if singular.endswith("ies"):
@@ -59,22 +64,39 @@ def derive_summary(operation_id: str, method: str, path: str) -> str:
         "createInstance": f"Create {singular}",
         "updateInstance": f"Update {singular}",
         "deleteInstance": f"Delete {singular}",
-        "getRelatedCollection": f"List related {plural}",
-        "getRelatedInstance": f"Get related {singular}",
-        "getToManyRelationship": f"Get {singular} to-many relationship",
-        "getToOneRelationship": f"Get {singular} to-one relationship",
-        "addToRelationship": f"Add to {singular} relationship",
-        "replaceRelationship": f"Replace {singular} relationship",
-        "removeFromRelationship": f"Remove from {singular} relationship",
     }
+    if relation:
+        rel = cap(humanize(relation))
+        rel_plural = rel if rel.endswith("s") else rel + "s"
+        return RELATION_ACTIONS[action].format(
+            relation=rel, relations=rel_plural, resource=cap(resource_label)
+        )
     for key, label in action_map.items():
-        if suffix == key:
+        if action == key:
             return label
 
     # Custom actions or download endpoints
     if "download" in operation_id.lower():
         return f"Download {resource_label}"
     return operation_id.replace("_", " ").title()
+
+
+# Action suffixes of the relationship form and their summaries (``relation``/``resource`` placeholders).
+RELATION_ACTIONS = {
+    "getToManyRelated": "List {relations} of {resource}",
+    "getRelatedCollection": "List {relations} of {resource}",
+    "getToOneRelated": "Get {relation} of {resource}",
+    "getRelatedInstance": "Get {relation} of {resource}",
+    "getToManyRelationship": "Get {relation} relationship IDs of {resource}",
+    "getToOneRelationship": "Get {relation} relationship ID of {resource}",
+    "addToRelationship": "Add {relation} to {resource}",
+    "createToManyRelationship": "Add {relations} to {resource}",
+    "replaceToManyRelationship": "Replace {relations} of {resource}",
+    "replaceRelationship": "Replace {relation} of {resource}",
+    "removeFromRelationship": "Remove {relation} from {resource}",
+    "deleteToManyRelationship": "Remove {relations} from {resource}",
+    "updateToOneRelationship": "Set {relation} of {resource}",
+}
 
 
 def simplify_schema(schema: dict) -> dict:

@@ -1,5 +1,5 @@
 /**
- * search.ts - Ranked, tokenized search over the 1216 API operations.
+ * search.ts - Ranked, tokenized search over the 1,342 API operations.
  *
  * Replaces the original literal-substring filter, which missed most
  * natural-language queries ("submit for review", "testflight", "pricing"
@@ -8,7 +8,7 @@
  *
  * Model: tokenize the query, expand each token through a curated synonym
  * table, then score every operation by where and how well tokens match,
- * weighted by inverse document frequency - "app" appears in ~480 of 1216
+ * weighted by inverse document frequency - "app" appears in ~480 of 1,342
  * operations and carries almost no signal, "review" appears in a handful
  * and carries a lot. Tokens are NOT required to all match: a query like
  * "submit app for review" must still surface reviewSubmissions_createInstance,

@@ -13,7 +13,7 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 ## Steps
 
 1. List: `users_getCollection` with fields[users]=username,firstName,lastName,roles,allAppsVisible; pending invites via `userInvitations_getCollection`.
-2. Invite: `userInvitations_createInstance` with `_body` = { data: { type: 'userInvitations', attributes: { email, firstName, lastName, roles: ['ADMIN' | 'FINANCE' | 'ACCOUNT_HOLDER' | 'SALES' | 'MARKETING' | 'APP_MANAGER' | 'DEVELOPER' | 'ACCESS_TO_REPORTS' | 'CUSTOMER_SUPPORT' | 'CREATE_APPS'], allAppsVisible: false }, relationships: { visibleApps: { data: [{ type: 'apps', id }] } } } }.
+2. Invite: `userInvitations_createInstance` with `_body` = { data: { type: 'userInvitations', attributes: { email, firstName, lastName, roles: ['ADMIN' | 'FINANCE' | 'ACCOUNT_HOLDER' | 'SALES' | 'MARKETING' | 'APP_MANAGER' | 'DEVELOPER' | 'ACCESS_TO_REPORTS' | 'CUSTOMER_SUPPORT' | 'CREATE_APPS' | 'CLOUD_MANAGED_DEVELOPER_ID' | 'CLOUD_MANAGED_APP_DISTRIBUTION' | 'GENERATE_INDIVIDUAL_KEYS'] (all 13 UserRole values), allAppsVisible: false, provisioningAllowed: false } (email, firstName, lastName and roles are required; provisioningAllowed lets a DEVELOPER register devices / create certificates), relationships: { visibleApps: { data: [{ type: 'apps', id }] } } } }.
 3. Change visible apps for an existing user: `users_visibleApps_replaceToManyRelationship` with path id=userId and `_body` = { data: [{ type: 'apps', id }, ...] }. Roles: `users_updateInstance` attributes.roles.
 4. Remove: `users_deleteInstance` or `userInvitations_deleteInstance`.
 

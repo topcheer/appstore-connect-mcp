@@ -19,11 +19,11 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 1. Get localizations: `appStoreVersions_appStoreVersionLocalizations_getToManyRelated` with path id=<version_id>, `filter[locale]`=<locale> (optional). Record `localizationId` and the app's primaryLocale from `apps_getInstance` if needed.
 2. If the locale is missing: `appStoreVersionLocalizations_createInstance` with `_body` = { data: { type: 'appStoreVersionLocalizations', attributes: { locale }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: '<version_id>' } } } } }.
-3. Edit: `appStoreVersionLocalizations_updateInstance` with path id=localizationId and only the attributes to change: description, keywords (comma separated, <=100 characters), promotionalText (<=170), marketingUrl, supportUrl, whatsNew (required for updates), and for the primary locale the keywords are the ones that matter for search.
+3. Edit: `appStoreVersionLocalizations_updateInstance` with path id=localizationId and only the attributes to change: description (<=4000 chars; plain text, strip markdown), keywords (comma separated, <=100 characters), promotionalText (<=170), marketingUrl, supportUrl, whatsNew (required for updates from the second version on). Limits are live limits - the spec declares no maxLength on these attributes.
 4. Verify with `appStoreVersionLocalizations_getInstance`.
 
 ## Pitfalls
 
 - PATCH only the attributes you change; sending empty strings clears fields.
-- whatsNew is required for every new version except the first; missing it leaves the version not submittable. One localization per locale per version: creating a locale that exists answers 409 'Entity with locale: <code> already exists. Try updating.' - PATCH instead.
-- Keywords are shared across locales? No - each locale has its own; the primary locale carries the most weight.
+- whatsNew is required for every new version except the first - and the reverse also holds: sending whatsNew on a 1.0 version is rejected with 409, so only send it from the second version on; missing it leaves the version not submittable. One localization per locale per version: creating a locale that exists answers 409 'Entity with locale: <code> already exists. Try updating.' - PATCH instead.
+- Keywords are stored per localization (AppStoreVersionLocalization.keywords, <=100 chars each); fill the locales you care about instead of assuming the primary locale covers them.

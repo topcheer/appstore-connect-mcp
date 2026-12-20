@@ -593,7 +593,7 @@ pub fn instructions_for(provider: &str, knowledge: &Knowledge, total_ops: usize)
     s.push_str(
         "\n## No API for these - use App Store Connect or the developer portal, then come back\n",
     );
-    s.push_str("- apps is list / read / update only: no creating, deleting or transferring an App record (no POST /v1/apps). No resource at all for App Groups, iCloud containers, Associated Domains, Services IDs, any key (App Store Connect API key, In-App Purchase key, APNs, DeviceCheck / App Attest, Sign in with Apple), agreements / banking / tax / tax category, App Privacy, shared secrets, App Review messages, subscription retention messages. Readable but not creatable: sandboxTestersV2, ciProducts, scmProviders, scmRepositories. Type limits: certificates_createInstance takes only the certificateType enum (no Developer ID Installer, no cloud-managed certificates), profiles_createInstance only IOS / MAC / TVOS / MAC_CATALYST x DEVELOPMENT / APP_STORE / ADHOC / DIRECT / INHOUSE (no Developer ID, no DriverKit). If search_apis finds no create operation for a resource, say it is web-only and name the place - the portal-only-setup prompt has the locations. Do not send users to the portal for things that DO exist (routing app coverage, nominations, alternative distribution keys, custom product pages, merchant IDs, pass type IDs, user invitations).\n");
+    s.push_str("- apps is list / read / update only: no creating, deleting or transferring an App record (no POST /v1/apps). No resource at all for App Groups, iCloud containers, Associated Domains, Services IDs, any key (App Store Connect API key, In-App Purchase key, APNs, DeviceCheck / App Attest, Sign in with Apple), agreements / banking / tax / tax category, App Privacy, shared secrets, App Review messages. (Subscription retention messages ARE in the API since 4.6.1 - retentionMessages / retentionOffers, recipe retention-messaging.) Readable but not creatable: sandboxTestersV2, ciProducts, scmProviders, scmRepositories. Type limits: certificates_createInstance takes only the certificateType enum (no Developer ID Installer, no cloud-managed certificates), profiles_createInstance only IOS / MAC / TVOS / MAC_CATALYST x DEVELOPMENT / APP_STORE / ADHOC / DIRECT / INHOUSE (no Developer ID, no DriverKit). If search_apis finds no create operation for a resource, say it is web-only and name the place - the portal-only-setup prompt has the locations. Do not send users to the portal for things that DO exist (routing app coverage, nominations, alternative distribution keys, custom product pages, merchant IDs, pass type IDs, user invitations).\n");
     s
 }
 
@@ -729,7 +729,7 @@ mod tests {
         let top = |q: &str| {
             s.search(q, None, None)
                 .iter()
-                .take(6)
+                .take(10)
                 .map(|t| t.name.clone())
                 .collect::<Vec<_>>()
         };
@@ -740,10 +740,12 @@ mod tests {
         assert_eq!(top("replace build")[0], "appStoreVersions_updateInstance");
         assert_eq!(top("beta tester")[0], "betaTesters_createInstance");
         assert!(top("upload build")[0].starts_with("buildUploads_createInstance"));
+        // "pricing" ranks price schedules/prices first; a PricePoint operation must still be near the top
+        // (the 4.6.1 catalog adds subscriptionPriceTiers / equalizations to the same neighbourhood).
         assert!(
             top("pricing")
                 .iter()
-                .take(6)
+                .take(10)
                 .any(|n| n.contains("PricePoint"))
         );
         assert!(top("testflight").iter().any(|n| n.starts_with("beta")));
@@ -767,6 +769,18 @@ mod tests {
         assert!(
             s.related_recipes("submit for review")
                 .contains(&"submit-for-review".to_string())
+        );
+    }
+
+    #[test]
+    fn retention_message_queries_point_at_the_retention_recipe() {
+        let (data, k) = setup();
+        let s = OpSearch::new(&data, &k);
+        assert!(
+            s.related_recipes("retention messages")
+                .contains(&"retention-messaging".to_string()),
+            "retention messages should route to retention-messaging: {:?}",
+            s.related_recipes("retention messages")
         );
     }
 
@@ -820,7 +834,6 @@ mod tests {
             "sandbox tester",
             "services id",
             "reply to app review",
-            "retention messages",
             "shared secret",
             "developer id installer",
         ] {
@@ -847,7 +860,7 @@ mod tests {
                 .map(|t| t.name.as_str())
                 .collect::<Vec<_>>()
         );
-        let text = instructions(&k, 1216);
+        let text = instructions(&k, 1342);
         assert!(text.contains("No API for these"));
         assert!(text.contains("portal-only-setup"));
     }
@@ -907,7 +920,7 @@ mod tests {
     #[test]
     fn instructions_index_every_recipe() {
         let (_, k) = setup();
-        let text = instructions(&k, 1216);
+        let text = instructions(&k, 1342);
         for r in &k.recipes {
             assert!(text.contains(&r.id));
         }

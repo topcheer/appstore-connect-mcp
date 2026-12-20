@@ -2,7 +2,7 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes the entire **Apple App Store Connect API** (1,200+ operations) via 4 lightweight MCP tools. Query apps, manage builds, handle submissions, read analytics, manage users, and more — all from your AI assistant.
 
-> **Why only 4 tools?** Registering 1,216 tools would consume ~140K tokens of LLM context, making the server unusable. Instead, the LLM uses `search_apis` → `get_tool_details` → `call_api` to discover and execute any operation on demand — keeping context tiny while maintaining full API coverage.
+> **Why only 4 tools?** Registering 1,342 tools would consume ~140K tokens of LLM context, making the server unusable. Instead, the LLM uses `search_apis` → `get_tool_details` → `call_api` to discover and execute any operation on demand — keeping context tiny while maintaining full API coverage.
 
 [![npm version](https://img.shields.io/npm/v/@ggaiteam/appstore-connect-mcp.svg)](https://www.npmjs.com/package/@ggaiteam/appstore-connect-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -10,8 +10,8 @@ A [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes
 
 ## Features
 
-- **Complete API coverage** — all 1,216 operations from the App Store Connect API v4.4
-- **Context-friendly** — only 4 MCP tools registered (not 1,216), protecting LLM context window
+- **Complete API coverage** — all 1,342 operations from the App Store Connect API v4.6.1 (Apple OpenAPI 2026-11-19)
+- **Context-friendly** — only 4 MCP tools registered (not 1,342), protecting LLM context window
 - **Tool discovery workflow** — `search_apis` (ranked, synonym-aware) → `get_tool_details` → `call_api`
 - **Task recipes as MCP prompts** — 18 multi-call workflows (submit for review, TestFlight distribution, pricing, subscriptions, screenshots, signing, ...) with exact operation chains and pitfalls, plus server instructions and Agent Skills (`skills/`) exports
 - **Full request/response schemas** — `get_tool_details` returns the resolved JSON:API body schema (attributes, relationships with target resource types), the response shape, and a ready-to-copy example body — agents never fly blind
@@ -155,7 +155,7 @@ The AI uses `search_apis` → `get_tool_details` → `call_api` to discover and 
 
 | Tool | Description |
 |------|-------------|
-| `search_apis` | Search 1,216 API operations by keywords (tokenized, ranked, synonym-aware: `testflight` finds `beta*`, `pricing` finds price points). Results include `relatedRecipes` when a task recipe matches |
+| `search_apis` | Search 1,342 API operations by keywords (tokenized, ranked, synonym-aware: `testflight` finds `beta*`, `pricing` finds price points). Results include `relatedRecipes` when a task recipe matches |
 | `get_tool_details` | Full parameter schema + resolved request-body schema + response shape + copy-ready example for one operation |
 | `call_api` | Execute any API operation by name + arguments |
 | `list_categories` | List all 192 API resource categories with operation counts |
@@ -202,7 +202,7 @@ returns metadata only.
 
 Apple's OpenAPI spec ships with **zero descriptions**, and the generated summaries are derived from operationIds ("Create accessibility Declaration") — so a literal search cannot answer "how do I submit for review?". The server therefore carries curated task knowledge in `src/recipes.json`:
 
-- **23 recipes**, each the exact operation chain for one task (which operation, in which order, which id feeds where, which enums, plus pitfalls). Examples: `portal-only-setup` (what the API cannot create or change - app record, App Groups, iCloud containers, keys, agreements, App Privacy, ... - and where to do it instead; the audit is in `docs/portal-only-resources.md`), `submit-for-review` (version → reviewSubmission → item → submitted), `testflight-distribute` (group → build → export compliance → beta review → testers), `change-app-price` (territory → price point → new schedule), `manage-screenshots` (set → reserve → upload → commit → reorder), `signing-cert-device-profile`, `enable-app-capability` (bundle ID → capability, with the settings three types require → read back; the rules were established against the live API and are in `docs/app-id-capabilities.md`).
+- **27 recipes**, each the exact operation chain for one task (which operation, in which order, which id feeds where, which enums, plus pitfalls). Examples: `portal-only-setup` (what the API cannot create or change - app record, App Groups, iCloud containers, keys, agreements, App Privacy, ... - and where to do it instead; the audit is in `docs/portal-only-resources.md`), `submit-for-review` (version → reviewSubmission → item → submitted), `testflight-distribute` (group → build → export compliance → beta review → testers), `change-app-price` (territory → price point → new schedule), `app-asset-library` (iPhone Duo / iPad 13 screenshots, product page header, search results asset via RefData + placements - new in API 4.6.1, like `retention-messaging`, `update-product-metadata` and `change-subscription-price`), `manage-screenshots` (set → reserve → upload → commit → reorder), `signing-cert-device-profile`, `enable-app-capability` (bundle ID → capability, with the settings three types require → read back; the rules were established against the live API and are in `docs/app-id-capabilities.md`).
 - Exposed through the standard MCP **prompts** capability (`prompts/list`, `prompts/get` with arguments such as `app_id`), summarized in the server **instructions** handed to the model at `initialize`, and hinted from `search_apis` via `relatedRecipes`.
 - The same data is exported to **Agent Skills** (`skills/<id>/SKILL.md`, [agentskills.io](https://agentskills.io) format) for clients that load skills from disk, e.g. Claude Code: `/.mcp__appstore-connect__submit-for-review app_id=...` (prompts appear as slash commands) or point your client at the `skills/` directory.
 
@@ -244,7 +244,7 @@ ASC Hub (`apple/ASC_Hub`) is a SwiftUI app around the same Rust core. The iPhone
 
 First run: the bridge discovers the phone over Bonjour (`_mcp._tcp`, `vendor=asc-hub`), runs the `p256-aesgcm` handshake (ECDH P-256 → HKDF → AES-256-GCM, HMAC confirms both ways) and you approve on the iPhone with Face ID. The key is sent once, encrypted, sealed with a Secure Enclave key and never leaves the phone. Later runs reuse the saved device token (no re-pairing) and the bridge re-initializes the MCP session automatically after the app restarts.
 
-On the phone you get: **Today** (server, pairing mode, key status, *Next steps* — what your app needs right now), **Activity** (every call live: client, endpoint, HTTP status, latency, Apple error code/detail; tap for the full request), **Reference** (search 1,216 operations + 23 task recipes, each recipe readable as its Agent Skill document - the same file as `skills/<id>/SKILL.md`, rendered as Markdown in the app, switchable to the source, Copy/AirDrop as `<id>-SKILL.md` for another agent - plus real Swift/TypeScript/cURL/Python with a client helper that signs the JWT), **Settings** (demo mode, approvals for destructive calls, trusted clients, forget key). A demo mode works without a key.
+On the phone you get: **Today** (server, pairing mode, key status, *Next steps* — what your app needs right now), **Activity** (every call live: client, endpoint, HTTP status, latency, Apple error code/detail; tap for the full request), **Reference** (search 1,342 operations + 23 task recipes, each recipe readable as its Agent Skill document - the same file as `skills/<id>/SKILL.md`, rendered as Markdown in the app, switchable to the source, Copy/AirDrop as `<id>-SKILL.md` for another agent - plus real Swift/TypeScript/cURL/Python with a client helper that signs the JWT), **Settings** (demo mode, approvals for destructive calls, trusted clients, forget key). A demo mode works without a key.
 
 Build it: `cd apple/ASC_Hub && xcodegen generate && open ASC_Hub.xcodeproj` (Rust core via `rust/build-ios.sh`; `run-sim.sh` builds and installs on a dedicated simulator). See `docs/mobile-app-design.md` for the architecture and protocol.
 
@@ -458,6 +458,17 @@ appstore-connect-mcp --transport http --port 3000 --host 0.0.0.0
 appstore-connect-mcp --verbose
 ```
 
+### `upload` — screenshots, app previews, App Asset Library, IAP review screenshots
+
+Uploading any App Store asset is a five-step dance (`reserve → PUT bytes to Apple's upload servers → commit → wait for processing → place / order`) that a single `call_api` cannot perform. The `upload` subcommand runs it from one JSON manifest, with the server's credentials:
+
+```bash
+appstore-connect-mcp upload manifest.json           # dry run: validate files, print the plan
+appstore-connect-mcp upload manifest.json --apply   # upload, poll assetDeliveryState, order
+```
+
+Idempotent (already-delivered files are skipped, stale reservations replaced, FAILED previews/IAP review shots re-uploaded, display order re-applied). Classic screenshot sets, app previews, the **App Asset Library** (iPhone Duo / iPad 13 screenshots, product page header, search-results asset — validated against `GET /v1/appAssetLibraryRefData`, RGBA PNGs flattened when the spec forbids alpha) and 640x920 IAP review screenshots. Manifest format and the accepted sizes per slot: [`docs/upload-manifest.md`](docs/upload-manifest.md). The MCP surface is unchanged (4 tools).
+
 ### CLI Flags
 
 | Flag | Default | Description |
@@ -504,7 +515,7 @@ appstore-connect-mcp --verbose
 └──────────────────┘     │  ┌────────────┐  │     ┌─────────────────┐
                          │  │ Tool       │  │     │ App Store       │
    stdio or HTTP/SSE     │  │ Registry   │──┼────►│ Connect API     │
-                         │  │ (1,216     │  │     │ api.appstore    │
+                         │  │ (1,342     │  │     │ api.appstore    │
                          │  │  tools)    │  │     │ connect.apple   │
                          │  └────────────┘  │     │ .com            │
                          │       │          │     └─────────────────┘
@@ -516,7 +527,7 @@ appstore-connect-mcp --verbose
 ```
 
 - **Tool data** is generated from Apple's OpenAPI spec (`scripts/generate-tools.py`)
-- **Runtime** loads `tools.json` (1,216 ops) but only registers 4 MCP tools
+- **Runtime** loads `tools.json` (1,342 ops) but only registers 4 MCP tools
 - **JWT tokens** are cached and auto-refreshed (20-minute TTL)
 - **Responses** are truncated at 25KB to fit LLM context windows
 
@@ -589,9 +600,9 @@ npm start
 │   ├── tools.ts              # Tool schema builder + executor
 │   ├── search.ts             # Ranked, synonym-aware operation search
 │   ├── recipes.ts            # Task recipes: loader, prompt renderer, instructions
-│   ├── recipes.json          # Curated knowledge: synonyms, intent phrases, 23 recipes
+│   ├── recipes.json          # Curated knowledge: synonyms, intent phrases, 27 recipes
 │   ├── types.ts              # TypeScript type definitions
-│   └── tools.json            # Generated tool definitions (1,216 ops)
+│   └── tools.json            # Generated tool definitions (1,342 ops)
 ├── rust/src/                 # Rust port (same 4 tools, prompts, instructions, search)
 │   └── knowledge.rs         # recipes/search port (embeds rust/recipes.json)
 ├── skills/                   # Agent Skills export (skills/<id>/SKILL.md)
@@ -631,7 +642,7 @@ That's it. The workflow will:
 
 ## API Coverage
 
-This server covers **all 1,216 operations** across the App Store Connect API:
+This server covers **all 1,342 operations** across the App Store Connect API:
 
 | Method | Count |
 |--------|-------|

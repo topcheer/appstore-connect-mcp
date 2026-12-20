@@ -1,8 +1,8 @@
 # What the App Store Connect API cannot create, delete or change
 
 Established 2026-12-14 from two sources that were checked against each other: the operation
-catalog (`src/tools.json`, generated from Apple's OpenAPI spec - `apiVersion` 4.4, 1,216
-operations, 214 resource schemas) and Apple's own documentation (App Store Connect API reference,
+catalog (`src/tools.json`, generated from Apple's OpenAPI spec - `apiVersion` 4.6.1, 1,342
+operations, 238 resource schemas) and Apple's own documentation (App Store Connect API reference,
 App Store Connect Help, Account Help). The user-facing result is the `portal-only-setup` recipe
 (MCP prompt + Agent Skill, first in the recipe list) and the "No API for these" section of the
 server instructions.
@@ -16,8 +16,9 @@ server instructions.
 | Apple's API reference has no page for it | confirms the catalog is not missing anything (checked for `POST /v1/apps` and App Privacy) |
 | Web location and required role | taken from Apple's Help pages (section 6) |
 
-No request body in the catalog contains `taxCategory`, `retention`, `sharedSecret`, `apiKey`,
-`apns`, `appGroup`, `iCloudContainer`, `associatedDomains`, `servicesId` or `websitePush`.
+No request body in the catalog contains `taxCategory`, `sharedSecret`, `apiKey`,
+`apns`, `appGroup`, `iCloudContainer`, `associatedDomains`, `servicesId` or `websitePush`. (`retention`
+left this list with API 4.6.1 - see section 5.)
 
 ## 2. No API at all - App Store Connect web or the developer portal
 
@@ -34,9 +35,8 @@ No request body in the catalog contains `taxCategory`, `retention`, `sharedSecre
 | Agreements (Paid Apps Agreement), banking information, tax forms, the app's tax category | App Store Connect → Business → Agreements / Banking / Tax (Account Holder) | nothing |
 | App Privacy | Apps → app → App Privacy (Account Holder, Admin, App Manager) | nothing (Apple's API reference has no App Privacy page) |
 | App Review messages: reply, resolve, appeal | Apps → app → App Review → Resolve (Account Holder, Admin, App Manager) | `reviewSubmissions_*` and `appStoreReviewDetails_*` only - no review messages |
-| Subscription retention messages | Apps → app → Subscriptions | nothing |
 | Sandbox Apple Account creation | Users and Access → Sandbox → Testers | `sandboxTestersV2_getCollection`, `sandboxTestersV2_updateInstance`, clear purchase history - no create |
-| Developer ID Installer, cloud-managed (Xcode), WatchKit / VoIP services and MDM vendor signing certificates | developer portal → Certificates | only the 19 `certificateType` values of section 4 |
+| Developer ID Installer, cloud-managed (Xcode), WatchKit / VoIP services and MDM vendor signing certificates | developer portal → Certificates | only the 18 `certificateType` values of section 4 |
 | Developer ID and DriverKit provisioning profiles | developer portal → Profiles | only the 14 `profileType` values of section 4 |
 | Xcode Cloud product (`ciProduct`), connected repositories (`scmProviders`, `scmRepositories`) | Xcode Cloud enabled in Xcode, or App Store Connect → Xcode Cloud | list / delete the product, create workflows and build runs, read repositories |
 
@@ -50,10 +50,12 @@ App Store Connect.
 `builds`, `preReleaseVersions`, `appInfos`, `ageRatingDeclarations`, `betaAppReviewDetail`,
 `betaLicenseAgreement`, `buildBetaDetail`, `appClips`, `customerReviews`, beta crash and feedback
 submissions, analytics reports, alternative distribution package versions / variants / deltas,
-background asset releases, `gameCenterDetail` / `gameCenterEnabledVersions`, `appTags`,
+background asset releases, `gameCenterEnabledVersions`, `appTags`,
 `territoryAvailabilities`, `subscriptionGracePeriod` (update only), `users` (invitations create
 them), `actors` and the Xcode Cloud artifacts / issues / test results. They appear when the build
-or the app arrives; the API reads or updates them.
+or the app arrives; the API reads or updates them (beta feedback submissions can also be
+deleted). `gameCenterDetails`, `backgroundAssets` and `backgroundAssetVersions` DO have create
+operations - they are not in this list.
 
 Enumerations such as territories, categories, price points, languages and the Xcode / macOS
 versions are listed, never created.
@@ -79,7 +81,13 @@ MAC_CATALYST_APP_DEVELOPMENT, MAC_CATALYST_APP_STORE, MAC_CATALYST_APP_DIRECT.
 `userInvitations`, `webhooks`, `marketplaceSearchDetails`, `appEvents`, `appStoreReviewAttachments`,
 `inAppPurchasesV2`, `subscriptions`, `winBackOffers`, offer and promotional codes, app and
 subscription prices, availability, pre-orders, phased releases, App Store versions and localizations,
-review submissions.
+review submissions, and since API 4.6.1: App Asset Library images / videos / placements, retention
+messages (`retentionMessages` → `retentionMessageVersions` → `retentionMessageLocalizations`,
+attached with `subscriptions_retentionMessage_updateToOneRelationship`, submitted as a
+`reviewSubmissionItems` entry with `retentionMessageVersion`) and retention offers, product
+metadata versions (`subscriptionVersions` / `inAppPurchaseVersions` / `subscriptionGroupVersions`
+with the V2 localization and image families), subscription price tiers / equalizations / change
+previews.
 
 ## 6. Sources
 
@@ -114,7 +122,7 @@ review submissions.
   dedicated page, so no click path is given in the recipe.
 - Whether a missing Paid Apps Agreement produces a specific API error for paid products - the
   recipe only says where the agreement is fixed.
-- Anything Apple adds after API version 4.4 has no catalog entry yet.
+- Anything Apple adds after API version 4.6.1 (2026-11-19) has no catalog entry yet.
 
 ## 8. Re-running the audit
 
@@ -123,7 +131,8 @@ Three read-only checks over `src/tools.json`, no API call needed:
 1. For every key of `resourceSchemas` (PascalCase) build the camelCase plural and test whether
    `<plural>_createInstance` exists; list the ones without.
 2. Count operations whose name or path contains the term (`privacy`, `apns`, `appgroup`, `tax`,
-   `sharedsecret`, `apikey`, `retention`, `servicesid`, `websitepush`, `transfer`).
+   `sharedsecret`, `apikey`, `servicesid`, `websitepush`, `transfer`). `retention` left this list with
+   API 4.6.1 (34 operations) - a term only belongs here while it has zero hits.
 3. Search `bodySchemas` for the attribute names you intend to send.
 
 If a resource fails all three, it is web-only: say so and name the place from the table above

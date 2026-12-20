@@ -16,11 +16,11 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 ## Steps
 
-1. List: `apps_customerReviews_getToManyRelated` with path id=<app_id>, query `sort`=-createdDate, `limit`=50, `filter[territory]` (optional ISO code), `filter[rating]` (optional), `fields[customerReviews]=rating,title,body,createdDate,territory`. Optional include=response to see existing replies.
+1. List: `apps_customerReviews_getToManyRelated` with path id=<app_id>, query `sort`=-createdDate, `limit`=50, `filter[territory]` (optional ISO code), `filter[rating]` (optional), `exists[publishedResponse]`=false to list only unanswered reviews, `filter[reviewTerritory]` (review locale) vs `filter[territory]` (reviewer's storefront), `fields[customerReviews]=rating,title,body,createdDate,territory`. Optional include=response to see existing replies.
 2. Reply: `customerReviewResponses_createInstance` with `_body` = { data: { type: 'customerReviewResponses', attributes: { responseBody }, relationships: { review: { data: { type: 'customerReviews', id: reviewId } } } } }.
-3. Replace a reply: `customerReviewResponses_deleteInstance` then create again (one response per review). Check state via `customerReviews_response_getToOneRelated` - PUBLISHED appears on the store.
+3. Replace a reply: `customerReviewResponses_deleteInstance` then create again (one response per review). Check state via `customerReviews_response_getToOneRelated` (to-one; data null until a response exists) or `customerReviewResponses_getInstance` with the created id: PENDING_PUBLISH until Apple publishes it, then PUBLISHED (appears on the store).
 
 ## Pitfalls
 
-- Publishing is asynchronous; the response may stay PENDING for a while. Not live-verified (the test app has no reviews) - customerReviewResponses_createInstance takes attributes { responseBody } and relationships.review per the catalog.
+- Publishing is asynchronous; the state is PENDING_PUBLISH until Apple publishes it, then PUBLISHED (CustomerReviewResponseV1.state; there is no PENDING value). Not live-verified (the test app has no reviews) - customerReviewResponses_createInstance takes attributes { responseBody } and relationships.review per the catalog.
 - Apple allows one response per review; to change it, delete and recreate.
