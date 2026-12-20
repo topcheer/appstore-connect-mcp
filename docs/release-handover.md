@@ -469,7 +469,11 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   spec-verified notes, recipes 27 -> 33, audit 0 findings, npm tests 24/24, cargo 154/154. Live-verified on SkillsGen: promoted purchases full CRUD
   (restored), the custom-page empty-create 409, all PPO routes, the nominations `filter[state]` requirement. Portal-only by API design: app promo codes,
   PPO results / Apply Treatment, custom-page analytics. The Hub apps pick the recipes up through the Rust core on their next release (ASC Hub 1.0.4 is
-  in review with the 27-recipe set; Play / MS hubs unchanged).
+  in review with the 27-recipe set; Play / MS hubs unchanged). **Hub follow-up:** once ASC Hub iOS 1.0.4
+  (`c620e67a-…`, build 9) is approved, release **1.0.5** with the 33-recipe set so the six growth skills
+  show up in Reference › Skills - rebuild the xcframework (`rust/build-ios.sh`), bump `store/listing.json`
+  whatsNew, `archive-appstore.sh 1.0.5 10`, then the Track B steps; Play Console Hub / MS Store Hub stay as
+  they are (their catalogs did not change).
 - **MCP v1.7.0** (tag `v1.7.0` on `b121e73`, pushed 12:19 CST): the six growth skills above. npm root
   `@ggaiteam/appstore-connect-mcp@1.7.0` published, GitHub Release `v1.7.0` with 18 assets, crates 1.7.0,
   Docker multi-arch green (runs 50580174191 / 50580174189 / 50580174094). The npm workflow run
