@@ -470,6 +470,14 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   (restored), the custom-page empty-create 409, all PPO routes, the nominations `filter[state]` requirement. Portal-only by API design: app promo codes,
   PPO results / Apply Treatment, custom-page analytics. The Hub apps pick the recipes up through the Rust core on their next release (ASC Hub 1.0.4 is
   in review with the 27-recipe set; Play / MS hubs unchanged).
+- **MCP v1.7.0** (tag `v1.7.0` on `b121e73`, pushed 12:19 CST): the six growth skills above. npm root
+  `@ggaiteam/appstore-connect-mcp@1.7.0` published, GitHub Release `v1.7.0` with 18 assets, crates 1.7.0,
+  Docker multi-arch green (runs 50580174191 / 50580174189 / 50580174094). The npm workflow run
+  50580174101 is red for the same owner-only reason as 1.6.x: the Google Play wrapper publish answers
+  `404 Not Found - PUT .../@ggaiteam%2fgoogle-play-mcp` (trusted publishing not configured on the package);
+  the root package step before it succeeded and the msstore wrapper step was skipped. Local MCP binaries
+  upgraded to 1.7.0 (`install.sh v1.7.0` x3, all 90 ggcode stdio children respawned on the new binaries;
+  `prompts/list` shows the six new skills).
 - **Not released, on purpose:** Play Console Hub / MS Store Hub - their catalogs did not change in 1.6.x;
   ASC Hub macOS - 1.0 (`f0916859-…`) still holds the version in review.
 
