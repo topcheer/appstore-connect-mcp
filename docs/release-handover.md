@@ -411,7 +411,8 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
 
 - **MCP v1.6.0** (tag `v1.6.0` on `4df6c67`, pushed 10:12 CST): `@ggaiteam/appstore-connect-mcp@1.6.0`
   published (OIDC), GitHub Release `v1.6.0` with all `appstore-connect-mcp` / `play-mcp` / `msstore-mcp`
-  binaries, crates published, CI green. What is in it: Apple spec 4.6.1 (1,342 operations, 238 schemas),
+  binaries, crates published (`appstore-connect-mcp` 1.6.0 on crates.io), Docker multi-arch images built and
+  pushed for the tag (run 50569035113, green), CI green. What is in it: Apple spec 4.6.1 (1,342 operations, 238 schemas),
   the new `appstore-connect-mcp upload <manifest.json> [--apply]` runner, recipes deep-reviewed against
   the spec + live findings (27 recipes, 4 new for 4.6.1 capabilities, `scripts/audit-recipes.mjs` at 0).
 - **Not published: the npm wrappers.** `@ggaiteam/google-play-mcp@1.6.0` answered the tag run with
