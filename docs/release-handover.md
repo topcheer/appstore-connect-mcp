@@ -409,6 +409,45 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
+## Current state (2026-12-21): ASC Hub iOS 1.0.4 approved, 1.0.5 (33-recipe set) submitted; first-submission wave live-verified 12 recipe pitfalls (unreleased on main)
+
+- **ASC Hub iOS 1.0.4 is live** (version `c620e67a-…`, build 9, READY_FOR_SALE / READY_FOR_DISTRIBUTION; submission
+  `1d994290-…` COMPLETE), which unblocked the documented follow-up: **iOS 1.0.5 (build 10) submitted 2026-12-21 18:48 CST -
+  WAITING_FOR_REVIEW, release type AFTER_APPROVAL.** Version `4c5da45c-9ec7-42a0-a100-26c8a7d31541` (created with
+  `POST /v1/appStoreVersions`; it inherited the en-US localization, both screenshot sets, price and categories), build
+  `d786f202-60a5-468d-bb67-c0e2e19f767a` (VALID on the first poll), review submission `cb692762-9672-4cdd-bcea-cad6ced94faa`.
+  Same steps as 1.0.4: `rust/build-ios.sh` (xcframework from main `2c87b43` + the listing/script edits below, 98 MB per
+  slice; `strings` confirms the growth recipe ids and the new pitfall texts are embedded), `archive-appstore.sh 1.0.5 10`
+  (7.0 MB, 1m18s), `scripts/upload-build.mjs --app 6840640117 --version 1.0.5 --build 10 --platform IOS` (one transient
+  `fetch failed`, attempt 2 clean), `text` (documented 409 on `privacyPolicyUrl`), `whatsnew` (718 chars: the six growth skills
+  + the live-verified corrections), `category` (409 INVALID_STATE on both categories - the live appInfo is READY_FOR_SALE and
+  already DEVELOPER_TOOLS + PRODUCTIVITY, nothing to change), `review` with `ASC_PRERELEASE_VERSION=1.0.5` (notes 2780 chars,
+  build attached), `audit` (4 + 3 shots, 1.99, contact), `submit`. **What this pass taught:** the iOS appInfo rotated again on
+  approval - the live record is now `38dc6ea3-65b2-46bd-a2e8-8f5b04b41c6b` (`883f8b7d-…` is the Mac app); `store/aschub-metadata.mjs`
+  defaults now point at 1.0.5 / `38dc6ea3`. A version's screenshot sets live under its **localization**
+  (`/v1/appStoreVersionLocalizations/{id}/appScreenshotSets`); the version-level path answers 404 PATH_ERROR. The ASC_REVIEW_*
+  contact env values are still only in the `asc-hub-metadata` snippet (the snippet's own credentials are stale - source
+  `. ~/.ggcode/asc-e2e/asc-env.sh` first, then export the four ASC_REVIEW_* values for `review`).
+- **Why 1.0.5:** the Hub embeds `rust/recipes.json`, so Reference > Skills needed the 33-recipe set (six growth skills, MCP
+  v1.7.0) that 1.0.4 predates. It also carries the recipe pitfalls below because the xcframework was built from main. Play
+  Console Hub / MS Store Hub stay as they are (their catalogs did not change).
+- **Recipe pitfalls live-verified on real submissions since v1.7.0 (12 commits on main, unreleased - ride the next MCP
+  version, audit 0 findings / tests green on each):** first-submission checklist (`a2729d5`: copyright required, review
+  contact, in-flight IAP version reuse), resolving a rejected item with `reviewSubmissionItems resolved=true` then
+  `submitted=true` (`517be63`), Game Center: per-version switch is `gameCenterAppVersions` (`bec94bc`), PATCH the
+  auto-created `gameCenterAppVersion` (`fcb4df6`), release order / age rating / achievement images (`413f74f`), read-back
+  notes (`2e2fef7`, `81c1aeb`); app-name uniqueness is checked on the primary locale only (`d4ca703`); the SkillsGen build-4
+  roll-out (`006684e`): a WAITING_FOR_REVIEW version can only be pulled back by canceling its submission, reviewSubmissionItems
+  relationship names are singular, screenshot sets cap at 10 and are frozen while in review, legacy screenshots mirror into
+  asset-library placements, IAP review screenshots replace in place.
+- **Submissions in flight (read back 2026-12-21):** SkillsGen 1.0.0 build 4 - iOS `a95b7b15-…` (new submission; the old
+  `bddc5198` was canceled because a waiting-for-review item cannot be removed) and macOS `a657d1c6-…` (re-submitted via
+  `resolved=true` after the network.server rejection), both WAITING_FOR_REVIEW with the build-4 screenshots, creative assets
+  and IAP review shots replaced in place (monitor cron-9 -> skillsgen_dev_agent); LanFriends submission `d3ff1bdc-…` (12-18)
+  still WAITING_FOR_REVIEW (monitor cron-8 -> FluxSeal_developer_agent); Storeora `868fcc75-…` and Doodra `f3b9cafc-…`
+  have no monitor (their own polling); ASC Hub macOS 1.0 (`f0916859-…`) still WAITING_FOR_REVIEW since 12-12.
+- **Owner-only, unchanged:** npm trusted publishing for `@ggaiteam/google-play-mcp` (see the 12-20 section).
+
 ## Current state (2026-12-20): v1.6.0/1.6.1 released (spec 4.6.1 + `upload` CLI + recipe review); ASC Hub iOS 1.0.4 submitted; apps live except ASC Hub macOS
 
 - **MCP v1.6.0** (tag `v1.6.0` on `4df6c67`, pushed 10:12 CST): `@ggaiteam/appstore-connect-mcp@1.6.0`

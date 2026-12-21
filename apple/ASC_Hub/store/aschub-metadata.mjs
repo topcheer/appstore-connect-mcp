@@ -32,15 +32,15 @@ const MS = process.argv.includes("--ms");
 const idsFile = new URL(MS ? "./ms-store-hub.ids.json" : "./play-console-hub.ids.json", import.meta.url);
 const IDS = (PLAY || MS) && fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, "utf8")) : {};
 const APP = process.env.ASC_APP ?? IDS.app ?? (PLAY || MS ? null : "6840640117");
-// Default target = the current iOS version (1.0.4, build 9, submitted 2026-12-20). Earlier iOS
-// versions: 1.0.3 (live) 54efb210-fc4d-493c-b97a-a894e7b43f87, 1.0.2 61ec1201-42e2-4579-97a3-3f8cb893b6b9,
+// Default target = the current iOS version (1.0.5, build 10, 2026-12-21). Earlier iOS versions: 1.0.4 (live) c620e67a-20a0-4dbe-b892-4ff8ba149117,
+// 1.0.3 54efb210-fc4d-493c-b97a-a894e7b43f87, 1.0.2 61ec1201-42e2-4579-97a3-3f8cb893b6b9,
 // 1.0.1 4e8ed162-6f5a-4ead-886d-f84f509da4ac, 1.0 d375b62a-c482-462c-bee1-5a583887a975; the Mac app has its own version.
-const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "c620e67a-20a0-4dbe-b892-4ff8ba149117");
+const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "4c5da45c-9ec7-42a0-a100-26c8a7d31541");
 // The iOS appInfo id rotates when a version changes state: read it back with
 // GET /v1/apps/<app>/appInfos before `text` / `category` (2026-12-15: e928c66b was gone;
-// 2026-12-20 after 1.0.3 was approved the live iOS record is 1fb5783d-f0d1-47f9-8277-8b226253ff7a;
-// the 1.0.4 version has no appInfo of its own yet - expect another rotation on approval).
-const APP_INFO = process.env.ASC_APP_INFO ?? IDS.appInfo ?? (PLAY || MS ? null : "1fb5783d-f0d1-47f9-8277-8b226253ff7a");
+// 2026-12-20 after 1.0.3 was approved: 1fb5783d; 2026-12-21 after 1.0.4 was approved the live iOS
+// record is 38dc6ea3-65b2-46bd-a2e8-8f5b04b41c6b - 883f8b7d is the Mac app, never use it for the iOS steps).
+const APP_INFO = process.env.ASC_APP_INFO ?? IDS.appInfo ?? (PLAY || MS ? null : "38dc6ea3-65b2-46bd-a2e8-8f5b04b41c6b");
 if ((PLAY || MS) && !(APP && VERSION && APP_INFO)) {
   console.error("--play / --ms: set ASC_APP / ASC_VERSION / ASC_APP_INFO (or fill the store/*.ids.json file) once the app record exists");
   process.exit(1);
