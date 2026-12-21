@@ -1097,7 +1097,8 @@
       ],
       "pitfalls": [
         "Categories must be leaf categories (no children) - use exists[parent]=false so the lookup cannot return a parent; data.type is 'appCategories'.",
-        "Age rating answers are required before the first submission of any version; a fresh app may also have no appInfo territoryAgeRatings yet (relationship on appInfo), which the submission check flags."
+        "Age rating answers are required before the first submission of any version; a fresh app may also have no appInfo territoryAgeRatings yet (relationship on appInfo), which the submission check flags.",
+        "Renaming the app (`appInfoLocalizations_updateInstance` attributes.name): only the primary locale (en-US) is checked for name uniqueness and answers 409 ENTITY_ERROR.ATTRIBUTE.INVALID.DUPLICATE.DIFFERENT_ACCOUNT - the other 15 locales accept the same name. So an en-US 409 during a bulk rename is a real duplicate (name taken by another account), not a race between concurrent PATCHes: do not retry it (live-verified 2026-12-21 on Modelora, 16 locales)."
       ]
     },
     {
