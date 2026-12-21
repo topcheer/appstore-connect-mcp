@@ -489,6 +489,10 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   that ships the Swift reporting code (their commit `31ed6fc`). Their read-back findings went back into the skill (commits `2e2fef7`
   and the follow-up: no collection GET for leaderboards / achievements, no `isEnabled` on the detail, groups via the detail, default
   leaderboard needs `include=defaultLeaderboard`). Unreleased on main - rides the next MCP version.
+  **Outcome (2026-12-21):** XiYou Guandan 0.3.0 shipped Game Center end to end through this recipe line - submission
+  `e167833b-…` COMPLETE / APPROVED in ~14.5 h, version `d87dd0e5…` READY_FOR_SALE (AFTER_APPROVAL), all 8 releases
+  live (3 leaderboards, 5 achievements) after `gameCenterAppVersions` enable + release on submit. First real-app proof of
+  "create resources -> enable on the version -> release -> submit -> live"; the 4+1 pitfalls in the skill came from this run.
 - **Not released, on purpose:** Play Console Hub / MS Store Hub - their catalogs did not change in 1.6.x;
   ASC Hub macOS - 1.0 (`f0916859-…`) still holds the version in review.
 
