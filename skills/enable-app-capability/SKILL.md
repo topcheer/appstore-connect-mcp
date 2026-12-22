@@ -31,10 +31,11 @@ Every operation below is called through the MCP tool `call_api` with `name` = th
 
 ## Pitfalls
 
-- ICLOUD and APPLE_ID_AUTH without settings fail with 409; DATA_PROTECTION without settings answers 201 and stores nothing. Always re-read the capability list before reporting success.
+- ICLOUD and APPLE_ID_AUTH without settings fail with 409; DATA_PROTECTION without settings answers 201 and stores nothing. Exact values that work (live 2026-12-23): ICLOUD needs ICLOUD_VERSION -> XCODE_6 (CloudKit v2; sending "2" fails the enum), APPLE_ID_AUTH needs APPLE_ID_AUTH_APP_CONSENT -> PRIMARY_APP_CONSENT (omit it and the POST answers 409). Always re-read the capability list before reporting success.
 - A single capability cannot be read (403); read through `bundleIds_bundleIdCapabilities_getToManyRelated` (no `limit`) or `bundleIds_getCollection` with include=bundleIdCapabilities.
 - 'enabled' is a property of an option, not of a setting; the setting object rejects unknown properties.
 - Only six option keys exist - XCODE_5, XCODE_6, COMPLETE_PROTECTION, PROTECTED_UNTIL_FIRST_USER_AUTH, PROTECTED_UNLESS_OPEN, PRIMARY_APP_CONSENT - and each setting accepts only its own.
 - IN_APP_PURCHASE and GAME_CENTER cannot be removed once added (403).
-- A bundle id name with an underscore is rejected (409).
+- A bundle id name with an underscore or parentheses is rejected (409) - keep the name plain text ("Collate", "Collate Share"); the identifier is the reverse-DNS string.
 - All 28 types were accepted on the test account; an account without an agreement (Network Extensions, for example) may answer differently - not verified.
+- A brand-new App ID can be created through the API - no portal needed: POST /v1/bundleIds {name, identifier, platform} (platform UNIVERSAL gives one id for iOS + macOS, as used for SkillsGen-style apps; IOS / MAC_OS for per-platform ids), then one POST /v1/bundleIdCapabilities per capability (IN_APP_PURCHASE, APPLE_ID_AUTH, ICLOUD, APP_GROUPS, PUSH_NOTIFICATIONS all accepted on a UNIVERSAL id). What the API still cannot create are the App Group identifier (group.*) and the iCloud container identifier (iCloud.*) themselves - Xcode auto-signing (or the portal) must create those before the capabilities resolve at build time.
