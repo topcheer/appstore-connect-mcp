@@ -409,6 +409,19 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
+## Current state (2026-12-23): SkillsGen iOS 1.1.0 (build 6) approved; build-swap + product-page pitfalls on main; LanFriends monitoring handed to homeops
+
+- **SkillsGen 1.1.0 build 6 is live on iOS** (version `9e8c143e-…`, build `2c0228cd-…`, READY_FOR_SALE / READY_FOR_DISTRIBUTION,
+  submission `4505b6e9-…` COMPLETE, approved about 3 h after the 2026-12-22 22:57 CST resubmit). Build 5 was pulled at IN_REVIEW
+  for the iOS 27.2 VisionKit delegate-selector fix: `canceled:true` answered 409 "not in cancellable state" yet the submission ended
+  COMPLETE and the version DEVELOPER_REJECTED (recipe `replace-build-on-version`, `dc2b0ca`). macOS 1.0.0 `a657d1c6-…` still
+  WAITING_FOR_REVIEW; macOS 1.1.0 (build `d318a8be-…`, VALID) is created by the monitor once 1.0.0 clears (cron-9, every 2 h,
+  -> skillsgen_dev_agent). Other pitfalls landed 12-22: `cc6c720` (no new version while the previous one is in review),
+  `3fa4979` + `e003aac` (placement review-lock, shared images, screenshots re-point APP_SCREENSHOT placements automatically).
+- **Monitoring cadence / ownership (owner decision 12-22):** poll every 2 h while submissions sit in the WAITING_FOR_REVIEW queue.
+  **LanFriends monitoring belongs to homeops** (`ggops_homeops_agent`, cron `cron-23-8dfd03c4`, every 2 h; watch scripts live in
+  `~/.ggcode/asc-e2e/` on the Mac Studio, notify `lanfriends_dev_agent`); asc_dev no longer runs it.
+
 ## Current state (2026-12-21): ASC Hub iOS 1.0.4 approved, 1.0.5 (33-recipe set) submitted; first-submission wave live-verified 12 recipe pitfalls (unreleased on main)
 
 - **ASC Hub iOS 1.0.4 is live** (version `c620e67a-…`, build 9, READY_FOR_SALE / READY_FOR_DISTRIBUTION; submission
