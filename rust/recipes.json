@@ -702,7 +702,8 @@
       "pitfalls": [
         "PENDING_DEVELOPER_RELEASE means approved and waiting for the developer - that is when step 4 applies. Live-verified: before approval, appStoreVersionReleaseRequests_createInstance answers 409 'You cannot send the latest version of the App live in the current state'.",
         "Phased release must be enabled before the version is approved; it cannot be started retroactively. Live-verified: only ONE appStoreVersionPhasedRelease per version - a second create answers 409 DUPLICATE; use updateInstance to change phasedReleaseState.",
-        "Changing releaseType is a PATCH of attributes only - never send relationships unless you intend to change the build."
+        "Changing releaseType is a PATCH of attributes only - never send relationships unless you intend to change the build.",
+        "POST /v1/appStoreVersions (new version) answers 409 ENTITY_ERROR.RELATIONSHIP.INVALID \"You cannot create a new version of the App in the current state\" while the previous version of that platform is still WAITING_FOR_REVIEW / IN_REVIEW - the check is per platform (iOS 1.1.0 could be created right after iOS 1.0.0 was approved while macOS 1.0.0 was still in review); wait for the verdict, then create. A version created through the API arrives with the previous version en-US localization (description/keywords/promo/URLs, whatsNew unset), appStoreReviewDetail (contact, demo account, notes), copyright and screenshot sets already copied - PATCH them, do not POST duplicates (live-verified 2026-12-22)."
       ]
     },
     {
