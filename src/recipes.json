@@ -1069,7 +1069,8 @@
       "pitfalls": [
         "certificateContent and profileContent are returned only in the create/get responses; save them immediately.",
         "Apple limits certificates per type; delete expired ones with certificates_deleteInstance first (create + delete verified live for IOS_DEVELOPMENT). Developer ID Installer (the pkg signer), cloud-managed (Xcode) certificates and Developer ID / DriverKit provisioning profiles have no API type - portal only (see portal-only-setup); Developer ID application / kext certificates ARE creatable as DEVELOPER_ID_APPLICATION[_G2] / DEVELOPER_ID_KEXT[_G2] (type exists; creation not live-tested); Individual API keys cannot call the Provisioning endpoints. certificateType decides required relationships: APPLE_PAY_* types need merchantId (identifiers must start with 'merchant.'), pass types need passTypeId ('pass.' prefix).",
-        "Bundle ids are registered with `bundleIds_createInstance` (attributes name, platform, identifier) if missing."
+        "Bundle ids are registered with `bundleIds_createInstance` (attributes name, platform, identifier) if missing.",
+        "Sparse field lists on profiles: `fields[profiles]` rejects `slug` with 400 PARAMETER_ERROR.INVALID - use name, profileState, profileType, uuid, platform, createdDate, expirationDate (profileContent only comes back without a fields filter, so fetch single profiles plainly and decode with `security cms -D` to verify Name / UUID / Entitlements before handing the file to a packaging script)."
       ]
     },
     {
