@@ -852,7 +852,8 @@
       "pitfalls": [
         "PATCH only the attributes you change; sending empty strings clears fields.",
         "whatsNew is required for every new version except the first - and the reverse also holds: sending whatsNew on a 1.0 version is rejected with 409, so only send it from the second version on; missing it leaves the version not submittable. One localization per locale per version: creating a locale that exists answers 409 'Entity with locale: <code> already exists. Try updating.' - PATCH instead.",
-        "Keywords are stored per localization (AppStoreVersionLocalization.keywords, <=100 chars each); fill the locales you care about instead of assuming the primary locale covers them."
+        "Keywords are stored per localization (AppStoreVersionLocalization.keywords, <=100 chars each); fill the locales you care about instead of assuming the primary locale covers them.",
+        "whatsNew cannot be written on the FIRST version (1.0): the localization PATCH answers 409 STATE_ERROR \"Attribute 'whatsNew' cannot be edited at this time\" - ASC hides What's New until a second version exists, so leave it out for a first release. privacyPolicyUrl is an appInfoLocalizations attribute, not an appStoreVersionLocalizations one (sending it there is 409 ENTITY_ERROR.ATTRIBUTE.UNKNOWN); creating a second-locale appInfoLocalization also creates the matching version localizations on every platform version."
       ]
     },
     {
@@ -956,7 +957,8 @@
         "After a rejection the submission sits in UNRESOLVED_ISSUES and still HOLDS the items: a REJECTED item cannot be deleted (`reviewSubmissionItems_deleteInstance` -> 409 'Item was already submitted'); `reviewSubmissionItems_updateInstance` { removed: true } on it is irreversible and the submission then refuses new items (409 'reviewSubmission state does not allow adding more items'); adding the version/IAP to a NEW submission fails 409 STATE_ERROR.ITEM_PART_OF_ANOTHER_SUBMISSION. Working resubmission path: fix the listed errors, then `reviewSubmissions_updateInstance` { submitted: true } on the SAME submission - a 409 'Version is not ready to be submitted yet' right after the fix is transient (live: clears within about a minute; retry). Only if that stays stuck: cancel with `reviewSubmissions_updateInstance` { canceled: true } (NOT { submitted: false } - rejected: 'submitted must be set to true'), create a new submission, attach the version + every IAP item again -> { submitted: true }.",
         "Offer codes / win-back offers attach to an existing subscription or IAP; see create-offer-codes.",
         "Needs an active Paid Apps Agreement (Account Holder, App Store Connect -> Business -> Agreements), plus banking and tax for the first paid app - none of that exists in the API (see portal-only-setup).",
-        "Replacing the review screenshot of an IAP that is READY_TO_SUBMIT works in place: DELETE /v1/inAppPurchaseAppStoreReviewScreenshots/{old}, create a new one for the same inAppPurchaseV2, PUT the slices, commit { uploaded: true, sourceFileChecksum }; the IAP stays READY_TO_SUBMIT and can be added to the version's submission right after. Read-back shows fileName \"SOURCE\" for delivered screenshots, so never key on fileName there (live-verified 2026-12-21, 3 IAPs)."
+        "Replacing the review screenshot of an IAP that is READY_TO_SUBMIT works in place: DELETE /v1/inAppPurchaseAppStoreReviewScreenshots/{old}, create a new one for the same inAppPurchaseV2, PUT the slices, commit { uploaded: true, sourceFileChecksum }; the IAP stays READY_TO_SUBMIT and can be added to the version's submission right after. Read-back shows fileName \"SOURCE\" for delivered screenshots, so never key on fileName there (live-verified 2026-12-21, 3 IAPs).",
+        "`/v2/inAppPurchases/{id}/pricePoints?filter[territory]=` takes ONE territory per call (a comma list silently answers with a single territory's points) and the USA list has more than 200 points - page with limit=200 and match Number(customerPrice); the price-point records carry no territory relationship, so the territory is only known from the request. EN/zh-Hans descriptions are capped at 55 characters (400 otherwise) - abbreviate the token counts (2M / 7M / 25M) like the display names."
       ]
     },
     {
@@ -978,7 +980,8 @@
         "5. Verify: `appPriceSchedules_manualPrices_getToManyRelated` and `appPriceSchedules_automaticPrices_getToManyRelated` with include=appPricePoint,territory to see each price's customerPrice (other territories follow automatically)."
       ],
       "pitfalls": [
-        "There is no PATCH for a schedule or for manual prices - every change is a new `appPriceSchedules_createInstance`; confirm the current one with `apps_appPriceSchedule_getToOneRelated` (include=manualPrices,baseTerritory)."
+        "There is no PATCH for a schedule or for manual prices - every change is a new `appPriceSchedules_createInstance`; confirm the current one with `apps_appPriceSchedule_getToOneRelated` (include=manualPrices,baseTerritory).",
+        "Availability for a brand-new app: GET /v1/apps/{id}/appAvailabilityV2 returns null until it is created. POST /v2/appAvailabilities is a compound create: relationships.territoryAvailabilities (NOT availableTerritories - that is the v1 name, 409 ENTITY_ERROR.RELATIONSHIP.UNKNOWN) lists one { type: 'territoryAvailabilities', id: '${tN}' } per territory and `included` carries the matching entries with attributes { available: true } and relationships.territory; ISO codes as local ids are rejected (409 INCLUDED.INVALID_ID). 175 territories -> 201; verify with GET /v2/appAvailabilities/{id}/territoryAvailabilities?limit=200. A new app also has no price schedule until POST /v1/appPriceSchedules (Free = the USA price point with customerPrice 0)."
       ]
     },
     {
