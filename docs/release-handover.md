@@ -409,6 +409,40 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
+## Current state (2026-12-28): MCP v1.7.1 published; ASC Hub iOS 1.0.6 (build 11) submitted, macOS 1.0 rebound to build 8 and resubmitted
+
+- **MCP v1.7.1** (tag `v1.7.1` on `658a55a`, pushed 14:48 UTC): patch release carrying the 15 live-verified recipe
+  pitfalls below + the matching `skills/*/SKILL.md` (no catalog / API change - 1,342 operations, 33 recipes).
+  npm root `@ggaiteam/appstore-connect-mcp@1.7.1` (latest), crates 1.7.1, Docker, GitHub Release `v1.7.1` with 18
+  assets: all green. The `npm` workflow shows **failure** only in its last step, `Publish Google Play wrapper to npm
+  (opt-in)`: `PUT @ggaiteam/google-play-mcp` answers **404** - the same failure as v1.6.1 and v1.7.0, i.e. trusted
+  publishing (OIDC) is configured for the root package only; the wrapper stays at 1.5.0 on npm (owner action: add
+  `npm-publish.yml` as a trusted publisher for `@ggaiteam/google-play-mcp` / `@ggaiteam/microsoft-store-mcp`, or
+  unset `NPM_PUBLISH_GOOGLE_PLAY` until then). Nothing to re-run: the root publish and the Release precede that step.
+- **ASC Hub iOS 1.0.6 (build 11) submitted 2026-12-28 23:05 CST - WAITING_FOR_REVIEW, AFTER_APPROVAL.** Why: build
+  10 (1.0.5) predates the recipe-pitfall texts, so the in-app Reference > Skills was stale. Version
+  `0668df4a-a57e-4052-8429-097cbc7d29c5` (created with `POST /v1/appStoreVersions`; inherited localization, screenshot
+  sets, price), build `bbfe8ba3-f504-4f77-a222-9d74e57fd76d` (VALID 2 min after upload), review submission
+  `a50a2883-fb94-4ab0-8f36-f3082d27f450`. Steps: `rust/build-ios.sh` (xcframework, new pitfall texts embedded),
+  `archive-appstore.sh 1.0.6 11` (7.0 MB), `scripts/upload-build.mjs --app 6840640117 --version 1.0.6 --build 11`,
+  `whatsnew` (471 chars), `review` with `ASC_PRERELEASE_VERSION=1.0.6` (notes 2780), `audit` (build 11 VALID, 4 + 3
+  shots, 1.99), `submit`. `text` / `category` were skipped (localization inherited; live appInfo already
+  DEVELOPER_TOOLS + PRODUCTIVITY - both steps only raise the documented 409s).
+- **ASC Hub macOS 1.0 rebound to build 8 and resubmitted 2026-12-28 23:12 CST - WAITING_FOR_REVIEW** (owner
+  instruction: "mas 的改绑成最新重新提交审核"). The 12-11 submission `bc48857b-aa50-48bd-a68f-74ed41eceae4` (build 7)
+  was withdrawn with `PATCH {canceled:true}` (200 -> `CANCELING`, version `DEVELOPER_REJECTED` within a minute),
+  version `f0916859-35e5-4775-92eb-a26fb1a2f3b1` re-pointed at build `c98d483d-a742-4b9e-8c5f-c580a9837856`
+  (build 8, VALID right after the upload; universal helper rebuilt with `rust/build-macos.sh --force` so the Mac
+  app carries the same pitfall texts), new submission `2a14d7ca-eddf-4a08-8679-aede353676e9`. Script:
+  `~/.ggcode/asc-e2e/aschub-mac-rebind.mjs status|apply` (idempotent: skips the cancel once nothing is active).
+  Upload via altool (delivery `c98d483d-…`, transient -1001 retries, `UPLOAD SUCCEEDED`). **Pitfall:**
+  `scripts/archive-macos.sh` now refuses a non-literal issuer - `mcp_servers.yaml` holds a `${VAR}` placeholder, so
+  altool answered 401 until `APP_STORE_CONNECT_ISSUER_ID` was exported from `asc-env.sh`; always run the macOS
+  track with that env sourced. No macOS metadata changed (initial 1.0 release text still applies).
+- Both submissions are unwatched by cron (the owner asked for the submissions only); on approval ASC releases
+  iOS 1.0.6 automatically (AFTER_APPROVAL), macOS 1.0 as well.
+
+
 ## Current state (2026-12-23): SkillsGen iOS 1.1.0 (build 6) approved; build-swap + product-page pitfalls on main; LanFriends monitoring handed to homeops
 
 - **SkillsGen 1.1.0 build 6 is live on iOS** (version `9e8c143e-…`, build `2c0228cd-…`, READY_FOR_SALE / READY_FOR_DISTRIBUTION,
