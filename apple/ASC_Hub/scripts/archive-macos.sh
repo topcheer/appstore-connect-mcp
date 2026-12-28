@@ -60,9 +60,10 @@ if [[ "$INSTALLER" =~ ^[0-9A-Fa-f]{40}$ ]]; then
 fi
 
 if [[ -z "$ISSUER" ]]; then
-  ISSUER=$(grep -h 'APP_STORE_CONNECT_ISSUER_ID' "$HOME/.ggcode/mcp_servers.yaml" 2>/dev/null | awk '{print $2}' | head -1 || true)
+  # mcp_servers.yaml may hold a literal UUID or a `${VAR}` placeholder (expanded only by ggcode) - only a literal is usable here.
+  ISSUER=$(grep -h 'APP_STORE_CONNECT_ISSUER_ID' "$HOME/.ggcode/mcp_servers.yaml" 2>/dev/null | awk '{print $2}' | tr -d '"'"'" | head -1 || true)
 fi
-[[ -n "$ISSUER" ]] || { echo "set APP_STORE_CONNECT_ISSUER_ID"; exit 1; }
+[[ "$ISSUER" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "set APP_STORE_CONNECT_ISSUER_ID (the mcp_servers.yaml fallback is not a literal UUID)"; exit 1; }
 [[ -f "$KEY_PATH" ]] || { echo "api key not found: $KEY_PATH"; exit 1; }
 
 mkdir -p "$ROOT/build"

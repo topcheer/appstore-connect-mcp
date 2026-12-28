@@ -32,10 +32,10 @@ const MS = process.argv.includes("--ms");
 const idsFile = new URL(MS ? "./ms-store-hub.ids.json" : "./play-console-hub.ids.json", import.meta.url);
 const IDS = (PLAY || MS) && fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, "utf8")) : {};
 const APP = process.env.ASC_APP ?? IDS.app ?? (PLAY || MS ? null : "6840640117");
-// Default target = the current iOS version (1.0.5, build 10, 2026-12-21). Earlier iOS versions: 1.0.4 (live) c620e67a-20a0-4dbe-b892-4ff8ba149117,
+// Default target = the current iOS version (1.0.6, build 11, 2026-12-28). Earlier iOS versions: 1.0.5 (live) 4c5da45c-9ec7-42a0-a100-26c8a7d31541, 1.0.4 c620e67a-20a0-4dbe-b892-4ff8ba149117,
 // 1.0.3 54efb210-fc4d-493c-b97a-a894e7b43f87, 1.0.2 61ec1201-42e2-4579-97a3-3f8cb893b6b9,
 // 1.0.1 4e8ed162-6f5a-4ead-886d-f84f509da4ac, 1.0 d375b62a-c482-462c-bee1-5a583887a975; the Mac app has its own version.
-const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "4c5da45c-9ec7-42a0-a100-26c8a7d31541");
+const VERSION = process.env.ASC_VERSION ?? IDS.version ?? (PLAY || MS ? null : "0668df4a-a57e-4052-8429-097cbc7d29c5");
 // The iOS appInfo id rotates when a version changes state: read it back with
 // GET /v1/apps/<app>/appInfos before `text` / `category` (2026-12-15: e928c66b was gone;
 // 2026-12-20 after 1.0.3 was approved: 1fb5783d; 2026-12-21 after 1.0.4 was approved the live iOS
