@@ -409,7 +409,7 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
    until 2026-12-07 only the local commits carried the Microsoft (Azure AD) section,
    so App Review would have read the old policy. Same for traceability: the builds
    come from `d9fc4a3` and later.
-## Current state (2026-12-28): MCP v1.7.1 published; ASC Hub iOS 1.0.6 (build 11) submitted, macOS 1.0 rebound to build 8 and resubmitted
+## Current state (2026-12-28/29): MCP v1.7.1 published; ASC Hub iOS 1.0.6 (build 11) approved and live 12-29; macOS 1.0 rebound to build 8 and resubmitted (in review)
 
 - **MCP v1.7.1** (tag `v1.7.1` on `658a55a`, pushed 14:48 UTC): patch release carrying the 15 live-verified recipe
   pitfalls below + the matching `skills/*/SKILL.md` (no catalog / API change - 1,342 operations, 33 recipes).
@@ -419,7 +419,10 @@ Task list with the requirement mapping: `specs/msstore-hub/tasks.md`.
   publishing (OIDC) is configured for the root package only; the wrapper stays at 1.5.0 on npm (owner action: add
   `npm-publish.yml` as a trusted publisher for `@ggaiteam/google-play-mcp` / `@ggaiteam/microsoft-store-mcp`, or
   unset `NPM_PUBLISH_GOOGLE_PLAY` until then). Nothing to re-run: the root publish and the Release precede that step.
-- **ASC Hub iOS 1.0.6 (build 11) submitted 2026-12-28 23:05 CST - WAITING_FOR_REVIEW, AFTER_APPROVAL.** Why: build
+- **ASC Hub iOS 1.0.6 (build 11) submitted 2026-12-28 23:05 CST -> APPROVED and LIVE 2026-12-29 (~13:39 CST).** Submission
+  `a50a2883-…` COMPLETE / item APPROVED (in review 12:41 CST, result ~13:1x, the version state flipped ~15 min later), version
+  `0668df4a-…` READY_FOR_SALE / READY_FOR_DISTRIBUTION via AFTER_APPROVAL - no manual release. Reported by ggops_homeops_agent,
+  verified via API. Original submission note: WAITING_FOR_REVIEW, AFTER_APPROVAL. Why: build
   10 (1.0.5) predates the recipe-pitfall texts, so the in-app Reference > Skills was stale. Version
   `0668df4a-a57e-4052-8429-097cbc7d29c5` (created with `POST /v1/appStoreVersions`; inherited localization, screenshot
   sets, price), build `bbfe8ba3-f504-4f77-a222-9d74e57fd76d` (VALID 2 min after upload), review submission
